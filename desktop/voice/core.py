@@ -57,3 +57,46 @@ def decide(heard: str, awake: bool) -> tuple[str, str]:
     if not command:
         return "listen", ""
     return ("stop", "") if is_stop(command) else ("ask", command)
+
+
+def sentences(text: str, limit: int = 240) -> list[str]:
+    """Split a reply so speech can start early and stop between pieces."""
+    out: list[str] = []
+    for part in re.split(r"(?<=[.!?।])\s+", (text or "").strip()):
+        while len(part) > limit:
+            cut = part.rfind(" ", 0, limit)
+            cut = cut if cut > 0 else limit
+            out.append(part[:cut])
+            part = part[cut:].strip()
+        if part:
+            out.append(part)
+    return out
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"\w+", (text or "").lower())
+
+
+def is_echo(heard: str, saying: str) -> bool:
+    """Is this just our own voice coming back through the microphone?"""
+    words = _words(heard)
+    if not words:
+        return True
+    ours = set(_words(saying))
+    return sum(w in ours for w in words) / len(words) >= 0.8
+
+
+def while_speaking(heard: str, saying: str) -> tuple[str, str]:
+    """What may interrupt a reply: only "stop" or a sentence that starts with the name. Anything else is noise or echo."""
+    command = after_wake(heard)
+    if command is None:
+        return ("stop", "") if is_stop(heard) and not is_echo(heard, saying) else ("ignore", "")
+    if not command:
+        return "listen", ""
+    return ("stop", "") if is_stop(command) else ("ask", command)
+
+
+def similarity(a: list[float], b: list[float]) -> float:
+    dot = sum(x * y for x, y in zip(a, b, strict=True))
+    norm = (sum(x * x for x in a) * sum(y * y for y in b)) ** 0.5
+    return dot / norm if norm else 0.0

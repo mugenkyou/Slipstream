@@ -32,3 +32,6 @@ backend/data/client.log*
 backend/app/demo_shortcuts.py
 
 
+
+# downloaded speech models
+desktop/voice/models/
