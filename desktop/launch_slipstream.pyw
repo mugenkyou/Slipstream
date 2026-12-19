@@ -26,13 +26,31 @@ def healthy() -> bool:
         return False
 
 
-def start_backend() -> None:
+def start_backend() -> subprocess.Popen:
     logs = BACKEND / "data"
     logs.mkdir(parents=True, exist_ok=True)
     python = BACKEND / ".venv" / "Scripts" / "python.exe"     # not pythonw: the firewall lets python.exe take the phone's connections
-    subprocess.Popen([str(python), "-m", "app.main"], cwd=BACKEND, creationflags=HIDDEN,
+    return subprocess.Popen([str(python), "-m", "app.main"], cwd=BACKEND, creationflags=HIDDEN,
                      stdin=subprocess.DEVNULL, stdout=open(logs / "slipstream_app.out.log", "ab"),
                      stderr=open(logs / "slipstream_app.err.log", "ab"))
+
+
+def watch(proc: subprocess.Popen) -> None:
+    """Restart a crashed backend a few times with growing pauses, then give up. A clean exit is left alone.
+    Restarting repeats nothing irreversible: the backend never re-runs a task that had side effects."""
+    delays = [2, 10, 60]
+    while True:
+        started = time.monotonic()
+        if proc.wait() == 0:
+            return
+        if time.monotonic() - started > 600:        # it ran fine for a while: this is a new problem
+            delays = [2, 10, 60]
+        if not delays:
+            return
+        time.sleep(delays.pop(0))
+        if healthy():                                # someone else started it
+            return
+        proc = start_backend()
 
 
 def show_bar() -> None:
@@ -45,13 +63,16 @@ def show_bar() -> None:
 
 
 def main() -> None:
+    proc = None
     if not healthy():
-        start_backend()
+        proc = start_backend()
         for _ in range(120):                  # first start loads models: allow up to 2 minutes
             if healthy():
                 break
             time.sleep(1)
     show_bar()
+    if proc:                                  # only the launcher that started it watches it
+        watch(proc)
 
 
 if __name__ == "__main__":

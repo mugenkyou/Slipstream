@@ -70,4 +70,6 @@ Wi-Fi, no VPN. Phone control needs the accessibility permission, which is always
 | Old web app after an upgrade | run `install.ps1` again (it rebuilds) |
 | "No language model is connected" | add a key in You > API keys, or set up a local model |
 | Voice daemon says another one owns the microphone | close the other daemon window |
-| Uninstall says Slipstream is running | close the bar, then end any remaining Slipstream `python` in Task Manager |
+| Uninstall says Slipstream is running | close the bar, then end Slipstream's `pythonw` (the watchdog) and `python` in Task Manager |
+
+If the backend crashes, the desktop launcher restarts it up to three times, waiting longer each time.

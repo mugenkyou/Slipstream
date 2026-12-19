@@ -136,3 +136,11 @@ browses, reads mail and news, keeps reminders, and asks before anything that sen
 ## Tests and evals
 `cd backend && .venv\Scripts\python -m pytest -q tests` (isolated temp database, all credentials blanked). Evals in `backend/eval/`
 (`python -m eval.agent_eval` checks the agent's first tool choice).
+
+## One owner of the mouse and keyboard
+
+`backend/app/pc/control.py` is the only gate to input. The native controller (`pc/windows.py`), screen clicking
+(`screen_click.py`) and Windows-MCP calls (`mcp_hub.py`) all run inside `control.drive()`, so two of them never
+type at once and Stop cuts off all of them. Windows-MCP is kept for what the native controller does not do (other
+apps' windows, clipboard); its calls pass the same risk check as everything else. The two have not been benchmarked
+against each other.

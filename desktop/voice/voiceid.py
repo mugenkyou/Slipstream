@@ -8,7 +8,6 @@ import ctypes
 import json
 import os
 import sys
-from ctypes import wintypes
 from pathlib import Path
 
 import core
@@ -18,7 +17,7 @@ THRESHOLD = float(os.getenv("VOICE_ID_THRESHOLD", "0.5"))
 
 
 class _Blob(ctypes.Structure):
-    _fields_ = [("size", wintypes.DWORD), ("data", ctypes.POINTER(ctypes.c_char))]
+    _fields_ = [("size", ctypes.c_uint32), ("data", ctypes.POINTER(ctypes.c_char))]
 
 
 def _dpapi(data: bytes, protect: bool) -> bytes:
