@@ -8,7 +8,9 @@ import os
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
+from . import risk
 from .config import settings
+from .redact import redact
 
 if TYPE_CHECKING:
     from browser_use import Browser
@@ -56,11 +58,20 @@ async def _browser(headless: bool) -> Browser:
 
 
 async def run(task: str, max_steps: int = 15, headless: bool = False) -> str:
+    if not settings.browser_use_code:
+        return f"{FAILURE}: Browser Use is switched off (BROWSER_USE_CODE=0)."
     try:
         from browser_use import Agent
     except ImportError:
         return f"{FAILURE}: Browser Use is unavailable."
     headless = headless or settings.browser_headless
+    # Browser Use 1.0 carries out its steps by running Python on this PC, while reading untrusted web pages. GUARD is
+    # only a request to the model, so the user sees the goal and says Yes first.
+    try:
+        await risk.authorize(risk.classify_code_run("browser_agent", task), {"task": task}, application="Browser agent (runs code on this PC)", target="this PC",
+                             title="Let the browser agent work on this PC?")
+    except risk.Refused as e:
+        return f"{FAILURE}: {e}"
     try:
         llm = _make_llm()
         if llm is None:
@@ -73,7 +84,7 @@ async def run(task: str, max_steps: int = 15, headless: bool = False) -> str:
                                  judge=not settings.openai_low_usage) as agent:
                     result = await agent.run(max_steps=max_steps, timeout=120)
         if result.is_done() and result.success is not False and result.final_result():
-            return result.final_result()
+            return redact(result.final_result())
         return f"{FAILURE}: {result.error or result.final_result() or result.status}."
     except Exception:
         log.exception("browser-use failed")
@@ -81,6 +92,8 @@ async def run(task: str, max_steps: int = 15, headless: bool = False) -> str:
 
 
 async def warmup() -> None:
+    if not settings.browser_use_code:
+        return
     try:
         async with _browser_locks[True]:
             await (await _browser(True)).start()

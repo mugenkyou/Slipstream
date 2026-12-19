@@ -139,6 +139,8 @@ def test_tools_accept_positional_and_keyword_calls(monkeypatch):
     monkeypatch.setattr(devices, "status", lambda: {})
     assert mcp_tools.send_link_to_laptop("https://www.youtube.com/") == "Opened on the laptop."
     assert mcp_tools.send_link_to_laptop(url="https://www.youtube.com/") == "Opened on the laptop."
+    assert [kind for kind, _, _ in trace].count("risk.decision") == 2          # one audit record per call
+    trace = [t for t in trace if t[0].startswith("mcp.")]
     assert [kind for kind, _, _ in trace] == ["mcp.call", "mcp.result", "mcp.call", "mcp.result"]
     assert trace[0][1]["call_id"] == trace[1][1]["call_id"]
     assert trace[2][1]["call_id"] == trace[3][1]["call_id"] != trace[0][1]["call_id"]

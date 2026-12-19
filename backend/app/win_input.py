@@ -7,6 +7,8 @@ import sys
 import time
 from ctypes import wintypes
 
+from .pc import control
+
 if sys.platform == "win32":
     user32 = ctypes.WinDLL("user32", use_last_error=True)
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -29,6 +31,7 @@ class INPUT(ctypes.Structure):
 
 
 def _send(events: list[tuple[int, int, int]]) -> None:
+    control.check()
     arr = (INPUT * len(events))()
     for i, (vk, scan, flags) in enumerate(events):
         arr[i].type = INPUT_KEYBOARD
@@ -49,7 +52,8 @@ def type_text(text: str) -> None:
             events += [(VK["enter"], 0, 0), (VK["enter"], 0, KEYEVENTF_KEYUP)]
         else:
             events += [(0, ord(ch), KEYEVENTF_UNICODE), (0, ord(ch), KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)]
-    _send(events)
+    for i in range(0, len(events), 32):          # in short batches, so Stop cuts long text off part-way
+        _send(events[i:i + 32])
 
 
 def title(hwnd: int) -> str:

@@ -1,0 +1,55 @@
+name: CI
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m pytest -q tests        # includes the red-team and provenance/boundary checks
+
+  lint:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install ruff==0.17.*
+      # whole backend: syntax errors and undefined names only (the older code is not ruff-clean)
+      - run: ruff check --isolated --select E9,F63,F7,F82 app tests eval
+      - run: >
+          ruff check --isolated --select E,F,B --ignore E402,B017 --line-length 150
+          app/risk.py app/redact.py app/llm tests/test_risk.py tests/test_redteam.py
+          tests/test_llm_providers.py tests/test_governance.py eval/ollama_smoke.py
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pip-audit
+      # reporting only until the known pillow/certifi findings are fixed (pillow is pinned by browser-use)
+      - run: pip-audit -r backend/requirements.txt
+        continue-on-error: true

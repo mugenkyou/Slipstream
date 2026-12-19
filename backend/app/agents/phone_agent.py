@@ -12,13 +12,10 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from .. import phone
+from .. import phone, redact, risk
 from ..llm import llm
 from .base import WorkerContext, WorkerError
 
-RISKY = re.compile(r"\b(send|pay|payment|transfer|call|delete|remove|buy|purchase|place order|checkout|confirm|"
-                   r"submit|post|share|book|subscribe|unsubscribe|log ?out|uninstall|approve|accept)\b", re.I)
-SENSITIVE = re.compile(r"(password|otp|pin|cvv|card number|upi pin|passcode)", re.I)
 MAX_STEPS = 14
 SELF_PACKAGE = "ai.equal.companion"          # this very app: the phone agent must never tap inside it (it would approve its own approvals)
 
@@ -145,17 +142,23 @@ async def run(ctx: WorkerContext) -> dict:
                 notes.append(f"(element {act.index} not on screen)")
                 continue
             label = f"{node.get('text') or ''} {node.get('desc') or ''} {node.get('id') or ''}"
-            if act.action == "type" and SENSITIVE.search(label):
+            if act.action == "type" and (risk.credential_field(label) or redact.looks_secret(act.text or "")):
+                risk.audit(risk.Classification("phone.type", risk.Risk.CREDENTIAL, "a password, code or card field"),
+                           "refused", summary="credential field", task_id=ctx.task_id)
                 notes.append("Refused to type into a sensitive field.")
                 ctx.tool("phone.type", label[:60], "blocked: sensitive field", status="blocked")
                 continue
-            if act.action == "tap" and RISKY.search(label):
-                d = await ctx.request_approval(action_type="phone.tap", risk="high",
-                                               title=f"Tap “{label.strip()[:60]}” in {app_name(snap.get('package', ''))}",
-                                               target=app_name(snap.get("package", "")), payload={"element": label.strip()[:80],
-                                                                                        "reason": act.thought})
-                if not d.get("approved"):
-                    notes.append(f"User declined tapping '{label.strip()[:40]}'.")
+            if act.action == "tap" and not await ctx.gate(
+                    risk.label_risk(label, "edit" if node.get("editable") else ""), action_type="phone.tap",
+                    title=f"Tap “{label.strip()[:60]}” in {app_name(snap.get('package', ''))}",
+                    target=app_name(snap.get("package", "")), payload={"element": label.strip()[:80], "reason": act.thought}):
+                notes.append(f"User declined tapping '{label.strip()[:40]}'.")
+                continue
+            if act.action == "tap" and risk.label_risk(label, "edit" if node.get("editable") else "").decision is risk.Decision.APPROVE:
+                fresh = await phone.command("snapshot", task_id=ctx.task_id, agent_id=ctx.agent_id)
+                if not any(n["i"] == act.index and all(n.get(k) == node.get(k) for k in ("text", "desc", "id"))
+                           for n in fresh.get("nodes", [])):
+                    notes.append("The phone screen changed after approval, so nothing was tapped.")
                     continue
             args = {"index": act.index, "text": act.text}
         try:

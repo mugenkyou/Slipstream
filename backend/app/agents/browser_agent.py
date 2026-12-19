@@ -17,14 +17,11 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from .. import browser_runtime
+from .. import browser_runtime, redact, risk
 from ..config import settings
 from ..llm import llm
 from .base import WorkerContext, WorkerError
 
-RISKY = re.compile(r"\b(pay|buy|purchase|place order|checkout|submit|send|confirm|book|delete|remove|transfer|"
-                   r"subscribe|sign up|register|post|publish|apply)\b", re.I)
-SENSITIVE_INPUT = re.compile(r"(password|passwd|otp|cvv|card|upi pin|pin)", re.I)
 
 SNAPSHOT_JS = r"""
 () => {
@@ -116,6 +113,7 @@ async def run(ctx: WorkerContext) -> dict:
                 ctx.tool("browser.goto", start, f"error: {e}", status="error")
 
         final: str | None = None
+        last_field = ""                 # where an Enter keypress would go
         for step in range(1, settings.browser_max_steps + 1):
             if time.monotonic() - t_start > budget_s:
                 notes.append("Stopped: time budget reached.")
@@ -157,6 +155,9 @@ async def run(ctx: WorkerContext) -> dict:
                     ctx.tool("browser.extract", snap["url"], act.text or "")
                     continue
                 if act.action == "goto" and act.url:
+                    if redact.looks_secret(act.url):
+                        notes.append("Refused to open an address that contains a key or password.")
+                        continue
                     await page.goto(act.url, wait_until="domcontentloaded", timeout=25000)
                     ctx.tool("browser.goto", act.url, page.url)
                 elif act.action == "back":
@@ -164,6 +165,13 @@ async def run(ctx: WorkerContext) -> dict:
                 elif act.action == "scroll":
                     await page.mouse.wheel(0, 700)
                 elif act.action == "press" and act.text:
+                    key = risk.normalize_combo(act.text)
+                    if risk.is_submit(key) and not await ctx.gate(
+                            risk.enter_risk(last_field), action_type="browser.press", target=snap["url"],
+                            title=f"Press {act.text} on {snap['title'] or snap['url']}",
+                            payload={"field": last_field, "reason": act.thought}):
+                        notes.append(f"User declined pressing {act.text}.")
+                        continue
                     await page.keyboard.press(act.text)
                 elif act.action in ("click", "type") and act.index is not None:
                     el = next((e for e in snap["elements"] if e["i"] == act.index), None)
@@ -172,23 +180,38 @@ async def run(ctx: WorkerContext) -> dict:
                         continue
                     loc = page.locator(f'[data-equal-idx="{act.index}"]').first
                     if act.action == "type":
-                        if SENSITIVE_INPUT.search(f"{el['type']} {el['label']}"):
+                        if risk.credential_field(f"{el['type']} {el['label']}") or redact.looks_secret(act.text or ""):
+                            risk.audit(risk.Classification("browser.type", risk.Risk.CREDENTIAL, "a password, code or card field"),
+                                       "refused", summary="credential field", task_id=ctx.task_id)
                             notes.append("Refused to type into a sensitive field (password/OTP/card).")
                             ctx.tool("browser.type", el["label"], "blocked: sensitive field", status="blocked")
                             continue
                         await loc.fill(act.text or "", timeout=8000)
+                        last_field = "search" if el["type"] == "search" else el["label"]
                         if act.submit:
+                            if not await ctx.gate(risk.enter_risk(last_field), action_type="browser.submit", target=snap["url"],
+                                                  title=f"Submit “{el['label'] or el['tag']}” on {snap['title'] or snap['url']}",
+                                                  payload={"element": el["label"], "text": act.text, "reason": act.thought}):
+                                notes.append(f"User declined submitting '{el['label']}'.")
+                                continue
                             await loc.press("Enter")
                         ctx.tool("browser.type", f"[{act.index}] {el['label']}", act.text or "")
                     else:
-                        if RISKY.search(el["label"]) or el["type"] == "submit":
-                            decision = await ctx.request_approval(
-                                action_type="browser.click", risk="high",
-                                title=f"Click “{el['label'] or el['tag']}” on {snap['title'] or snap['url']}",
-                                target=snap["url"], payload={"element": el["label"], "reason": act.thought})
-                            if not decision.get("approved"):
-                                notes.append(f"User declined clicking '{el['label']}'.")
-                                ctx.tool("browser.click", el["label"], "declined by user", status="blocked")
+                        c = risk.label_risk(el["label"], "edit" if el["tag"] in ("input", "textarea") and el["type"] not in
+                                            ("submit", "button", "image", "reset") else "")
+                        if el["type"] == "submit" and c.decision is risk.Decision.ALLOW:
+                            c = risk.Classification("click", risk.Risk.OUTBOUND, "a form's submit button")
+                        if not await ctx.gate(c, action_type="browser.click", target=snap["url"],
+                                              title=f"Click “{el['label'] or el['tag']}” on {snap['title'] or snap['url']}",
+                                              payload={"element": el["label"], "reason": act.thought}):
+                            notes.append(f"User declined clicking '{el['label']}'.")
+                            ctx.tool("browser.click", el["label"], "declined by user", status="blocked")
+                            continue
+                        last_field = el["label"]
+                        if c.decision is risk.Decision.APPROVE:       # the page may have changed while the card was up
+                            now = next((e for e in (await _snapshot(page))["elements"] if e["i"] == act.index), None)
+                            if now is None or (now["label"], now["tag"]) != (el["label"], el["tag"]):
+                                notes.append("The page changed after approval, so nothing was clicked.")
                                 continue
                         await loc.click(timeout=8000)
                         ctx.tool("browser.click", f"[{act.index}] {el['label']}", "ok")
