@@ -205,16 +205,23 @@ async def main() -> int:
     page.write_text("<!doctype html><title>pilot send test</title><h1>Chat</h1><input aria-label='Type a message' value='hi'>"
                     "<button onclick=\"document.title='pilot SENT'\">Send</button>", encoding="utf-8")
     exe = browser_exe("edge") or browser_exe("chrome")
-    proc = subprocess.Popen([exe, f"--user-data-dir={WORK / 'profile'}", "--no-first-run", "--force-renderer-accessibility",
+    proc = subprocess.Popen([exe, f"--user-data-dir={WORK / 'profile'}", "--no-first-run", "--force-renderer-accessibility", "--disable-extensions",
                              f"--app={page.as_uri()}"])
     web = await wait_window("pilot send test", 20)
-    await asyncio.sleep(2)
+    await asyncio.sleep(3)
+    snap = await windows.on_worker(windows.read, web)              # a new Edge profile may open a "Got it" prompt
+    for e in snap.elements:
+        if e.type == "button" and e.name == "Got it":
+            await windows.on_worker(windows.click, snap.hwnd, e.x, e.y)
+            await asyncio.sleep(1)
     await drive("Browser: Send is refused", web, [lambda s: A(action="click", n=find(s, "Send"))],
                 lambda out, s: (out["status"] == "declined" and "SENT" not in s.window, f"{out['status']}, title {s.window!r}"))
 
     import ctypes
     for hwnd in ((web,) if calc_was_open else (calc, web)):
         ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)            # WM_CLOSE, only the windows opened here
+    await asyncio.sleep(1)
+    subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)     # our throwaway browser
     from app import win_input
     from app.pc import control
     saved = note.read_text(encoding="utf-8-sig") == "milk and eggs"

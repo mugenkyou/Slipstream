@@ -169,22 +169,46 @@ def stop(reason: str = "stop button") -> None:
 
 
 def _watch_escape(start: int) -> None:
-    """While the assistant is driving, two presses of Esc within 0.6 s stop it."""
+    """While the assistant is driving, two presses of Esc within 0.6 s stop it.
+
+    A keyboard hook sees every press; asking for the key's state every few ms misses quick taps."""
     if sys.platform != "win32":
         return
     import ctypes
-    user32 = ctypes.WinDLL("user32")
-    was, last, quiet = False, 0.0, time.monotonic() + 30
-    user32.GetAsyncKeyState(0x1B)
-    while _epoch == start and time.monotonic() < quiet:
-        down = bool(user32.GetAsyncKeyState(0x1B) & 0x8000)
-        if down and not was:
-            now = time.monotonic()
-            if now - last < 0.6:
+    from ctypes import wintypes
+
+    user32, kernel32 = ctypes.WinDLL("user32", use_last_error=True), ctypes.WinDLL("kernel32")
+    proc_type = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, ctypes.c_size_t, ctypes.c_ssize_t)
+    user32.SetWindowsHookExW.restype = wintypes.HHOOK
+    user32.SetWindowsHookExW.argtypes = [ctypes.c_int, proc_type, wintypes.HINSTANCE, wintypes.DWORD]
+    user32.CallNextHookEx.restype = ctypes.c_ssize_t
+    user32.CallNextHookEx.argtypes = [wintypes.HHOOK, ctypes.c_int, ctypes.c_size_t, ctypes.c_ssize_t]
+    user32.UnhookWindowsHookEx.argtypes = [wintypes.HHOOK]
+    kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+    held, presses = False, []
+
+    def on_key(code, message, data):
+        nonlocal held
+        if code == 0 and ctypes.cast(data, ctypes.POINTER(wintypes.DWORD))[0] == 0x1B:
+            down = message in (0x100, 0x104)                 # WM_KEYDOWN, WM_SYSKEYDOWN
+            if down and not held:                            # a held key repeats: count it once
+                presses.append(time.monotonic())
+            held = down
+        return user32.CallNextHookEx(None, code, message, data)
+
+    callback = proc_type(on_key)
+    hook = user32.SetWindowsHookExW(13, callback, kernel32.GetModuleHandleW(None), 0)     # WH_KEYBOARD_LL
+    if not hook:
+        log.warning("Esc twice is unavailable: no keyboard hook (error %s)", ctypes.get_last_error())
+        return
+    message = wintypes.MSG()
+    try:
+        while _epoch == start and _lock.locked():
+            user32.MsgWaitForMultipleObjects(0, None, False, 30, 0x04FF)      # wakes as soon as a key arrives
+            while user32.PeekMessageW(ctypes.byref(message), None, 0, 0, 1):
+                pass
+            if len(presses) > 1 and presses[-1] - presses[-2] < 0.6:
                 stop("Esc twice")
                 return
-            last = now
-        was = down
-        if not _lock.locked():
-            return
-        time.sleep(0.03)
+    finally:
+        user32.UnhookWindowsHookEx(hook)
