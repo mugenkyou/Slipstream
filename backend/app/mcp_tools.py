@@ -478,6 +478,16 @@ def run_task(instruction: str) -> str:
     return _j({"task_id": t["id"], "status": "started"})
 
 
+@tool
+def drive_pc_app(goal: str) -> str:
+    """Do something inside a Windows app on the user's PC (click its buttons, fill its fields), e.g. "in Notepad, write a
+    shopping list and save it". Sending, buying and deleting wait for the user's Yes. Returns a task id at once."""
+    plan = Plan(language="en-IN", intent_english=goal,
+                steps=[PlanStep(id="s1", agent="pilot", title="Work in the app", instruction=goal)])
+    t = supervisor.submit(goal, source="voice", plan=plan, session_id=sessions.current_id())
+    return _j({"task_id": t["id"], "status": "started on the PC"})
+
+
 @tool(readonly=True)
 def task_status(task_id: str) -> str:
     """Progress of a task: which agents are working, what they found, anything waiting for the user's approval."""
