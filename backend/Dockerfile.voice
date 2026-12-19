@@ -1,0 +1,10 @@
+FROM python:3.11-slim-bookworm
+WORKDIR /app
+ENV PYTHONUNBUFFERED=1 DATA_DIR=/home/slipstream/data
+COPY requirements-voice.txt .
+RUN pip install --no-cache-dir -r requirements-voice.txt \
+    && useradd --create-home --uid 10001 slipstream
+COPY voice_agent.py .
+COPY app/persona.py app/lang.py app/config.py ./app/
+USER slipstream
+CMD ["python", "voice_agent.py", "start"]

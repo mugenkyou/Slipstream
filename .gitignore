@@ -1,0 +1,32 @@
+.env
+*.db
+*.db-wal
+*.db-shm
+__pycache__/
+.venv/
+backend/data/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+.DS_Store
+tools/livekit/*.exe
+tools/livekit/*.zip
+.venv-voice/
+desktop/.venv/
+tools/aws/
+deploy/stack.env
+
+# web (React) build
+web/node_modules/
+web/dist/
+
+# editor and runtime leftovers
+.vscode/
+.pytest_cache/
+backend/data/client.log*
+
+# private filming helper (kept local only)
+backend/app/demo_shortcuts.py

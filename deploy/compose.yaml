@@ -1,0 +1,118 @@
+name: slipstream
+
+services:
+  backend:
+    build: ../backend
+    init: true
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      ANONYMIZED_TELEMETRY: "false"
+      APP_TOKEN: ${APP_TOKEN:?Set APP_TOKEN}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      SLIPSTREAM_REMOTE_ENABLED: "1"
+      LLM_PROVIDERS: openai
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?Set OPENAI_API_KEY}
+      OPENAI_FAST_MODEL: ${OPENAI_FAST_MODEL:-gpt-6-luna}
+      OPENAI_SMART_MODEL: ${OPENAI_FAST_MODEL:-gpt-6-luna}
+      OPENAI_LOW_USAGE: "1"
+      WORKER_RETRIES: "0"
+      VOICE_PROVIDER: ${VOICE_PROVIDER:-openai}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      SARVAM_STT_MODEL: ${SARVAM_STT_MODEL:-saaras:v4}
+      SARVAM_STT_MODE: ${SARVAM_STT_MODE:-codemix}
+      SARVAM_TTS_MODEL: ${SARVAM_TTS_MODEL:-bulbul:v4-flash}
+      SARVAM_TTS_SPEAKER: ${SARVAM_TTS_SPEAKER:-sanchita_en_companion}
+      VOICE_LIVE_ENABLED: ${VOICE_LIVE_ENABLED:-0}
+      LIVEKIT_URL: ws://livekit:7880
+      LIVEKIT_PUBLIC_URL: ${LIVEKIT_PUBLIC_URL:-ws://127.0.0.1:17880}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET}
+      MEM0_URL: http://mem0:8000
+      MEM0_TOKEN: ${MEM0_TOKEN:?Set MEM0_TOKEN}
+      AWS_REGION: ${AWS_REGION:-us-west-2}
+      EMAIL_ADDRESS: ${EMAIL_ADDRESS:-}
+      EMAIL_APP_PASSWORD: ${EMAIL_APP_PASSWORD:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      EMBEDDINGS: "0"
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - backend-data:/data
+      - ../web/dist:/web/dist:ro
+    shm_size: 512m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+
+  livekit:
+    image: livekit/livekit-server:v1.9.11
+    restart: unless-stopped
+    command: ["--config", "/etc/livekit.yaml", "--bind", "0.0.0.0"]
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET}"
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+    ports:
+      - "127.0.0.1:7880:7880"
+      - "${LIVEKIT_RTC_BIND:-127.0.0.1}:7881:7881/tcp"
+      - "${LIVEKIT_RTC_BIND:-127.0.0.1}:7882:7882/udp"
+
+  voice-agent:
+    profiles: ["live"]
+    build:
+      context: ../backend
+      dockerfile: Dockerfile.voice
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+      livekit:
+        condition: service_started
+    environment:
+      APP_TOKEN: ${APP_TOKEN:?Set APP_TOKEN}
+      BACKEND_URL: http://backend:8080
+      LIVEKIT_URL: ws://livekit:7880
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?Set OPENAI_API_KEY}
+      VOICE_LLM_MODEL: ${OPENAI_FAST_MODEL:-gpt-6-luna}
+      VOICE_PROVIDER: ${VOICE_PROVIDER:-openai}
+
+  mem0:
+    build:
+      context: .
+      dockerfile: Dockerfile.mem0
+    restart: unless-stopped
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?Set OPENAI_API_KEY}
+      OPENAI_FAST_MODEL: ${OPENAI_FAST_MODEL:-gpt-5.4-nano}
+      MEM0_TOKEN: ${MEM0_TOKEN:?Set MEM0_TOKEN}
+    volumes:
+      - mem0-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+
+  gateway:
+    profiles: ["public"]
+    image: caddy:2.10
+    restart: unless-stopped
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:-localhost}
+      LIVEKIT_DOMAIN: ${LIVEKIT_DOMAIN:-livekit.localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    ports:
+      - "80:80"
+      - "443:443"
+
+volumes:
+  backend-data:
+  mem0-data:
+  caddy-data:

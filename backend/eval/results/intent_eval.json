@@ -1,0 +1,780 @@
+{
+ "summary": {
+  "utterances": 38,
+  "utterance_accuracy": 1.0,
+  "clause_accuracy": 1.0,
+  "p95_ms": 3.8
+ },
+ "rows": [
+  {
+   "text": "open youtube",
+   "on": "phone",
+   "expected": [
+    [
+     "open_app",
+     "phone",
+     "tool:open_on_phone"
+    ]
+   ],
+   "got": [
+    [
+     "open_app",
+     "phone",
+     "tool:open_on_phone"
+    ]
+   ],
+   "ok": true,
+   "ms": 122.6
+  },
+  {
+   "text": "YouTube lo Arijit Singh songs pettu",
+   "on": "phone",
+   "expected": [
+    [
+     "open_app",
+     "phone",
+     "tool:open_on_phone"
+    ]
+   ],
+   "got": [
+    [
+     "open_app",
+     "phone",
+     "tool:open_on_phone"
+    ]
+   ],
+   "ok": true,
+   "ms": 4.3
+  },
+  {
+   "text": "play arijit singh on youtube",
+   "on": "desktop",
+   "expected": [
+    [
+     "open_app",
+     "desktop",
+     "tool:open_on_laptop"
+    ]
+   ],
+   "got": [
+    [
+     "open_app",
+     "desktop",
+     "tool:open_on_laptop"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.9
+  },
+  {
+   "text": "Spotify pe lofi chalao",
+   "on": "phone",
+   "expected": [
+    [
+     "open_app",
+     "phone",
+     "tool:open_on_phone"
+    ]
+   ],
+   "got": [
+    [
+     "open_app",
+     "phone",
+     "tool:open_on_phone"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.7
+  },
+  {
+   "text": "open whatsapp on my laptop",
+   "on": "phone",
+   "expected": [
+    [
+     "open_app",
+     "desktop",
+     "tool:open_on_laptop"
+    ]
+   ],
+   "got": [
+    [
+     "open_app",
+     "desktop",
+     "tool:open_on_laptop"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.7
+  },
+  {
+   "text": "maps lo Gachibowli search cheyyi",
+   "on": "phone",
+   "expected": [
+    [
+     "open_app",
+     "phone",
+     "tool:open_on_phone"
+    ]
+   ],
+   "got": [
+    [
+     "open_app",
+     "phone",
+     "tool:open_on_phone"
+    ]
+   ],
+   "ok": true,
+   "ms": 1.4
+  },
+  {
+   "text": "open swiggy",
+   "on": "phone",
+   "expected": [
+    [
+     "open_app",
+     "phone",
+     "tool:open_on_phone"
+    ]
+   ],
+   "got": [
+    [
+     "open_app",
+     "phone",
+     "tool:open_on_phone"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.5
+  },
+  {
+   "text": "open youtube and in the background find tomorrow's Hyderabad weather",
+   "on": "desktop",
+   "expected": [
+    [
+     "open_app",
+     "desktop",
+     "tool:open_on_laptop"
+    ],
+    [
+     "background_web",
+     "",
+     "tool:browse_in_background"
+    ]
+   ],
+   "got": [
+    [
+     "open_app",
+     "desktop",
+     "tool:open_on_laptop"
+    ],
+    [
+     "background_web",
+     "desktop",
+     "tool:browse_in_background"
+    ]
+   ],
+   "ok": true,
+   "ms": 1.3
+  },
+  {
+   "text": "find the cheapest flight to Bengaluru on Friday and get back to me",
+   "on": "phone",
+   "expected": [
+    [
+     "background_web",
+     "",
+     "tool:browse_in_background"
+    ]
+   ],
+   "got": [
+    [
+     "background_web",
+     "desktop",
+     "tool:browse_in_background"
+    ]
+   ],
+   "ok": true,
+   "ms": 1.4
+  },
+  {
+   "text": "prepare the Atlas weekly report on my PC tonight",
+   "on": "phone",
+   "expected": [
+    [
+     "device_task",
+     "desktop",
+     "tool:do_on_device"
+    ]
+   ],
+   "got": [
+    [
+     "device_task",
+     "desktop",
+     "tool:do_on_device"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.9
+  },
+  {
+   "text": "laptop lo invoice download chesi folder lo save cheyyi",
+   "on": "phone",
+   "expected": [
+    [
+     "device_task",
+     "desktop",
+     "tool:do_on_device"
+    ]
+   ],
+   "got": [
+    [
+     "device_task",
+     "desktop",
+     "tool:do_on_device"
+    ]
+   ],
+   "ok": true,
+   "ms": 1.3
+  },
+  {
+   "text": "what's due this week",
+   "on": "phone",
+   "expected": [
+    [
+     "whats_due",
+     "",
+     "tool:whats_due"
+    ]
+   ],
+   "got": [
+    [
+     "whats_due",
+     "",
+     "tool:whats_due"
+    ]
+   ],
+   "ok": true,
+   "ms": 3.2
+  },
+  {
+   "text": "aaj kya hai mera schedule",
+   "on": "phone",
+   "expected": [
+    [
+     "whats_due",
+     "",
+     "tool:whats_due"
+    ]
+   ],
+   "got": [
+    [
+     "whats_due",
+     "",
+     "tool:whats_due"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.7
+  },
+  {
+   "text": "when is my electricity bill due",
+   "on": "desktop",
+   "expected": [
+    [
+     "personal_recall",
+     "",
+     "tool:ask_memory"
+    ]
+   ],
+   "got": [
+    [
+     "personal_recall",
+     "",
+     "tool:ask_memory"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.7
+  },
+  {
+   "text": "rent entha Raj uncle ki",
+   "on": "phone",
+   "expected": [
+    [
+     "personal_recall",
+     "",
+     "tool:ask_memory"
+    ]
+   ],
+   "got": [
+    [
+     "personal_recall",
+     "",
+     "tool:ask_memory"
+    ]
+   ],
+   "ok": true,
+   "ms": 1.4
+  },
+  {
+   "text": "dentist appointment eppudu",
+   "on": "phone",
+   "expected": [
+    [
+     "personal_recall",
+     "",
+     "tool:ask_memory"
+    ]
+   ],
+   "got": [
+    [
+     "personal_recall",
+     "",
+     "tool:ask_memory"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.6
+  },
+  {
+   "text": "remember that my gym is at 6 am",
+   "on": "phone",
+   "expected": [
+    [
+     "remember",
+     "",
+     "tool:remember"
+    ]
+   ],
+   "got": [
+    [
+     "remember",
+     "",
+     "tool:remember"
+    ]
+   ],
+   "ok": true,
+   "ms": 1.0
+  },
+  {
+   "text": "gurthu pettuko, my car service is on Monday",
+   "on": "phone",
+   "expected": [
+    [
+     "remember",
+     "",
+     "tool:remember"
+    ]
+   ],
+   "got": [
+    [
+     "remember",
+     "",
+     "tool:remember"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.9
+  },
+  {
+   "text": "remind me to pay rent on the 1st",
+   "on": "phone",
+   "expected": [
+    [
+     "reminder",
+     "",
+     "plan"
+    ]
+   ],
+   "got": [
+    [
+     "reminder",
+     "",
+     "plan"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.7
+  },
+  {
+   "text": "Amma ki Diwali plans gurinchi message pampu",
+   "on": "phone",
+   "expected": [
+    [
+     "send_message",
+     "",
+     "plan"
+    ]
+   ],
+   "got": [
+    [
+     "send_message",
+     "",
+     "plan"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.7
+  },
+  {
+   "text": "send the deck to Priya",
+   "on": "desktop",
+   "expected": [
+    [
+     "send_message",
+     "",
+     "plan"
+    ]
+   ],
+   "got": [
+    [
+     "send_message",
+     "",
+     "plan"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.6
+  },
+  {
+   "text": "yes send it",
+   "on": "phone",
+   "expected": [
+    [
+     "approve",
+     "",
+     "tool:answer_approval"
+    ]
+   ],
+   "got": [
+    [
+     "approve",
+     "",
+     "tool:answer_approval"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.3
+  },
+  {
+   "text": "avunu",
+   "on": "phone",
+   "expected": [
+    [
+     "approve",
+     "",
+     "tool:answer_approval"
+    ]
+   ],
+   "got": [
+    [
+     "approve",
+     "",
+     "tool:answer_approval"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.3
+  },
+  {
+   "text": "haan kar do",
+   "on": "phone",
+   "expected": [
+    [
+     "approve",
+     "",
+     "tool:answer_approval"
+    ]
+   ],
+   "got": [
+    [
+     "approve",
+     "",
+     "tool:answer_approval"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.4
+  },
+  {
+   "text": "no don't send",
+   "on": "phone",
+   "expected": [
+    [
+     "decline",
+     "",
+     "tool:answer_approval"
+    ]
+   ],
+   "got": [
+    [
+     "decline",
+     "",
+     "tool:answer_approval"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.6
+  },
+  {
+   "text": "vaddu",
+   "on": "phone",
+   "expected": [
+    [
+     "decline",
+     "",
+     "tool:answer_approval"
+    ]
+   ],
+   "got": [
+    [
+     "decline",
+     "",
+     "tool:answer_approval"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.3
+  },
+  {
+   "text": "stop",
+   "on": "desktop",
+   "expected": [
+    [
+     "cancel",
+     "",
+     "tool:cancel"
+    ]
+   ],
+   "got": [
+    [
+     "cancel",
+     "",
+     "tool:cancel"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.3
+  },
+  {
+   "text": "aapu",
+   "on": "phone",
+   "expected": [
+    [
+     "cancel",
+     "",
+     "tool:cancel"
+    ]
+   ],
+   "got": [
+    [
+     "cancel",
+     "",
+     "tool:cancel"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.3
+  },
+  {
+   "text": "who won the match yesterday",
+   "on": "phone",
+   "expected": [
+    [
+     "web_search",
+     "",
+     "tool:search_web"
+    ]
+   ],
+   "got": [
+    [
+     "web_search",
+     "",
+     "tool:search_web"
+    ]
+   ],
+   "ok": true,
+   "ms": 1.8
+  },
+  {
+   "text": "when is my gym",
+   "on": "desktop",
+   "expected": [
+    [
+     "personal_recall",
+     "",
+     "tool:ask_memory"
+    ]
+   ],
+   "got": [
+    [
+     "personal_recall",
+     "",
+     "tool:ask_memory"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.6
+  },
+  {
+   "text": "what did my landlord say about the rent increase",
+   "on": "phone",
+   "expected": [
+    [
+     "personal_recall",
+     "",
+     "tool:ask_memory"
+    ]
+   ],
+   "got": [
+    [
+     "personal_recall",
+     "",
+     "tool:ask_memory"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.8
+  },
+  {
+   "text": "naa flight eppudu",
+   "on": "phone",
+   "expected": [
+    [
+     "personal_recall",
+     "",
+     "tool:ask_memory"
+    ]
+   ],
+   "got": [
+    [
+     "personal_recall",
+     "",
+     "tool:ask_memory"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.5
+  },
+  {
+   "text": "what is the capital of Australia",
+   "on": "phone",
+   "expected": [
+    [
+     "web_search",
+     "",
+     "tool:search_web"
+    ]
+   ],
+   "got": [
+    [
+     "web_search",
+     "",
+     "tool:search_web"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.8
+  },
+  {
+   "text": "search for best biryani near Kondapur",
+   "on": "phone",
+   "expected": [
+    [
+     "web_search",
+     "",
+     "tool:search_web"
+    ]
+   ],
+   "got": [
+    [
+     "web_search",
+     "",
+     "tool:search_web"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.8
+  },
+  {
+   "text": "hello",
+   "on": "phone",
+   "expected": [
+    [
+     "smalltalk",
+     "",
+     "reply"
+    ]
+   ],
+   "got": [
+    [
+     "smalltalk",
+     "",
+     "reply"
+    ]
+   ],
+   "ok": true,
+   "ms": 0.8
+  },
+  {
+   "text": "check the Atlas tracker, make a status deck and email it to Priya",
+   "on": "desktop",
+   "expected": [
+    [
+     "task",
+     "",
+     "plan"
+    ]
+   ],
+   "got": [
+    [
+     "task",
+     "",
+     "plan"
+    ]
+   ],
+   "ok": true,
+   "ms": 1.2
+  },
+  {
+   "text": "యూట్యూబ్ లో పాటలు పెట్టు",
+   "on": "phone",
+   "expected": [
+    [
+     "open_app",
+     "phone",
+     "tool:open_on_phone"
+    ]
+   ],
+   "got": [
+    [
+     "open_app",
+     "phone",
+     "tool:open_on_phone"
+    ]
+   ],
+   "ok": true,
+   "ms": 3.8
+  },
+  {
+   "text": "यूट्यूब पर गाने चलाओ",
+   "on": "phone",
+   "expected": [
+    [
+     "open_app",
+     "phone",
+     "tool:open_on_phone"
+    ]
+   ],
+   "got": [
+    [
+     "open_app",
+     "phone",
+     "tool:open_on_phone"
+    ]
+   ],
+   "ok": true,
+   "ms": 1.7
+  }
+ ]
+}

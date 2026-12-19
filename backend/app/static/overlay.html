@@ -1,0 +1,1109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slipstream bar</title>
+<style>
+:root { color-scheme: light; font: 14px "Segoe UI", sans-serif; color: #0a0a0a; }
+[hidden] { display: none !important; }
+html, body { margin: 0; overflow: hidden; background: #fff; }
+#pill, #keyboardForm { box-sizing: border-box; display: flex; align-items: center; gap: 8px; margin: 0; background: #fff; border: 1px solid #e0e0e4; }
+#pill { height: 46px; padding: 0 7px 0 12px; border-radius: 12px; cursor: grab; user-select: none; }
+#pill:active { cursor: grabbing; }
+#thread { width: 78px; height: 28px; flex: none; }
+#target { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px 0 9px; border: 1px solid #e0e0e4; border-radius: 15px; background: #fff; font-size: 12px; font-weight: 600; color: #111; cursor: pointer; }
+#target:hover { background: #f4f4f6; }
+#target .tdot { width: 7px; height: 7px; border-radius: 50%; background: #b9b9bf; }
+#target[data-up="true"] .tdot { background: #1f9d55; }
+#status { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button { font: inherit; color: inherit; cursor: pointer; }
+.icon { width: 32px; height: 32px; flex: none; border: 1px solid #e0e0e4; background: #fff; border-radius: 50%; display: grid; place-items: center; }
+.icon svg { width: 16px; height: 16px; }
+#hideSlipstream { border-color: transparent; font-size: 22px; line-height: 1; }
+#hideSlipstream:hover { background: #f0f0f3; }
+.icon[aria-pressed="true"], .icon[aria-expanded="true"] { color: #fff; background: #111; border-color: #111; }
+#keyboardForm { height: 46px; margin-top: 8px; border-radius: 12px; padding: 0 7px 0 14px; }
+#ask { box-sizing: border-box; height: 46px; margin-top: 8px; border-radius: 12px; padding: 0 6px 0 16px; display: flex; align-items: center; gap: 8px; background: #fff; border: 1.5px solid #0a0a0a; }
+#askText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#askInput { border: 0; outline: 0; background: transparent; font: inherit; flex: 1; min-width: 0; }
+#ask button { height: 32px; padding: 0 14px; border-radius: 16px; border: 1px solid #e0e0e4; background: #fff; font-size: 13px; flex: none; }
+#ask .askmark { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+#ask button.yes { background: #0a0a0a; color: #fff; border-color: #0a0a0a; }
+#message { border: 0; outline: 0; background: transparent; color: inherit; font: inherit; flex: 1; min-width: 0; }
+#answer { box-sizing: border-box; position: relative; margin-top: 8px; padding: 10px 34px 10px 14px; border: 1px solid #dedee4; border-radius: 12px; background: #fff; max-height: 220px; overflow: auto; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+#answer .close { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border: 0; border-radius: 50%; background: transparent; color: #8a8a92; font-size: 16px; line-height: 1; cursor: pointer; }
+#answer .close:hover { background: #f0f0f3; color: #111; }
+#work { box-sizing: border-box; margin-top: 8px; padding: 4px 12px; border: 1px solid #dedee4; border-radius: 12px; background: #fff; max-height: 156px; overflow: auto; }
+/* live steps: a logo (monochrome mark) and a light in that service's own color, blinking while the step runs */
+#stepMark { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.light { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--brand, #111); display: inline-block; }
+.light.done { box-shadow: none; }
+.light.failed, .light.queued { background: transparent; box-shadow: inset 0 0 0 1.5px #b4b4b8; }
+.light.running { animation: glow 1.15s ease-in-out infinite; }
+@keyframes glow {
+  0%   { opacity: 1;   box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand, #111) 60%, transparent); }
+  55%  { opacity: .55; box-shadow: 0 0 0 6px color-mix(in srgb, var(--brand, #111) 0%, transparent); }
+  100% { opacity: 1;   box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand, #111) 0%, transparent); }
+}
+#used { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+#used .logo { width: 15px; height: 15px; }
+.logo { width: 16px; height: 16px; flex: none; object-fit: contain; }
+.logo.tiny { width: 13px; height: 13px; border-radius: 3px; margin-left: 5px; vertical-align: -2px; }
+.handoff { display: block; width: 100%; margin: 6px 0; padding: 9px 12px; border-radius: 10px; background: #0a0a0a; color: #fff; border: 0; font-size: 13px; cursor: pointer; }
+.step { display: flex; align-items: center; gap: 9px; padding: 7px 0; font-size: 13px; }
+.step + .step { border-top: 1px solid #f0f0f3; }
+.step.failed .step-label { color: #8a8a92; }
+.step-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step em { font-style: normal; color: #8a8a92; font-size: 12px; font-variant-numeric: tabular-nums; }
+#work.drop { animation: workdown .32s cubic-bezier(.2,.8,.2,1) both; }
+#work.fold { animation: workup .34s cubic-bezier(.4,0,.6,1) both; }
+@keyframes workdown { from { clip-path: inset(0 0 100% 0 round 12px); transform: translateY(-10px); opacity: 0; } to { clip-path: inset(0 0 0 0 round 12px); transform: none; opacity: 1; } }
+@keyframes workup { from { clip-path: inset(0 0 0 0 round 12px); transform: none; opacity: 1; } to { clip-path: inset(0 0 100% 0 round 12px); transform: translateY(-10px); opacity: 0; } }
+.step.enter { animation: stepin .3s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes stepin { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+#stepRows:not(:empty) + #jobRows:not(:empty) { border-top: 1px solid #ebebef; margin-top: 4px; }
+.work-item { padding: 8px 0; }
+.work-item + .work-item { border-top: 1px solid #ebebef; }
+.work-title, .work-detail { display: block; overflow-wrap: anywhere; }
+.work-title { font-size: 13px; font-weight: 600; }
+.work-detail { color: #555764; font-size: 12px; margin-top: 3px; white-space: pre-wrap; }
+#agentLoad { display: flex; align-items: center; gap: 8px; padding: 6px 0 8px; font-size: 12px; color: #555764; border-bottom: 1px solid #ebebef; }
+#agentLoad b { color: #1a1714; font-weight: 600; }
+#agentLoad .slots { display: inline-flex; gap: 3px; }
+#agentLoad .slots i { width: 8px; height: 8px; border-radius: 50%; background: #e4e4ea; }
+#agentLoad .slots i.on { background: #7464e9; box-shadow: 0 0 6px #7464e9aa; animation: blink 1.2s ease-in-out infinite; }
+#agentLoad .ram { margin-left: auto; }
+@keyframes blink { 50% { opacity: .35; } }
+#pill:is([data-working="true"], [data-mood="thinking"]) { border-color: #7464e9; box-shadow: inset 0 0 12px #8173f445; }
+#pill:is([data-working="true"], [data-mood="thinking"]) #status { color: #4939b9; }
+</style>
+</head>
+<body>
+<div id="pill" title="Drag to move">
+  <button type="button" id="target" title="Where Slipstream acts: click to switch between PC and Phone" aria-label="Act on PC or phone"><i class="tdot"></i><span id="targetName">PC</span></button>
+  <canvas id="thread" width="156" height="56" aria-hidden="true"></canvas>
+  <span id="stepMark" hidden><i class="light running"></i><img class="logo" alt="" hidden></span>
+  <div id="status" role="status">Mic muted</div>
+  <span id="used" hidden></span>
+  <button type="button" class="icon" id="mic" aria-label="Unmute microphone" aria-pressed="false" title="Unmute microphone (Ctrl+Space)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path id="muteSlash" d="m4 4 16 16"/></svg>
+  </button>
+  <button type="button" class="icon" id="keyboard" aria-label="Type a message" aria-expanded="false" aria-controls="keyboardForm" title="Type a message">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h2m2 0h2m2 0h2m2 0h1M6 12h2m2 0h2m2 0h2m2 0h1M8 16h8"/></svg>
+  </button>
+  <button type="button" class="icon" id="hideSlipstream" aria-label="Hide Slipstream bar" title="Hide Slipstream bar">×</button>
+</div>
+<div id="ask" role="alertdialog" aria-live="assertive" hidden></div>
+<form id="keyboardForm" hidden>
+  <input id="message" aria-label="Message to Slipstream" placeholder="Type a message · Enter to send" autocomplete="off" maxlength="4000" required>
+</form>
+<section id="answer" aria-label="Answer" aria-live="polite" hidden></section>
+<section id="work" aria-label="Task progress" aria-live="polite" hidden><div id="agentLoad" hidden></div><div id="stepRows"></div><div id="jobRows"></div></section>
+<script>
+"use strict";
+const $ = (selector) => document.querySelector(selector);
+if (window.__API) { const f = window.fetch.bind(window); window.fetch = (u, o) => f(typeof u === "string" && u.startsWith("/") ? window.__API + u : u, o); }   // phone head: page is served under https, the server is elsewhere
+const token = new URLSearchParams(location.search).get("token") || "";
+const IN_BUBBLE = !!window.SlipstreamBubble;
+const HEAD = IN_BUBBLE && new URLSearchParams(location.search).has("head");   // the floating head's hidden voice page: no UI, hands-free                       // loaded inside the Android floating panel
+const DEVICE = new URLSearchParams(location.search).get("device") || "desktop";
+const headers = { "X-Equal-Device": DEVICE, ...(token ? { "X-Equal-Token": token } : {}) };
+if (IN_BUBBLE) {                                                // the Android panel plays the part of the PC window
+  window.pywebview = { api: { move_by() {}, expand() {}, resize_sections(s) { SlipstreamBubble.resize(JSON.stringify(s)); }, open_link(u) { SlipstreamBubble.openLink(u); return true; } } };
+}
+const native = () => window.pywebview?.api;
+const active = new Set(["CREATED", "PLANNING", "RUNNING", "SYNTHESIZING"]);
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function backendBack(maxMs = 30000) {               // the backend is restarting: wait until it answers again
+  const end = Date.now() + maxMs;
+  while (Date.now() < end) {
+    try { if ((await fetch("/health", { signal: AbortSignal.timeout(1500) })).ok) return true; } catch { /* still down */ }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  return false;
+}
+async function api(path, options = {}, timeout = 15000) {
+  let response;
+  try {
+    response = await fetch(path, { ...options, signal: AbortSignal.timeout(timeout), headers: { ...headers, ...options.headers } });
+  } catch (error) {
+    if (error.name !== "TypeError") throw error;           // "Failed to fetch": the backend was down for a moment (restart)
+    tr("net.retry", { path: path.split("?")[0], message: error.message });
+    if (!path.includes("/client-log")) status("Reconnecting…", "thinking");
+    if (!(await backendBack())) throw new Error("Slipstream isn't running. Start it and try again.");
+    response = await fetch(path, { ...options, signal: AbortSignal.timeout(timeout), headers: { ...headers, ...options.headers } });
+  }
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).detail || "Slipstream request failed");
+  return response;
+}
+// ---- trace: every stage is logged (page console, window.__trace, backend log + data/client.log) so "stuck" is explainable ----
+const TRACE_ID = Math.random().toString(36).slice(2, 6);
+const traceQueue = [];
+let traceTimer = null;
+function tr(stage, detail = {}) {
+  const e = { t: new Date().toISOString().slice(11, 23), surface: "slipstream", id: TRACE_ID, stage, ...detail };
+  (window.__trace ||= []).push(e);
+  if (window.__trace.length > 400) window.__trace.shift();
+  console.debug("[bar]", stage, detail);
+  traceQueue.push(e);
+  if (!traceTimer) traceTimer = setTimeout(async () => {
+    traceTimer = null;
+    const batch = traceQueue.splice(0, 50);
+    try { await fetch("/api/v1/client-log", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ events: batch }), keepalive: true }); } catch { /* logging must never break the bar */ }
+  }, 600);
+}
+addEventListener("error", (e) => tr("js.error", { message: e.message, at: `${(e.filename || "").split("/").pop()}:${e.lineno}` }));
+addEventListener("unhandledrejection", (e) => tr("js.rejection", { message: String(e.reason?.message || e.reason).slice(0, 120) }));
+function post(path, data, extraHeaders, timeout) {
+  return api(path, { method: "POST", headers: { "Content-Type": "application/json", ...extraHeaders }, body: JSON.stringify(data) }, timeout);
+}
+
+const th = { mood: "idle", level: 0, target: 0, t: 0 };
+function draw() {
+  const c = $("#thread"), g = c.getContext("2d"), W = c.width, Hh = c.height;
+  th.level += (th.target - th.level) * 0.25; th.t += 0.016;
+  const sp = { idle: 1.4, listening: 3.2, thinking: 5.5, speaking: 3.4, needs: 2 }[th.mood] || 1.4;
+  const base = { idle: Hh * .03, listening: Hh * .05, thinking: Hh * .1, speaking: Hh * .05, needs: Hh * .08 }[th.mood] || Hh * .03;
+  g.clearRect(0, 0, W, Hh);
+  const n = th.mood === "idle" ? 2 : 3;
+  for (let i = 0; i < n; i++) {
+    const A = (base + Hh * .42 * th.level) * (1 - i * .25); g.beginPath();
+    for (let k = 0; k <= 120; k++) { const u = k / 120, env = Math.pow(1 - Math.pow(2 * u - 1, 2), 2);
+      const y = Hh / 2 + A * env * Math.sin(u * (8 + i * 1.7) + th.t * (sp + i * .6) + i * 1.3); const x = 4 + u * (W - 8); k ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.strokeStyle = `rgba(10,10,10,${.92 - i * .25})`; g.lineWidth = i ? 1.6 : 2.6; g.lineCap = "round"; g.stroke();
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+// Where actions happen (PC or phone), the same choice as the web app and the phone: click to switch.
+const targetBtn = $("#target");
+let targetNow = "";
+function showTarget(state) {
+  targetNow = state.target || "desktop";
+  $("#targetName").textContent = targetNow === "phone" ? "Phone" : targetNow === "hybrid" ? "Both" : "PC";
+  targetBtn.dataset.up = String(targetNow === "hybrid" ? Boolean(state.online?.desktop && state.online?.phone) : Boolean(state.online?.[targetNow]));
+}
+async function loadTarget() { try { showTarget(await (await api("/api/v1/target")).json()); } catch { /* offline */ } }
+targetBtn.addEventListener("click", async () => {
+  const next = targetNow === "desktop" ? "phone" : targetNow === "phone" ? "hybrid" : "desktop";   // PC -> Phone -> Both -> PC
+  try { showTarget(await (await api("/api/v1/target", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ target: next }) })).json()); }
+  catch { /* keep the old choice */ }
+});
+loadTarget(); setInterval(loadTarget, 6000);
+let settleTimer = null;
+function showUsed(rows) {                                // the services behind the message, as small colored logos
+  const box = $("#used");
+  box.replaceChildren();
+  const seen = new Set();
+  for (const r of rows || []) {
+    if (!r.logo || seen.has(r.logo)) continue;
+    seen.add(r.logo);
+    const img = new Image(); img.className = "logo"; img.alt = ""; img.src = logoSrc(r.logo); box.append(img);
+    if (seen.size >= 4) break;
+  }
+  box.hidden = !seen.size;
+}
+function status(text, mood) {
+  clearTimeout(settleTimer);
+  $("#status").textContent = text;
+  if (mood === "thinking" || mood === "listening") showUsed([]);
+  if (mood === "idle" && text.length > 12) {            // an answer stays about 12 s, then the pill is ready again
+    settleTimer = setTimeout(() => { if (!busy && !playback && !asking) { showUsed([]); status(micOn ? "Listening" : "Mic muted", micOn ? "listening" : "idle"); } }, 12000);
+  }
+  if (mood) {
+    th.mood = mood;
+    $("#pill").dataset.mood = mood;
+  }
+  headReport();
+}
+function headReport() {                                  // tell the floating head what to show
+  if (!HEAD) return;
+  const s = !micOn && !playback && !busy ? "muted" : playback ? "speaking" : busy ? "thinking" : "listening";
+  if (s !== headReport.last) { headReport.last = s; try { SlipstreamBubble.state(s); } catch { /* old app */ } }
+}
+setInterval(() => headReport(), 400);
+
+
+let down = null, dragPending = false, dragX = 0, dragY = 0;
+async function moveBar() {
+  if (dragPending || (!dragX && !dragY)) return;
+  const dx = dragX, dy = dragY;
+  dragX = dragY = 0;
+  dragPending = true;
+  try { await native()?.move_by?.(dx, dy); }
+  catch (error) { console.debug("Slipstream bar couldn't move", error); }
+  finally { dragPending = false; }
+  if (dragX || dragY) requestAnimationFrame(moveBar);
+}
+$("#pill").addEventListener("mousedown", (event) => {
+  if (!event.target.closest("button")) down = { x: event.screenX, y: event.screenY };
+});
+addEventListener("mousemove", (event) => {
+  if (!down) return;
+  const dx = event.screenX - down.x, dy = event.screenY - down.y;
+  if (Math.abs(dx) + Math.abs(dy) > 2) {
+    down = { x: event.screenX, y: event.screenY };
+    dragX += dx; dragY += dy;
+    if (!dragPending) requestAnimationFrame(moveBar);
+  }
+});
+addEventListener("mouseup", () => { down = null; });
+
+// ---- approvals right in the bar: the request, and the decision, without opening the app ----
+let asking = null;
+const clip = (text, n) => (text && text.length > n ? text.slice(0, n - 1) + "…" : text || "");
+function sizeBar() {
+  const sections = ["#ask", "#keyboardForm", "#answer", "#work"].map($).filter((el) => !el.hidden).map((el) => {
+    const rect = el.getBoundingClientRect();
+    return [Math.round(rect.top), Math.round(rect.bottom)];
+  });
+  if (native()?.resize_sections) void native().resize_sections(sections);
+  else void native()?.expand?.(sections.length > 0);
+}
+const jobs = new Map();
+function trackJob(task, id = task.id) {
+  if (!id) return;
+  jobs.set(id, { ...jobs.get(id), ...task });
+  if (!active.has(task.status)) setTimeout(() => { if (jobs.delete(id)) renderJobs(); }, 20000);   // finished work folds away
+  while (jobs.size > 5) {
+    const finished = [...jobs].find(([, job]) => !active.has(job.status));
+    jobs.delete(finished?.[0] || jobs.keys().next().value);
+  }
+  renderJobs();
+}
+function renderJobs() {
+  const panel = $("#jobRows");
+  panel.replaceChildren();
+  for (const job of jobs.values()) {
+    const row = document.createElement("div");
+    row.className = "work-item";
+    const title = document.createElement("span");
+    title.className = "work-title";
+    title.textContent = job.instruction || "Slipstream task";
+    const detail = document.createElement("span");
+    detail.className = "work-detail";
+    detail.textContent = job.spoken || job.error || ({
+      CREATED: "Queued", PLANNING: "Planning…", RUNNING: job.operation || "Working…",
+      SYNTHESIZING: "Preparing the result…", COMPLETED: "Done", FAILED: "Couldn’t finish", CANCELLED: "Stopped",
+    })[job.status] || job.status;
+    row.append(title, detail);
+    panel.append(row);
+  }
+  $("#pill").dataset.working = String([...jobs.values()].some((job) => active.has(job.status)));
+  refreshWork();
+}
+// ---- how many agents are working, out of the limit, and the PC's memory (GET /api/v1/agents/load) ----
+const load = { active: 0, max: 5, waiting: 0 };
+async function pollLoad() {
+  try {
+    const r = await fetch("/api/v1/agents/load" + (token ? "?token=" + encodeURIComponent(token) : ""));
+    if (r.ok) Object.assign(load, await r.json());
+  } catch { /* offline: keep the last numbers */ }
+  const el = $("#agentLoad");
+  const show = load.active > 0 || load.waiting > 0;
+  if (show) {
+    const slots = document.createElement("span");
+    slots.className = "slots";
+    for (let i = 0; i < load.max; i++) { const d = document.createElement("i"); if (i < load.active) d.className = "on"; slots.append(d); }
+    const text = document.createElement("span");
+    text.innerHTML = `<b>${load.active} of ${load.max}</b> agents working` + (load.waiting ? ` · ${load.waiting} waiting` : "");
+    const ram = document.createElement("span");
+    ram.className = "ram";
+    ram.textContent = load.ram_used_pct != null ? `RAM ${load.ram_used_pct}%` : "";
+    el.replaceChildren(slots, text, ram);
+  }
+  if (el.hidden === show) { el.hidden = !show; refreshWork(); }
+}
+setInterval(pollLoad, 1000);
+let folding = null;
+function refreshWork() {                                   // the steps panel slides down when work starts and rolls back up after
+  const box = $("#work");
+  const want = !!(feed.rows.length || feed.handoffs.length || jobs.size || load.active || load.waiting);
+  if (want) {
+    if (folding) { clearTimeout(folding); folding = null; box.classList.remove("fold"); }
+    if (box.hidden) { box.hidden = false; box.classList.remove("drop"); void box.offsetWidth; box.classList.add("drop"); }
+    sizeBar();
+  } else if (!box.hidden && !folding) {
+    box.classList.remove("drop"); box.classList.add("fold");
+    folding = setTimeout(() => { folding = null; box.classList.remove("fold"); box.hidden = true; sizeBar(); }, 340);
+  }
+}
+
+// ---- live steps: what Slipstream is doing right now, for every request (tools and team agents) ----
+// Each row has the service's logo and a light in its own color that blinks while the step runs. The server supplies
+// the label, logo and color (/api/v1/session/activity), so the bar and the web app always look the same.
+const feed = { since: null, rows: [], handoffs: [], timer: null, on: false, tail: false };
+const TERMINAL = new Set(["COMPLETED", "FAILED", "SKIPPED", "CANCELLED"]);
+const logoSrc = (src) => (src && token && src.startsWith("/api/") ? src + (src.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(token) : src);
+// One row per thing you asked for: "open YouTube", "open Maps" and "move X" each get a row; every other step of the work
+// (looking at the screen, clicking, waiting, searching) shares ONE row that shows the step happening now.
+const OWN_ROW = new Set(["open_site", "open_app", "move_window", "open_on_phone", "send_link_to_phone"]);
+function feedRows(d) {
+  const all = d.steps.map((s) => ({ tool: s.tool, sources: s.sources || [], state: s.status === "running" ? "running" : s.status === "ok" ? "done" : "failed", label: s.label,
+    color: s.color, logo: s.logo, detail: s.ms != null ? (s.ms >= 1000 ? (s.ms / 1000).toFixed(1) + " s" : s.ms + " ms") : "" }));
+  const steps = [];
+  let work = null;
+  for (const st of all) {
+    if (OWN_ROW.has(st.tool)) { steps.push(st); continue; }
+    if (!work) { work = { ...st, key: "work" }; steps.push(work); continue; }
+    const running = all.filter((x) => !OWN_ROW.has(x.tool) && x.state === "running");
+    Object.assign(work, running.length ? running[running.length - 1] : st, { key: "work",
+      sources: [...work.sources, ...st.sources].slice(-4), state: running.length ? "running" : st.state });
+  }
+  const agents = d.agents.map((a) => ({ state: !TERMINAL.has(a.status) ? (a.status === "QUEUED" ? "queued" : "running") : a.status === "COMPLETED" ? "done" : "failed",
+    label: `${a.role_label} agent`, color: a.color, logo: a.logo, detail: "" }));
+  return [...steps, ...agents];
+}
+function renderSteps() {
+  const box = $("#stepRows");
+  box.replaceChildren();
+  for (const hf of feed.handoffs || []) {                         // one tap opens the chat with the message ready; the user sends it
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "handoff";
+    b.textContent = `Open ${hf.label}${hf.recipient ? " · " + hf.recipient : ""} and send`;
+    b.onclick = () => native()?.open_link(hf.link);
+    box.append(b);
+  }
+  const shown = feed.rows.slice(-5);
+  shown.forEach((r, i) => {
+    const el = document.createElement("div");
+    const key = (r.key || r.label) + "|" + (feed.rows.length - shown.length + i);
+    el.className = `step ${r.state}` + (feed.seen?.has(key) ? "" : " enter");
+    (feed.seen ||= new Set()).add(key);
+    const light = document.createElement("i");
+    light.className = `light ${r.state}`;
+    light.style.setProperty("--brand", r.color || "#111");
+    el.append(light);
+    if (r.logo) { const img = new Image(); img.className = "logo"; img.alt = ""; img.src = logoSrc(r.logo); el.append(img); }
+    const label = document.createElement("span");
+    label.className = "step-label";
+    label.textContent = r.label;
+    for (const s of (r.sources || []).slice(0, 4)) {            // the sites this step used, as small icons
+      const icon = new Image(); icon.className = "logo tiny"; icon.alt = ""; icon.title = s.domain; icon.src = logoSrc(s.logo); label.append(icon);
+    }
+    const ms = document.createElement("em");
+    ms.textContent = r.detail;
+    el.append(label, ms);
+    box.append(el);
+  });
+  const now = [...feed.rows].reverse().find((r) => r.state === "running");
+  const mark = $("#stepMark");
+  mark.hidden = !now || !!asking;
+  if (now && !asking) {                                   // the pill itself shows the step that is running right now
+    mark.querySelector(".light").style.setProperty("--brand", now.color || "#111");
+    const img = mark.querySelector("img");
+    img.hidden = !now.logo;
+    if (now.logo) img.src = logoSrc(now.logo);
+    if (!playback && !micOn) status(now.label, "thinking");
+  }
+  refreshWork();
+}
+async function pollFeed() {
+  clearTimeout(feed.timer);
+  if (!feed.on && !feed.tail) return;
+  let stillRunning = false;
+  try {
+    const d = await (await api(`/api/v1/session/activity?after=${feed.since ?? 1e12}`)).json();
+    if (feed.since != null) {
+      const rows = feedRows(d);
+      feed.rows = rows.length || !feed.on ? rows : feed.rows;   // keep "Understanding…" until the first real step arrives
+      feed.handoffs = d.handoffs || [];
+    }
+    stillRunning = d.active;
+    renderSteps();
+  } catch { /* try again */ }
+  if (!feed.on && !stillRunning) {                              // finished: leave the steps visible a few seconds, then fold away
+    feed.tail = false;
+    setTimeout(() => { if (!feed.on && !feed.tail) { feed.rows = []; feed.seen = new Set(); renderSteps(); } }, 2500);
+    return;
+  }
+  feed.timer = setTimeout(pollFeed, 600);
+}
+const PLACEHOLDER = { key: "work", label: "Understanding…", state: "running", color: "#7464e9", logo: null, sources: [], detail: "" };
+async function feedBegin() {
+  feed.on = true; feed.tail = false; feed.rows = [{ ...PLACEHOLDER }]; feed.seen = new Set();
+  renderSteps();                                          // a row appears at once, before the server has anything to show
+  try { feed.since = (await (await api("/api/v1/session/activity?after=1e12")).json()).now - 0.5; } catch { feed.since = null; }
+  pollFeed();
+}
+function feedEnd() { feed.on = false; feed.tail = true; pollFeed(); }
+async function usedNow() {                               // after the answer: logos of what was used sit beside it
+  try {
+    const d = await (await api(`/api/v1/session/activity?after=${feed.since ?? 1e12}`)).json();
+    showUsed(feedRows(d));
+  } catch { /* the message alone is fine */ }
+}
+function showAsk(a) {
+  asking = a;
+  const box = $("#ask");
+  const options = (a.options || []).slice(0, 3);
+  const free = a.kind === "clarification" && !(a.options || []).length;
+  box.innerHTML = "";
+  const label = document.createElement(free ? "input" : "span");
+  if (free) { label.id = "askInput"; label.placeholder = clip(a.title, 40); label.setAttribute("aria-label", a.title); }
+  else { label.id = "askText"; label.textContent = clip(a.title, 64); label.title = a.title; }
+  if (!options.length || free) box.append(label);          // with options the question is the status line: the row is for buttons
+  const btn = (text, cls, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = text; if (cls) b.className = cls; b.onclick = fn; box.append(b); };
+  if (options.length) { options.forEach((o, i) => btn(clip(o.label, options.length > 2 ? 14 : 22), i ? "" : "yes", () => decideAsk(true, o.id))); btn("Later", "", () => decideAsk(false)); }
+  else if (free) { btn("Send", "yes", () => decideAsk(true, null, label.value.trim())); btn("Skip", "", () => decideAsk(false)); }
+  else { btn("Decline", "", () => decideAsk(false)); btn("Approve", "yes", () => decideAsk(true)); }
+  if (a.logo) {                                             // whose approval it is: the service's logo and its light
+    const mark = document.createElement("span"); mark.className = "askmark";
+    const light = document.createElement("i"); light.className = "light running"; light.style.setProperty("--brand", a.color || "#111");
+    const img = new Image(); img.className = "logo"; img.alt = ""; img.src = logoSrc(a.logo);
+    mark.append(light, img); box.prepend(mark);
+  }
+  box.hidden = false;
+  sizeBar();
+  status(options.length ? clip(a.title, 40) : "Needs your OK", "needs");
+  if (free) label.focus();
+}
+function hideAsk() {
+  asking = null; $("#ask").hidden = true;
+  sizeBar();
+}
+async function decideAsk(approved, choice, value) {
+  const a = asking; if (!a) return;
+  hideAsk();
+  try {
+    await post(`/api/v1/approvals/${a.id}/decision`, { approved, choice: choice || null, payload: value ? { value } : null });
+    status(approved ? "Done, carrying on" : "Okay, not doing that", "idle");
+  } catch (error) { status(error.message, "idle"); }
+}
+
+function setKeyboard(open) {
+  $("#keyboardForm").hidden = !open;
+  $("#keyboard").setAttribute("aria-expanded", String(open));
+  sizeBar();
+  if (open) $("#message").focus();
+}
+$("#keyboard").onclick = () => setKeyboard($("#keyboardForm").hidden);
+$("#message").addEventListener("keydown", (event) => { if (event.key === "Escape") setKeyboard(false); });
+
+let context, stream, input, sampler, capture, playback, workletReady;
+let busy = false, paused = false, micOn = false, micEpoch = 0, turnNumber = 0;
+let turnTask = null;                                     // the task of the newest request in this bar
+const oldTasks = new Set();                              // tasks of earlier requests: their results never take over the bar
+let preroll = [], noiseFloor = 0.003, onset = 0;
+const FRAME_MS = 30;
+// Mic sensitivity, in the middle: not so low that room noise starts a capture (latency, junk to STT), not so high you must shout.
+let lastVoice = Date.now();
+setInterval(() => {                                      // an open mic never stays open on its own: off after a quiet minute and a half
+  if (micOn && !busy && !playback && !capture && Date.now() - lastVoice > (HEAD ? 45000 : 90000)) {
+    muteSlipstream(); status("Mic off after a quiet minute", "idle");
+    if (HEAD) { try { SlipstreamBubble.collapse(); } catch { /* old app */ } }          // the floating head: a quiet session ends by itself
+  }
+}, 5000);
+const MIN_LEVEL = 0.012, NOISE_MULT = 3.5, ONSET_MS = 120, MIN_SPEECH_MS = 260, END_SILENCE_MS = 600;
+function audio() { return context ||= new AudioContext({ sampleRate: 16000 }); }
+function loadSampler(ctx) {
+  const code = `
+    class SlipstreamSampler extends AudioWorkletProcessor {
+      constructor() {
+        super();
+        this.frame = new Float32Array(Math.round(sampleRate * 0.03));
+        this.offset = 0;
+      }
+      process(inputs) {
+        for (const value of inputs[0]?.[0] || []) {
+          this.frame[this.offset++] = value;
+          if (this.offset === this.frame.length) {
+            this.port.postMessage(this.frame, [this.frame.buffer]);
+            this.frame = new Float32Array(Math.round(sampleRate * 0.03));
+            this.offset = 0;
+          }
+        }
+        return true;
+      }
+    }
+    registerProcessor("slipstream-sampler", SlipstreamSampler);
+  `;
+  const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+  return ctx.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url));
+}
+function micButton() {
+  const label = micOn ? "Mute microphone" : "Unmute microphone";
+  $("#mic").setAttribute("aria-pressed", String(micOn));
+  $("#mic").setAttribute("aria-label", label);
+  $("#mic").title = label + " (Ctrl+Space)";
+  $("#muteSlash").style.display = micOn ? "none" : "";
+}
+function muteSlipstream() {
+  tr("mic.off", { was_on: micOn, capturing: !!capture });
+  micOn = false; inFlow = false; mediaPlaying = false;
+  micEpoch++;
+  const unsent = capture;                                // you spoke and muted before the pause was detected: still send it
+  capture = null;
+  if (unsent && !paused && unsent.speech >= MIN_SPEECH_MS) setTimeout(() => runTurn(wave(unsent.frames), true), 0);
+  preroll = [];
+  onset = 0;
+  noiseFloor = 0.003;
+  stream?.getTracks().forEach((track) => track.stop());
+  input?.disconnect();
+  sampler?.disconnect();
+  if (sampler) sampler.port.onmessage = null;
+  stream = input = sampler = null;
+  th.target = 0;
+  micButton();
+  if (!busy) status("Mic muted", "idle");
+}
+async function toggleCall(byHand) {
+  if (paused) return;
+  lastVoice = Date.now();
+  if (micOn && interrupt()) return;                      // Ctrl+Space while it talks: stop talking, keep listening
+  if (micOn) { muteSlipstream(); return; }
+  const epoch = ++micEpoch;
+  micOn = true;
+  if (IN_BUBBLE) lastExchange = Date.now();                // tapping the mic is intent enough: the first sentence needs no "Hey Friday"
+  if (byHand === true) inFlow = true;                      // you unmuted by hand: talk in a flow, commands need no "Hey Slipstream" (18 Dec)
+  tr("mic.on", { epoch });
+  micButton();
+  if (!busy) status("Opening microphone…", "listening");
+  try {
+    const ctx = audio();
+    await ctx.resume();
+    workletReady ||= loadSampler(ctx).catch((error) => { workletReady = null; throw error; });
+    await workletReady;
+    if (!micOn || epoch !== micEpoch) return;
+    const granted = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+    });
+    if (!micOn || epoch !== micEpoch) { granted.getTracks().forEach((track) => track.stop()); return; }
+    stream = granted;
+    input = ctx.createMediaStreamSource(stream);
+    sampler = new AudioWorkletNode(ctx, "slipstream-sampler");
+    sampler.port.onmessage = ({ data }) => listen(data);
+    // The worklet leaves its output silent. Connecting it keeps the audio graph running.
+    input.connect(sampler).connect(ctx.destination);
+    tr("mic.ready", { sampleRate: ctx.sampleRate });
+    if (!busy) status("Listening", "listening");
+  } catch (error) {
+    tr("mic.error", { name: error.name, message: error.message });
+    if (epoch !== micEpoch) return;
+    muteSlipstream();
+    status(error.name === "NotAllowedError" ? "Microphone permission is needed" : "Microphone unavailable", "idle");
+  }
+}
+window.toggleCall = toggleCall;
+window.headTap = () => { if (micOn) { playback?.stop(); muteSlipstream(); } else toggleCall(true); };   // tap the floating head: mute / unmute
+if (HEAD) {
+  document.documentElement.style.visibility = "hidden";
+  addEventListener("load", () => setTimeout(() => { speakReply("Hello boss. I am listening.", "en-IN"); toggleCall(); }, 300));      // it greets you out loud, then listens
+}
+window.muteSlipstream = muteSlipstream;
+if (IN_BUBBLE && !HEAD) {
+  // Phone panel: HOLD the mic to talk, release to send. A quick tap only explains how.
+  const mic = $("#mic");
+  const release = async () => {
+    if (!hold) return;
+    hold = false;
+    const ms = Date.now() - holdStarted;
+    tr("hold.end", { ms, frames: capture ? capture.frames.length : 0 });
+    if (capture && ms >= 400) { capture.speech = Math.max(capture.speech, MIN_SPEECH_MS); lastExchange = Date.now(); }
+    const tooShort = !(capture && ms >= 400);
+    if (tooShort) capture = null;
+    muteSlipstream();                                          // closes the mic and sends what was recorded
+    if (tooShort) status("Hold the mic and speak, then let go", "idle");
+  };
+  mic.addEventListener("pointerdown", async (e) => {
+    e.preventDefault();
+    try { mic.setPointerCapture(e.pointerId); } catch { /* not supported: pointerup still arrives */ }
+    playback?.stop();
+    hold = true; holdStarted = Date.now(); tr("hold.start", {});
+    status("Listening… let go to send", "listening");
+    if (!micOn) await toggleCall();
+    if (!hold) { muteSlipstream(); return; }                   // released before the mic was ready
+    setTimeout(() => { if (hold && Date.now() - holdStarted > 29000) release(); }, 30000);
+  });
+  mic.addEventListener("pointerup", release);
+  mic.addEventListener("pointercancel", release);
+  mic.addEventListener("contextmenu", (e) => e.preventDefault());
+  mic.onclick = null;
+} else {
+  $("#mic").onclick = () => toggleCall(true);
+}
+
+let talkOver = 0, echo = 0, playStart = 0;
+function interrupt() {                                   // manual stop: click the message, Esc, or Ctrl+Space
+  if (!playback) return false;
+  tr("tts.interrupt", { by: "user" });
+  playback.stop();
+  th.mood = micOn ? "listening" : "idle";
+  if (micOn) status("Listening", "listening");
+  return true;
+}
+$("#status").addEventListener("click", interrupt);
+addEventListener("keydown", (e) => { if (e.key === "Escape") interrupt(); });
+let hold = false, holdStarted = 0;
+function listen(samples) {
+  if (!stream) return;
+  if (hold) {                                            // hold-to-talk: record everything while the finger is down, no waiting for a pause
+    capture ||= { frames: [...preroll], speech: 0, silence: 0 };
+    capture.frames.push(samples);
+    th.target = Math.min(1, Math.sqrt(samples.reduce((a, v) => a + v * v, 0) / samples.length) * 4);
+    return;
+  }                                   // keep listening while it works: a new request simply takes over
+  const level = Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length);
+  if (playback) {                                        // barge-in: talk over the answer and it stops, then listens to you
+    preroll.push(samples);
+    if (preroll.length > 14) preroll.shift();
+    // Adaptive: learn how loud its own voice leaks into the mic (peak envelope), cut in when you are clearly louder.
+    const warm = performance.now() - playStart < 120;                 // first moments of playback: only learn the leak
+    const loud = !warm && level >= Math.max(MIN_LEVEL + 0.003, echo * 1.35, noiseFloor * 2.8);
+    talkOver = loud ? talkOver + FRAME_MS : Math.max(0, talkOver - FRAME_MS);
+    if (!loud) echo = Math.max(level, echo * 0.97);
+    if (talkOver >= 115) {
+      talkOver = 0;
+      tr("barge-in", { level: +level.toFixed(4), echo: +echo.toFixed(4) });
+      playback.stop();
+      th.mood = "listening";
+      capture = { frames: [...preroll], speech: 240, silence: 0 };
+      status("Listening", "listening");
+    }
+    return;
+  }
+  th.target = Math.min(1, level * 4);
+  const voiced = level >= Math.max(MIN_LEVEL, noiseFloor * NOISE_MULT);
+  if (voiced) lastVoice = Date.now();
+  if (!capture) {
+    preroll.push(samples);
+    if (preroll.length > 10) preroll.shift();
+    onset = voiced ? onset + FRAME_MS : 0;
+    if (onset >= ONSET_MS) { capture = { frames: [...preroll], speech: onset, silence: 0, at: performance.now() }; tr("speech.start", { level: +level.toFixed(4), noise: +noiseFloor.toFixed(4) }); }
+    else if (!voiced) noiseFloor = noiseFloor * 0.95 + level * 0.05;
+    return;
+  }
+  capture.frames.push(samples);
+  capture.speech += voiced ? FRAME_MS : 0;
+  capture.silence = voiced ? 0 : capture.silence + FRAME_MS;
+  if (capture.silence < END_SILENCE_MS && capture.frames.length * FRAME_MS < 15000) return;
+  const { frames, speech, silence } = capture;
+  capture = null;
+  preroll = [];
+  onset = 0;
+  tr(speech >= MIN_SPEECH_MS ? "speech.end" : "speech.dropped", { speech_ms: Math.round(speech), total_ms: Math.round(frames.length * FRAME_MS), min_ms: MIN_SPEECH_MS });
+  if (speech >= MIN_SPEECH_MS) {
+    const trim = Math.max(0, Math.floor((silence - 150) / FRAME_MS));
+    runTurn(wave(trim ? frames.slice(0, -trim) : frames), true);
+  }
+}
+function wave(frames) {
+  const rate = audio().sampleRate;
+  const size = frames.reduce((count, frame) => count + frame.length, 0) * 2;
+  const buffer = new ArrayBuffer(44 + size), view = new DataView(buffer);
+  const tag = (offset, value) => [...value].forEach((char, i) => view.setUint8(offset + i, char.charCodeAt(0)));
+  tag(0, "RIFF");
+  view.setUint32(4, size + 36, true);
+  tag(8, "WAVE");
+  tag(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  tag(36, "data");
+  view.setUint32(40, size, true);
+  let offset = 44;
+  for (const frame of frames) {
+    for (const sample of frame) {
+      view.setInt16(offset, Math.round(Math.max(-1, Math.min(1, sample)) * 32767), true);
+      offset += 2;
+    }
+  }
+  return new Blob([buffer], { type: "audio/wav" });
+}
+
+$("#keyboardForm").onsubmit = (event) => {
+  event.preventDefault();
+  const text = $("#message").value.trim();
+  if (!text || busy || paused || playback) return;
+  $("#message").value = "";
+  capture = null;
+  preroll = [];
+  onset = 0;
+  runTurn(text, false);
+};
+
+// Only act on speech meant for Slipstream ("Hey Friday, ..."), or a follow-up shortly after it answered. A script you are
+// recording or a conversation in the room is ignored and never saved.
+let lastExchange = 0, inFlow = false, mediaPlaying = false, mediaSince = 0;   // mediaPlaying: Slipstream just started a video or song          // after the first "Hey Slipstream" the conversation flows: no wake word until you mute
+// ---- wake phrase (same logic as web/src/wake.js; the speech recognizer spells the name many ways, so near-misses count) ----
+const WAKE_GREET = new Set(["hey", "hi", "hello", "ok", "okay", "yo", "hai", "hay", "హే", "హేయ్", "హాయ్", "ఓకే", "హలో", "हे", "हाय", "ओके"]);
+const WAKE_FRIDAY = ["friday", "ఫ్రైడే", "ఫ్రైడె", "ఫ్రైడా", "फ्राइडे", "फ्राईडे", "फ्रायडे"];
+const WAKE_SLIPSTREAM = ["slipstream", "స్లిప్‌స్ట్రీమ్", "स्लिपस्ट्रीम"];
+// Words that should never accidentally trigger the wake phrase
+const NOT_SLIPSTREAM = new Set([]);
+
+function wakeDistance(a, b) {
+  const x = [...a], y = [...b];
+  let prev = Array.from({ length: y.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= x.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= y.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[y.length];
+}
+const wakeNear = (word, names) => !NOT_SLIPSTREAM.has(word) && names.some((n) => wakeDistance(word, n) <= (n.length >= 6 ? 2 : 1));
+
+function wakeReason(text) {
+  const raw = (text || "").trim().toLowerCase();
+  const words = raw.replace(/[^\p{L}\p{M}\s]/gu, " ").split(/\s+/).filter(Boolean);
+  if (!words.length) return "";
+  const greeted = WAKE_GREET.has(words[0]);
+  const at = greeted ? 1 : 0;
+  const w1 = words[at] || "", w12 = (words[at] || "") + (words[at + 1] || "");
+  const commaAfterName = new RegExp(`^\\s*(?:\\S+[\\s,.!-]+)?${(words[at] || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*,`, "u").test(raw);
+  if (/^(?:hey|hi|hai|hay|ok|okay)slipstream$/u.test(words[0])) return "greeting + name";
+  if (w1 === "fridays") return "";                               // "Fridays" is the day of the week, not the name
+  if (wakeNear(w1, WAKE_FRIDAY) || wakeNear(w12, WAKE_FRIDAY)) return greeted ? "greeting + name" : "name first";
+  if (wakeNear(w1, WAKE_SLIPSTREAM) || wakeNear(w12, WAKE_SLIPSTREAM)) return greeted || commaAfterName ? "greeting + name" : "";
+  return "";
+}
+
+// "Hey Slipstream" / "Hi Slipstream" / "OK Slipstream" (or Friday) anywhere in the sentence: returns the words from the wake phrase on, else ""
+function wakeTail(text) {
+  // "hey fine" is how the recognizer sometimes writes "Hey Slipstream"; "okay fine" is just talk, so fine only after hey/hi
+  const m = /(?:^|[\s,.!?])((?:(?:hey|hi|hai|hay|hello|ok|okay|yo)[\s,.!]*(?:slip\s*stream|slipstream|friday))\b)/iu.exec(text || "");
+  return m ? text.slice(m.index + m[0].indexOf(m[1])) : "";
+}
+// In listening mode only commands and questions go to Slipstream; talking (a script, a chat in the room) is ignored.
+const CMD_WORDS = new Set(("operate compute multiply divide subtract route navigate directions open close play pause resume stop search find look move put place snap show go take scroll click tap type send write email mail " +
+  "message call remind set add schedule cancel delete remove read tell what what's whats who why how when where which is are can could would will " +
+  "do does maximize maximise minimize minimise make start launch bring switch turn summarize summarise translate calculate check give get create " +
+  "draft reply answer yes no yeah yep nope mute unmute skip back select choose pick first second third fourth last zoom full fullscreen " +
+  "remember note save copy paste refresh reload sort list buy order book compare explain " +
+  "again more next previous new forward up down").split(" "));
+const FILLER = /^(?:(?:ok|okay|so|now|and|then|please|um|uh|hmm|yeah|alright|all right|right|next|also|just|slipstream|hey slipstream|hi slipstream|great|nice|cool|good|perfect|awesome|super|wow|oh|ah|fine|thanks|thank you|done|got it)[\s,.!]+)+/iu;
+function looksLikeCommand(text) {
+  const t = (text || "").trim().toLowerCase();
+  if (!t) return false;
+  if (t.endsWith("?")) return true;
+  // any sentence that starts like a command: "Bangalore to Hyderabad right now. Route it on Maps." (18 Dec)
+  return t.split(/(?<=[.!?])\s+/).some((s) => {
+    const first = s.replace(FILLER, "").split(/[\s,.!]+/)[0] || "";
+    if (/^\s*\d+(?:\.\d+)?\s*(?:into|times|x|\*|plus|minus|by|divided by|\+|-|\/)\s*\d/.test(s.replace(FILLER, ""))) return true;   // "35 into 44."
+    return CMD_WORDS.has(first) || CMD_WORDS.has(first.replace(/s$/, ""));   // "clicks the latest video" (18 Dec)
+  });
+}
+// An action, not a question: what a video's own audio almost never starts with ("Who reports and when?" did, 18 Dec)
+const QUESTION_WORDS = new Set("what what's whats who why how when where which is are can could would will does yes no yeah yep nope".split(" "));
+function looksLikeAction(text) {
+  const t = (text || "").trim().toLowerCase();
+  if (!t || t.endsWith("?")) return false;
+  const first = t.replace(FILLER, "").split(/[\s,.!]+/)[0] || "";
+  return !QUESTION_WORDS.has(first) && looksLikeCommand(t);
+}
+function addressed(text) {
+  if (HEAD) return true;                                         // the user held the head to talk: everything is meant for Slipstream
+  // While a video Slipstream started is playing, its own speech reaches the mic (18 Dec: "Who reports and when?" from the
+  // video was taken as a question). Then only actions count (see below), until a pause, stop or mute.
+  if (mediaPlaying && Date.now() - mediaSince > 600000) mediaPlaying = false;    // a video paused by hand: stop guarding after 10 min
+  if (wakeReason(text) || wakeTail(text)) return true;           // "Hey Slipstream" at the start or in the middle of what you said
+  // In a flow (after one "Hey Slipstream", or after you unmute by hand) a sentence that STARTS like a command needs no
+  // "Hey Slipstream". Talk that merely contains a command word somewhere ("in a minute you will see why...") is ignored:
+  // it was being acted on while the user talked to the camera (18 Dec).
+  const flowing = inFlow || Date.now() - lastExchange < 60000;
+  if (mediaPlaying) return flowing && looksLikeAction(text);     // a video plays: actions only, never its questions
+  // Conversation mode (user, 18 Dec): after one "Hey Slipstream" or a hand unmute, everything said goes to Slipstream until mute.
+  if (inFlow && (text || "").trim().split(/\s+/).length >= 2) return true;
+  return flowing && (looksLikeCommand(text) || REQUEST_WORDS.test(text || ""));
+}
+const REQUEST_WORDS = /(?:ఓపెన్|ప్లే|చెయ్యి|చేయి|చెయ్|చూపించు|చూపు|పెట్టు|చెప్పు|ఆపు|వెతుకు|తెరువు|మూసేయ్|ఏమిటి|ఎంత|ఎలా|ఎక్కడ|ఎప్పుడు|ఎవరు|खोलो|खोल|चलाओ|चला|दिखाओ|करो|बताओ|रोको|बंद|लगाओ|ढूंढो|क्या|कितना|कैसे|कहाँ|कब|कौन|\b(?:cheyyi|chey|chupinchu|cheppu|aapu|kholo|chalao|dikhao|batao|karo|roko)\b)/iu;
+function hasRequestWord(text) {
+  const words = (text || "").toLowerCase().split(/[^\p{L}\p{M}\p{N}']+/u).filter(Boolean);
+  return words.some((w) => CMD_WORDS.has(w)) || REQUEST_WORDS.test(text || "");
+}
+async function runTurn(input, spoken) {
+  const turn = ++turnNumber;
+  if (turnTask) oldTasks.add(turnTask);
+  turnTask = null;
+  showAnswer("");
+  playback?.stop();                                      // a newer request cuts off the old answer
+  if (asking) {                                          // a new request answers an old question with "not now"
+    const old = asking; hideAsk();
+    tr("ui.ask_dropped", { id: old.id });
+    post(`/api/v1/approvals/${old.id}/decision`, { approved: false, choice: null, payload: null }).catch(() => {});
+  }
+  busy = true;
+  th.target = 0;
+  try {
+    let text = input, language;
+    if (spoken) {
+      if (!input.size) return;
+      status("Got it…", "thinking");                     // you stopped talking: say so at once, then transcribe
+      tr("stt.request", { bytes: input.size });
+      const t0 = performance.now();
+      const form = new FormData();
+      form.append("audio", input, "speech.wav");
+      const transcript = await (await api("/api/v1/voice/transcribe",
+        { method: "POST", body: form, headers: { "X-Equal-Surface": "slipstream" } }, 12000)).json();
+      text = transcript.text?.trim();
+      language = transcript.language_code;
+      tr("stt.result", { ms: Math.round(performance.now() - t0), chars: (text || "").length, lang: language, text: (text || "").slice(0, 40) });
+      if (!text) { tr("stt.empty", {}); status("Didn't catch that", "idle"); return; }
+      if (!wakeReason(text) && wakeTail(text)) text = wakeTail(text);   // talk before "Hey Slipstream" is dropped, the command after it is kept
+      if (mediaPlaying && (wakeReason(text) || wakeTail(text))) {        // a video is playing: its speech runs on after yours,
+        const body = text.replace(/^[\s,.!?]*(?:hey|hi|hai|hay|hello|ok|okay|yo|a)?[\s,.!]*(?:slip\s*stream|slipstream|friday)[\s,.!?]*/iu, "");
+        const first = (body.match(/^.*?[.?!](?=\s|$)/u) || [body])[0];  // so only your first sentence after "Hey Slipstream" counts
+        if (first && first !== body) { tr("media.trim", { kept: first.slice(0, 40) }); text = "Hey Slipstream, " + first; }
+      }
+      if (!addressed(text)) {                                // not meant for Slipstream: ignored, nothing saved, and you are told why
+        tr("wake.ignored", { text: text.slice(0, 40), reason: "no wake phrase and no recent answer to follow up on" });
+        status("Heard “" + clip(text, 30) + "” · say “Hey Slipstream” first", micOn ? "listening" : "idle");
+        clearTimeout(settleTimer);
+        settleTimer = setTimeout(() => { if (!busy && !playback && !asking) status(micOn ? "Listening for “Hey Slipstream”…" : "Mic muted", micOn ? "listening" : "idle"); }, 4000);
+        return;
+      }
+      if (!text.replace(/^[\s,.!?]*(?:hey|hi|hai|hay|hello|ok|okay|yo)?[\s,.!]*(?:slip\s*stream|slipstream|friday)?[\s,.!?]*$/iu, "")) {
+        lastExchange = Date.now(); inFlow = true;        // just "Hey Slipstream": listen for the next sentence, no request sent
+        tr("wake.only", {});
+        status("Listening…", "listening");
+        return;
+      }
+      inFlow = true;
+      if (mediaPlaying && /\b(?:pause|stop|mute|close|quit|exit)\b/i.test(text)) { mediaPlaying = false; tr("media.off", {}); }
+      tr("wake.accepted", { text: text.slice(0, 40), followup: !wakeReason(text) });
+    } else {
+      await audio().resume().catch(() => {});
+    }
+    lastText = text;
+    status("“" + clip(text, 30) + "”", "thinking");
+    if (paused) return;
+    void feedBegin();                                    // live steps for this request, polled while it runs
+    tr("task.post", { chars: text.length, source: spoken ? "voice" : "text" });
+    const tPost = performance.now();
+    const task = await (await post("/api/v1/tasks", { instruction: text, source: spoken ? "voice" : "text", language },
+      { "X-Equal-Surface": "slipstream" }, 25000)).json();
+    turnTask = task.id || null;
+    tr("task.response", { ms: Math.round(performance.now() - tPost), status: task.status, task: task.id });
+    if (active.has(task.status) && !jobs.has(task.id)) trackJob(task);
+    for (const url of task.desktop_urls || []) {
+      if (!(await native()?.open_link(url))) throw new Error("Couldn't open the link on this PC");
+    }
+    if (active.has(task.status)) {
+      const running = active.has(jobs.get(task.id)?.status || task.status);
+      status(task.desktop_urls?.length ? "Opened on this PC" : running ? "Working in Slipstream" : "See the result below", "idle");
+      if (task.source !== "background") void finishTask(task.id, turn);
+      return;
+    }
+    noteMedia(task, text);                               // even when a newer turn took over the bar
+    if (turn !== turnNumber) return;                     // superseded: it keeps running in the backend, the bar follows the newest
+    await showResult(task);
+  } catch (error) {
+    tr("turn.error", { name: error.name, message: error.message });
+    if (error.name === "TimeoutError" && turn === turnNumber) {    // the request is still running in Slipstream: follow it instead of giving up
+      status("Still working…", "thinking");
+      try {
+        const recent = await (await api("/api/v1/tasks?current_session=true&limit=5")).json();
+        const mine = recent.find((t) => active.has(t.status)) || recent[0];
+        if (mine?.id) { tr("turn.follow", { task: mine.id }); void finishTask(mine.id, turn); }
+      } catch { /* the steps panel still shows progress */ }
+    } else if (turn === turnNumber) showError(error.message);
+  } finally {
+    tr("turn.end", { turn, latest: turn === turnNumber });
+    if (turn === turnNumber) {
+      busy = false;
+      if (feed.on) feedEnd();
+      if (micOn && stream) th.mood = "listening";
+    }
+  }
+}
+function showAnswer(text) {                              // the full answer, in a dropdown under the bar (no browser tooltip)
+  const box = $("#answer");
+  box.replaceChildren();
+  if (text) {
+    const body = document.createElement("span");
+    body.textContent = text;
+    const close = document.createElement("button");
+    close.className = "close"; close.type = "button"; close.setAttribute("aria-label", "Close"); close.textContent = "×";
+    close.onclick = () => showAnswer("");
+    box.append(body, close);
+  }
+  box.hidden = !text;
+  sizeBar();
+}
+let lastText = "", finishTimer = null;
+function settleSoon(ms) {                                 // back to "Listening" once the answer has been shown and spoken
+  clearTimeout(finishTimer);
+  const end = Date.now() + 20000;
+  const tick = () => {
+    if (busy || asking) return;
+    if (playback && Date.now() < end) { finishTimer = setTimeout(tick, 500); return; }
+    showUsed([]); status(micOn ? "Listening" : "Mic muted", micOn ? "listening" : "idle");
+  };
+  finishTimer = setTimeout(tick, ms);
+}
+function shortLine(reply) {                               // the pill never holds a paragraph: a number or a few words, else "Done"
+  const r = (reply || "").replace(/\s+/g, " ").trim();
+  if (r.length <= 28) return r.replace(/[.!]$/, "");
+  const first = r.split(/(?<=[.!?])\s/)[0];
+  return first.length <= 28 ? first.replace(/[.!]$/, "") : "Done";
+}
+function spokenShort(reply) {                             // speak one or two short sentences, never a paragraph
+  const r = (reply || "").replace(/\s+/g, " ").trim();
+  if (r.length <= 170) return r;
+  const m = r.match(/^[\s\S]{20,170}?[.!?।](?=\s|$)/);
+  return m ? m[0] : r.slice(0, 160).replace(/\s+\S*$/, "") + ".";
+}
+function showError(message) {                             // one short line and a Retry button, never paragraphs
+  tr("ui.error", { message: (message || "").slice(0, 160), retry: !!lastText });
+  status("⚠ " + clip(message || "Something went wrong", 26), "idle");
+  if (asking || !lastText) return;
+  const box = $("#ask");
+  box.replaceChildren();
+  const label = document.createElement("span"); label.id = "askText"; label.textContent = "Didn't work"; box.append(label);
+  const again = document.createElement("button"); again.type = "button"; again.className = "yes"; again.textContent = "Retry";
+  again.onclick = () => { tr("ui.retry", { text: lastText.slice(0, 80) }); box.hidden = true; sizeBar(); void runTurn(lastText, false); };
+  const close = document.createElement("button"); close.type = "button"; close.textContent = "×";
+  close.onclick = () => { box.hidden = true; sizeBar(); };
+  box.append(again, close);
+  box.hidden = false; sizeBar();
+  setTimeout(() => { if (!asking && !box.hidden && box.contains(again)) { box.hidden = true; sizeBar(); } }, 9000);
+}
+function noteMedia(task, asked) {                      // Slipstream just started a video or song: see addressed()
+  const spoken = task?.result?.spoken || "";
+  const played = /\bPlaying\b/.test(spoken) || /\b(?:play|watch)\b[^.]*\b(?:video|song|music|episode|trailer)\b/i.test(asked || "");
+  if (played && task?.status === "COMPLETED") { mediaPlaying = true; mediaSince = Date.now(); tr("media.on", {}); }
+}
+async function showResult(result) {
+  lastExchange = Date.now();
+  const failed = result.status === "FAILED" || (!!result.error && !result.result?.spoken);
+  const reply = result.result?.spoken || result.error || (result.status === "WAITING_DEVICE" ? "Queued for the device" : "");
+  tr("ui.finish", { status: result.status, failed, reply: (reply || "").slice(0, 120) });
+  if (failed) showError(result.error || "Couldn't finish");
+  else status("✓ " + (shortLine(reply) || "Done"), "idle");   // a tick and a few words; the steps showed what happened
+  void usedNow();
+  settleSoon(4000);
+  // Slipstream always answers out loud (18 Dec: the user wants it to talk back after actions too, not only questions).
+  const asked = /^\s*(?:hey\s+slip\s*stream[\s,]*)?(?:what|what's|whats|why|how|who|when|where|which|is|are|can|could|should|do|does|did|tell|explain|summari[sz]e|read|give me|any)\b|\?\s*$/i.test(lastText || "");
+  tr("ui.speak", { asked, text: (lastText || "").slice(0, 60) });
+  if (reply && !paused && !failed) await speakReply(spokenShort(reply), result.language);
+}
+async function finishTask(id, turn) {
+  try {
+    const task = await followTask(id);
+    trackJob({ ...task, spoken: task.result?.spoken });
+    if (!busy && !capture && !paused && turn === turnNumber) await showResult(task);
+  } catch (error) {
+    if (!busy && !paused && turn === turnNumber) status("See task progress in Slipstream", "idle");
+  }
+}
+async function followTask(id) {
+  const deadline = Date.now() + 12 * 60 * 1000;
+  do {
+    const task = await (await api("/api/v1/tasks/" + encodeURIComponent(id))).json();
+    if (!active.has(task.status)) return task;
+    await delay(900);
+  } while (Date.now() < deadline);
+  throw new Error("The task is still running. See it in Slipstream.");
+}
+function speechParts(text) {                             // first sentence first: playback starts while the rest is still being voiced
+  const t = (text || "").slice(0, 2400).trim();
+  if (t.length <= 130) return [t];
+  const m = t.match(/^[\s\S]{40,200}?[.!?।](?=\s|$)/);
+  const rest = m ? t.slice(m[0].length).trim() : "";
+  return m && rest ? [m[0].trim(), rest] : [t];
+}
+async function speakReply(text, language) {
+  const ctx = audio();
+  const pending = { cancelled: false, stop() { this.cancelled = true; } };
+  playback = pending;
+  try {
+    const fetchClip = async (t) => {
+      const response = await post("/api/v1/voice/speak", { text: t, language: language || "en-IN" }, { "X-Equal-Surface": "slipstream" }, 30000);
+      return ctx.decodeAudioData(await response.arrayBuffer());
+    };
+    const queue = speechParts(text).map(fetchClip);            // every sentence is requested at once
+    queue.slice(1).forEach((q) => q.catch(() => {}));
+    let first = true;
+    for (const q of queue) {
+      const buffer = await q;
+      if (paused || pending.cancelled) return;                 // interrupted while the audio was being made
+      await ctx.resume();
+      if (paused || pending.cancelled) { tr("tts.skipped", { paused, cancelled: pending.cancelled }); return; }
+      const clip = ctx.createBufferSource();
+      clip.buffer = buffer;
+      clip.connect(ctx.destination);
+      pending.stop = () => { pending.cancelled = true; try { clip.stop(); } catch { /* not started */ } };
+      if (first) { echo = 0; playStart = performance.now(); status($("#status").textContent, "speaking"); /* the pill keeps its short line */ tr("tts.play", { chars: text.length, seconds: +buffer.duration.toFixed(1) }); first = false; }
+      await new Promise((resolve) => { clip.onended = resolve; clip.start(); });
+    }
+  } catch (error) {
+    tr("tts.error", { name: error.name, message: error.message });
+    if (!paused) status($("#status").textContent || "Done", "idle");     // the answer is still on screen; only the voice failed
+  } finally {
+    if (playback === pending) playback = null;
+    if (th.mood === "speaking") th.mood = "idle";
+    if (!paused) { clearTimeout(settleTimer); settleTimer = setTimeout(() => { if (!busy && !playback && !asking) { showUsed([]); status(micOn ? "Listening" : "Mic muted", micOn ? "listening" : "idle"); } }, 3000); }
+  }
+}
+window.pauseSlipstream = () => {
+  paused = true;
+  showAnswer("");
+  muteSlipstream();
+  playback?.stop();
+  setKeyboard(false);
+};
+window.resumeSlipstream = () => { paused = false; sizeBar(); };
+$("#hideSlipstream").onclick = async (event) => {
+  if (IN_BUBBLE) { window.muteSlipstream?.(); tr("panel.close", {}); SlipstreamBubble.collapse(); return; }     // on the phone: fold the panel away (never hide the PC bar)
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    await api("/api/v1/slipstream", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ visible: false }),
+    }, 5000);
+    window.pauseSlipstream();
+  } catch (error) {
+    status(error.message, "idle");
+  } finally {
+    button.disabled = false;
+  }
+};
+
+function connect() {
+  const suffix = token ? "?token=" + encodeURIComponent(token) : "";
+  const ws = new WebSocket((window.__API || location.origin).replace(/^http/, "ws") + "/api/v1/stream" + suffix);
+  ws.onopen = async () => {
+    try {
+      const tasks = await (await api("/api/v1/tasks?current_session=true&limit=12")).json();
+      for (const task of [...tasks].reverse()) {
+        if (task.source === "background" && task.origin_device !== "phone" && !jobs.has(task.id) && active.has(task.status)) trackJob(task);   // only work that is running now
+      }
+    } catch { /* reconnecting resolves a temporary failure */ }
+  };
+  ws.onmessage = (message) => {
+    const event = JSON.parse(message.data);
+    if (event.type === "slipstream.visibility" && !event.data?.visible) window.pauseSlipstream();
+    if (paused) return;
+    if (event.type === "mcp.call" && !feed.on && !feed.tail) {          // work started from the phone or the web app: show its steps here too
+      feed.tail = true; feed.rows = []; feed.seen = new Set(); feed.since = (event.ts || Date.now() / 1000) - 0.5; pollFeed();
+    }
+    if (event.type === "approval.requested") showAsk(event.data);       // approvals always reach the user
+    else if (event.type === "approval.decided" && asking && event.data.id === asking.id) hideAsk();
+    else if (event.type === "task.status" && (jobs.has(event.task_id) ||
+      (event.data.source === "background" && event.data.origin_device !== "phone"))) trackJob(event.data, event.task_id);
+    else if (event.type === "agent.progress" && jobs.has(event.task_id)) trackJob(event.data, event.task_id);
+    else if (event.type === "schedule.fired") {                           // a reminder or timed task: always reaches you
+      const text = event.data.text || "";
+      status(clip(text, 70), "idle");
+      showAnswer(text);
+      if (!busy && !playback) void speakReply(text);
+    }
+    else if (oldTasks.has(event.task_id)) return;                        // an earlier request finishing: not what you are looking at
+    else if (busy || playback || micOn || asking) return;                // keep the main pill available for the mic
+    else if (event.type === "plan.created") status(`${(event.data.steps || []).length} agents working…`, "thinking");
+    else if (event.type === "task.completed" && event.data.spoken) status(clip(event.data.spoken, 34), "idle");   // asked from the phone or the web app: the answer drops down here too
+  };
+  ws.onclose = () => setTimeout(connect, 2500);
+}
+connect();
+</script>
+</body>
+</html>

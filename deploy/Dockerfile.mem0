@@ -1,0 +1,10 @@
+FROM python:3.11-slim-bookworm
+WORKDIR /app
+ENV PYTHONUNBUFFERED=1 MEM0_TELEMETRY=false
+RUN pip install --no-cache-dir mem0ai==2.2.1 fastapi uvicorn \
+    && useradd --create-home --uid 10001 slipstream \
+    && mkdir /data \
+    && chown slipstream:slipstream /data
+COPY mem0_service.py .
+USER slipstream
+CMD ["uvicorn", "mem0_service:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -1,0 +1,93 @@
+"""Visibility and launch state for the local Windows floating bar."""
+
+import os
+import subprocess
+import time
+
+from . import db
+from .config import REPO_DIR
+
+DESKTOP = REPO_DIR / "desktop"
+SCRIPT = DESKTOP / "the_slipstream.py"
+PYTHON = DESKTOP / ".venv" / "Scripts" / "python.exe"
+_last_seen = None
+_launch = None
+
+
+def available() -> bool:
+    return os.name == "nt" and SCRIPT.is_file() and PYTHON.is_file()
+
+
+def visible() -> bool:
+    setting = db.get("app_settings", "key", "slipstream_visible")
+    return setting is None or setting["value"] == "1"
+
+
+def style() -> str:
+    """How Slipstream shows on the desktop, the user's choice: "bar" (the notification bar) or "round" (a floating circle
+    that opens the bar when clicked)."""
+    setting = db.get("app_settings", "key", "slipstream_style")
+    return setting["value"] if setting and setting["value"] in ("bar", "round") else "bar"
+
+
+def set_style(value: str) -> str:
+    value = value if value in ("bar", "round") else "bar"
+    db.execute("INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)", ["slipstream_style", value])
+    return value
+
+
+def heartbeat() -> bool:
+    global _last_seen
+    _last_seen = time.monotonic()
+    return visible()
+
+
+def running() -> bool:
+    return ((_last_seen is not None and time.monotonic() - _last_seen <= 5)
+            or (_launch is not None and _launch.poll() is None))
+
+
+_commands: list[dict] = []
+
+
+def relay_ready() -> bool:
+    """True on a server with no Windows desktop of its own (the cloud) while Slipstream bar is connected: PC actions are then sent to the bar."""
+    return not available() and running()
+
+
+def open_url(url: str) -> bool:
+    """Open a link on the user's PC. On this PC's own backend that is the local browser; on a hosted server the link goes to
+    Slipstream bar, which picks it up on its next heartbeat (within a second) and opens it on the PC."""
+    import sys
+    if sys.platform == "win32":                   # already open on this PC: bring that window up instead of opening it again
+        try:
+            from . import windows_layout
+            h = windows_layout.existing_window(url)
+            if h:
+                windows_layout.bring_front(h)
+                return True
+        except Exception:
+            pass
+    if relay_ready():
+        _commands.append({"cmd": "open_url", "url": url})
+        del _commands[:-20]                       # never let a disconnected bar build up a pile of old links
+        return True
+    import webbrowser
+    return webbrowser.open(url)
+
+
+def take_commands() -> list[dict]:
+    out = list(_commands)
+    _commands.clear()
+    return out
+
+
+def set_visible(show: bool, *, launch_local: bool = True) -> None:
+    global _launch
+    if show and launch_local and not running():
+        _launch = subprocess.Popen(
+            [str(PYTHON), str(SCRIPT)], cwd=DESKTOP,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+    db.execute("INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)", ["slipstream_visible", "1" if show else "0"])

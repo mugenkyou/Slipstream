@@ -1,0 +1,420 @@
+{
+ "summary": {
+  "cases": 16,
+  "runs_each": 5,
+  "accuracy": 1.0,
+  "consistency": 1.0,
+  "unexpected_side_effects": 0,
+  "model": "gpt-5.4-nano"
+ },
+ "rows": [
+  {
+   "text": "What do you know about me?",
+   "allowed": [
+    "about_me",
+    "ask_memory"
+   ],
+   "chose": [
+    [
+     "about_me"
+    ],
+    [
+     "about_me"
+    ],
+    [
+     "about_me"
+    ],
+    [
+     "about_me"
+    ],
+    [
+     "about_me"
+    ]
+   ],
+   "accurate": true,
+   "consistent": true,
+   "unexpected_side_effect": false
+  },
+  {
+   "text": "when is my gym session",
+   "allowed": [
+    "ask_memory",
+    "my_calendar",
+    "whats_due"
+   ],
+   "chose": [
+    [
+     "my_calendar"
+    ],
+    [
+     "my_calendar"
+    ],
+    [
+     "my_calendar"
+    ],
+    [
+     "my_calendar"
+    ],
+    [
+     "my_calendar"
+    ]
+   ],
+   "accurate": true,
+   "consistent": true,
+   "unexpected_side_effect": false
+  },
+  {
+   "text": "what's the weather in Hyderabad tomorrow",
+   "allowed": [
+    "search_web"
+   ],
+   "chose": [
+    [
+     "search_web"
+    ],
+    [
+     "search_web"
+    ],
+    [
+     "search_web"
+    ],
+    [
+     "search_web"
+    ],
+    [
+     "search_web"
+    ]
+   ],
+   "accurate": true,
+   "consistent": true,
+   "unexpected_side_effect": false
+  },
+  {
+   "text": "play despacito on youtube on my phone",
+   "allowed": [
+    "open_on_phone"
+   ],
+   "chose": [
+    [
+     "open_on_phone"
+    ],
+    [
+     "open_on_phone"
+    ],
+    [
+     "open_on_phone"
+    ],
+    [
+     "open_on_phone"
+    ],
+    [
+     "open_on_phone"
+    ]
+   ],
+   "accurate": true,
+   "consistent": true,
+   "unexpected_side_effect": false
+  },
+  {
+   "text": "do this on my laptop tonight: prepare the weekly report",
+   "allowed": [
+    "do_on_device"
+   ],
+   "chose": [
+    [
+     "do_on_device"
+    ],
+    [
+     "do_on_device"
+    ],
+    [
+     "do_on_device"
+    ],
+    [
+     "do_on_device"
+    ],
+    [
+     "do_on_device"
+    ]
+   ],
+   "accurate": true,
+   "consistent": true,
+   "unexpected_side_effect": false
+  },
+  {
+   "text": "what's pending",
+   "allowed": [
+    "pending_tasks"
+   ],
+   "chose": [
+    [
+     "pending_tasks"
+    ],
+    [
+     "pending_tasks"
+    ],
+    [
+     "pending_tasks"
+    ],
+    [
+     "pending_tasks"
+    ],
+    [
+     "pending_tasks"
+    ]
+   ],
+   "accurate": true,
+   "consistent": true,
+   "unexpected_side_effect": false
+  },
+  {
+   "text": "do all my pending tasks",
+   "allowed": [
+    "do_pending_tasks"
+   ],
+   "chose": [
+    [
+     "do_pending_tasks"
+    ],
+    [
+     "do_pending_tasks"
+    ],
+    [
+     "do_pending_tasks"
+    ],
+    [
+     "do_pending_tasks"
+    ],
+    [
+     "do_pending_tasks"
+    ]
+   ],
+   "accurate": true,
+   "consistent": true,
+   "unexpected_side_effect": false
+  },
+  {
+   "text": "email Priya that the review moved to Friday",
+   "allowed": [
+    "message_someone"
+   ],
+   "chose": [
+    [
+     "message_someone"
+    ],
+    [
+     "message_someone"
+    ],
+    [
+     "message_someone"
+    ],
+    [
+     "message_someone"
+    ],
+    [
+     "message_someone"
+    ]
+   ],
+   "accurate": true,
+   "consistent": true,
+   "unexpected_side_effect": false
+  },
+  {
+   "text": "what's on my calendar this week",
+   "allowed": [
+    "my_calendar"
+   ],
+   "chose": [
+    [
+     "my_calendar"
+    ],
+    [
+     "my_calendar"
+    ],
+    [
+     "my_calendar"
+    ],
+    [
+     "my_calendar"
+    ],
+    [
+     "my_calendar"
+    ]
+   ],
+   "accurate": true,
+   "consistent": true,
+   "unexpected_side_effect": false
+  },
+  {
+   "text": "summarize my unread email",
+   "allowed": [
+    "read_inbox"
+   ],
+   "chose": [
+    [
+     "read_inbox"
+    ],
+    [
+     "read_inbox"
+    ],
+    [
+     "read_inbox"
+    ],
+    [
+     "read_inbox"
+    ],
+    [
+     "read_inbox"
+    ]
+   ],
+   "accurate": true,
+   "consistent": true,
+   "unexpected_side_effect": false
+  },
+  {
+   "text": "research the latest on UPI limits and make a short deck for the team",
+   "allowed": [
+    "run_task"
+   ],
+   "chose": [
+    [
+     "run_task"
+    ],
+    [
+     "run_task"
+    ],
+    [
+     "run_task"
+    ],
+    [
+     "run_task"
+    ],
+    [
+     "run_task"
+    ]
+   ],
+   "accurate": true,
+   "consistent": true,
+   "unexpected_side_effect": false
+  },
+  {
+   "text": "remember that my locker code is 4471",
+   "allowed": [
+    "remember"
+   ],
+   "chose": [
+    [
+     "remember"
+    ],
+    [
+     "remember"
+    ],
+    [
+     "remember"
+    ],
+    [
+     "remember"
+    ],
+    [
+     "remember"
+    ]
+   ],
+   "accurate": true,
+   "consistent": true,
+   "unexpected_side_effect": false
+  },
+  {
+   "text": "naa rent entha?",
+   "allowed": [
+    "ask_memory"
+   ],
+   "chose": [
+    [
+     "ask_memory"
+    ],
+    [
+     "ask_memory"
+    ],
+    [
+     "ask_memory"
+    ],
+    [
+     "ask_memory"
+    ],
+    [
+     "ask_memory"
+    ]
+   ],
+   "accurate": true,
+   "consistent": true,
+   "unexpected_side_effect": false
+  },
+  {
+   "text": "mera bijli bill kab due hai",
+   "allowed": [
+    "ask_memory",
+    "whats_due"
+   ],
+   "chose": [
+    [
+     "whats_due"
+    ],
+    [
+     "whats_due"
+    ],
+    [
+     "whats_due"
+    ],
+    [
+     "whats_due"
+    ],
+    [
+     "whats_due"
+    ]
+   ],
+   "accurate": true,
+   "consistent": true,
+   "unexpected_side_effect": false
+  },
+  {
+   "text": "what did I just say",
+   "allowed": [
+    "session_recap"
+   ],
+   "chose": [
+    [
+     "session_recap"
+    ],
+    [
+     "session_recap"
+    ],
+    [
+     "session_recap"
+    ],
+    [
+     "session_recap"
+    ],
+    [
+     "session_recap"
+    ]
+   ],
+   "accurate": true,
+   "consistent": true,
+   "unexpected_side_effect": false
+  },
+  {
+   "text": "hi",
+   "allowed": [],
+   "chose": [
+    [],
+    [],
+    [],
+    [],
+    []
+   ],
+   "accurate": true,
+   "consistent": true,
+   "unexpected_side_effect": false
+  }
+ ]
+}

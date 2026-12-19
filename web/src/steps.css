@@ -1,0 +1,49 @@
+/* Items in the conversation column keep their natural height and the column scrolls (they used to be squeezed and overlap). */
+.convo > * { flex: none; }
+
+/* Progress dropdown: logos (monochrome marks) + lights in each service's own color. */
+.progress { border: 1px solid var(--line); border-radius: 14px; animation: rise .25s ease both; overflow: hidden; background: var(--surface); }
+.progress.live { border-color: #d9d9dd; }
+.progress .summary { width: 100%; display: flex; align-items: center; gap: 10px; padding: 12px 16px; text-align: left; }
+.progress .summary:not(:disabled):hover { background: #fafafa; }
+.progress .headline { flex: 1; font-size: 14px; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.progress .headline small { display: inline; color: var(--muted); }
+.progress.settled .headline { color: var(--muted); }
+.progress .dots { display: inline-flex; gap: 5px; align-items: center; }
+.progress .dots .light { width: 7px; height: 7px; }
+.chev { color: var(--muted); transition: transform .2s; }
+.chev.open { transform: rotate(180deg); }
+
+.sources { display: inline-flex; vertical-align: middle; margin-left: 8px; }
+.sources .logo { width: 14px; height: 14px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1.5px #fff; margin-left: -3px; }
+.sources .logo:first-child { margin-left: 0; }
+.logo { flex: none; display: block; object-fit: contain; }
+.logo.generic { color: var(--ink); }
+
+.light { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--brand, #0a0a0a); display: inline-block; }
+.light.queued { background: transparent; box-shadow: inset 0 0 0 1.5px var(--faint); }
+.light.done { background: var(--brand, #0a0a0a); box-shadow: none; }
+.light.failed { background: transparent; box-shadow: inset 0 0 0 1.5px var(--faint); position: relative; }
+.light.failed::after { content: ""; position: absolute; left: 1px; right: 1px; top: 50%; height: 1.5px; background: var(--faint); transform: rotate(-45deg); }
+.light.running { animation: glow 1.15s ease-in-out infinite; }
+@keyframes glow {
+  0%   { opacity: 1;   box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand, #0a0a0a) 60%, transparent); }
+  55%  { opacity: .55; box-shadow: 0 0 0 7px color-mix(in srgb, var(--brand, #0a0a0a) 0%, transparent); }
+  100% { opacity: 1;   box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand, #0a0a0a) 0%, transparent); }
+}
+
+.progress .steps { list-style: none; margin: 0; padding: 4px 16px 10px; border-top: 1px solid var(--line); }
+.progress .steps li { display: grid; grid-template-columns: 12px 18px 1fr auto; gap: 10px; align-items: center; padding: 9px 0; font-size: 14px; }
+.progress .steps li + li { border-top: 1px solid #f4f4f5; }
+.progress .steps li strong { font-weight: 500; }
+.progress .steps li p { margin: 1px 0 0; color: var(--muted); font-size: 13px; }
+.progress .steps li em { font-style: normal; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.progress .steps li.failed strong { color: var(--muted); }
+.progress .steps li.total { display: block; padding-top: 10px; color: var(--muted); font-size: 12px; }
+
+.eyebrow { display: flex; align-items: center; gap: 7px; }
+.ask.money { border-width: 2px; }
+@media (prefers-reduced-motion: reduce) { .light.running { animation: none; } }
+
+.handoffs { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px 2px; }
+.handoffs a.chip { text-decoration: none; }

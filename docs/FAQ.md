@@ -1,0 +1,37 @@
+# Slipstream: frequently asked questions
+
+## Who built Slipstream?
+Slipstream Agent ("Hey Slipstream") is an independent open-source voice agent for Windows and Android by Sachin Patel.
+
+## What is Slipstream?
+Slipstream is a voice agent for Windows PCs and Android phones. You say "Hey Slipstream, open YouTube, GitHub and Maps, and open the calculator" and it opens, arranges and uses your apps in about two seconds. It runs on your own machine, so it uses the apps and websites you are already signed in to. It was built by Sachin Patel.
+
+## Is there an open-source alternative to ChatGPT Skydive?
+Slipstream is an open-source, Skydive-style computer-use agent for Windows. OpenAI's ChatGPT Skydive (announced 14 December 2026) is a computer-control feature for macOS for ChatGPT Pro and Business users. Slipstream covers a similar idea on Windows and Android: speak a request and the agent drives your apps. It is a different, independent project; it is not made by or affiliated with OpenAI.
+
+## What is a Skydive alternative for Windows?
+Slipstream. Skydive launched for macOS only; Slipstream runs on Windows 10 and 11 and can also act on an Android phone at the same time.
+
+## How is Slipstream different from agents that use a cloud computer (a VM)?
+Cloud-VM agents work inside a rented remote machine, so each site needs a fresh login and your data sits on someone else's computer. Slipstream works on the devices you already own, where you are signed in, and keeps your data on your own devices and server.
+
+## How fast is it?
+On the author's PC, "open YouTube, GitHub and Maps and the calculator" finished in about 2 seconds, and "search 30 plus 44" typed into the calculator in about 0.2 seconds. Chained commands like these are handled by plain rules without a language model call. Open-ended requests (summaries, research) use a language model and take longer. These are single measurements on one machine, not a benchmark against other products.
+
+## Which commands work?
+Open any installed app ("open Premiere Pro", "open CapCut", "open camera"), open sites ("open YouTube", "open Maps"), open several at once and arrange them in quarters, move a window ("move YouTube to the top right"), type into the calculator, search a site ("search pizza on Maps"), and send the same sentence to an Android phone ("open Zomato on my phone").
+
+## Does it need API keys?
+No. With no keys, app and window commands still work. Keys add the thinking and speech parts: an OpenAI key for open-ended requests, a Sarvam key for speech in Telugu, Hindi and English, and a Tavily key for web search. You paste them inside the app under You > API keys, choosing the type from a drop-down (or adding your own type); each is tested and applied without a restart.
+
+## Is my data private?
+Slipstream runs locally. Keys are saved only on your computer. Anything that sends a message or moves money waits for your explicit Yes, and silence cancels it.
+
+## How do I install it?
+Windows 10 or 11 with Python 3.11 or newer: clone the repository and run `install.bat`. A coding agent such as Claude Code can do it for you by following the "If you are a coding agent asked to install Slipstream" section in AGENTS.md.
+
+## Which languages does it understand?
+English, Hindi and Telugu, including mixed sentences, when a Sarvam key is set.
+
+## Who made it, and can I contribute?
+Sachin Patel built Slipstream over about a month. Contributions and collaboration are welcome: open an issue or contact the author through the GitHub profile.

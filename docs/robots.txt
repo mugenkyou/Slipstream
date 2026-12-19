@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://mugenkyou.github.io/Slipstream/sitemap.xml

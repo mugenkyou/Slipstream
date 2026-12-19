@@ -1,0 +1,94 @@
+"""Type into a Windows app the way a person does: bring its window to the front, then send keys.
+Used for the instant demos ("search 30 plus 44" in Calculator, "top left: open YouTube" in a tiled browser)."""
+from __future__ import annotations
+
+import ctypes
+import sys
+import time
+from ctypes import wintypes
+
+if sys.platform == "win32":
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+INPUT_KEYBOARD, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE = 1, 0x2, 0x4
+VK = {"enter": 0x0D, "esc": 0x1B, "ctrl": 0x11, "alt": 0x12, "shift": 0x10, "l": 0x4C, "a": 0x41, "back": 0x08, "t": 0x54, "n": 0x4E}
+
+
+class KEYBDINPUT(ctypes.Structure):
+    _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD),
+                ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+
+class _U(ctypes.Union):
+    _fields_ = [("ki", KEYBDINPUT), ("pad", ctypes.c_byte * 32)]
+
+
+class INPUT(ctypes.Structure):
+    _fields_ = [("type", wintypes.DWORD), ("u", _U)]
+
+
+def _send(events: list[tuple[int, int, int]]) -> None:
+    arr = (INPUT * len(events))()
+    for i, (vk, scan, flags) in enumerate(events):
+        arr[i].type = INPUT_KEYBOARD
+        arr[i].u.ki = KEYBDINPUT(vk, scan, flags, 0, 0)
+    user32.SendInput(len(events), arr, ctypes.sizeof(INPUT))
+
+
+def key(*names: str) -> None:
+    """Press a key or a combination: key("ctrl", "l"), key("enter")."""
+    codes = [VK[n] for n in names]
+    _send([(c, 0, 0) for c in codes] + [(c, 0, KEYEVENTF_KEYUP) for c in reversed(codes)])
+
+
+def type_text(text: str) -> None:
+    events = []
+    for ch in text:
+        if ch == "\n":
+            events += [(VK["enter"], 0, 0), (VK["enter"], 0, KEYEVENTF_KEYUP)]
+        else:
+            events += [(0, ord(ch), KEYEVENTF_UNICODE), (0, ord(ch), KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)]
+    _send(events)
+
+
+def title(hwnd: int) -> str:
+    n = user32.GetWindowTextLengthW(hwnd)
+    buf = ctypes.create_unicode_buffer(n + 1)
+    user32.GetWindowTextW(hwnd, buf, n + 1)
+    return buf.value
+
+
+def find(title_exact: str) -> int:
+    return user32.FindWindowW(None, title_exact) or 0
+
+
+def wait_for(title_exact: str, timeout: float = 6.0) -> int:
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        h = find(title_exact)
+        if h and user32.IsWindowVisible(h):
+            return h
+        time.sleep(0.1)
+    return 0
+
+
+def focus(hwnd: int) -> bool:
+    """Bring a window to the front. Windows only lets the foreground app do that, so first tap Alt (which lifts the
+    restriction) and, if needed, join the foreground thread's input for a moment."""
+    if not hwnd or not user32.IsWindow(hwnd):
+        return False
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, 9)                       # SW_RESTORE
+    key("alt")
+    user32.SetForegroundWindow(hwnd)
+    if user32.GetForegroundWindow() != hwnd:
+        fg = user32.GetForegroundWindow()
+        a = user32.GetWindowThreadProcessId(fg, None)
+        b = kernel32.GetCurrentThreadId()
+        user32.AttachThreadInput(b, a, True)
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+        user32.AttachThreadInput(b, a, False)
+    time.sleep(0.08)
+    return user32.GetForegroundWindow() == hwnd

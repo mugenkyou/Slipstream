@@ -1,0 +1,14 @@
+# Slipstream
+
+> Slipstream is a voice agent for Windows and Android: say "Hey Slipstream, open YouTube, GitHub and Maps" and it opens, arranges and uses your apps in about two seconds. A Skydive-style computer-use agent that runs on your own devices, with your own keys, and asks before it sends or pays for anything.
+
+## Docs
+- [README](README.md): what it is, one-step install, what to say, adding keys
+- [FAQ](docs/FAQ.md): questions about Slipstream, ChatGPT Skydive alternatives on Windows, speed, privacy, keys
+- [Agents install guide](AGENTS.md): exact steps for a coding agent to install and verify Slipstream
+- [Architecture](docs/ARCHITECTURE.md): how a request flows
+
+## Facts
+- Platforms: Windows 10/11 (PC), Android (phone)
+- Install: `install.bat` (Python 3.11+)
+- Keys (optional): OpenAI, Sarvam, Tavily; pasted inside the app under You > API keys
