@@ -251,7 +251,10 @@ def main() -> None:
         return
     api = SlipstreamApi()
     try:
-        api.screen_w, api.screen_h = webview.screens[0].width, webview.screens[0].height
+        import ctypes
+        screen = next((s for s in webview.screens if s.x == 0 and s.y == 0), webview.screens[0])    # the primary one
+        scale = ctypes.windll.user32.GetDpiForSystem() / 96   # sizes come in real pixels, window positions are scaled
+        api.screen_w, api.screen_h = int(screen.width / scale), int(screen.height / scale)
     except Exception:
         pass
     url = f"{BACKEND}/overlay?v={int(time.time())}" + (f"&token={TOKEN}" if TOKEN else "")      # fresh each start: no stale bar
