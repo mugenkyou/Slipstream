@@ -59,6 +59,13 @@ def front_window() -> tuple[int, str]:
     return target_window()
 
 
+def active_dialog(hwnd: int) -> int:
+    """A Save, Open or message box in front of `hwnd` is what has to be read and clicked, not the window behind it."""
+    import ctypes
+    popup = ctypes.windll.user32.GetWindow(hwnd, 6)                       # GW_ENABLEDPOPUP
+    return popup if popup and popup != hwnd and ctypes.windll.user32.IsWindowVisible(popup) else hwnd
+
+
 def read(hwnd: int = 0) -> Snapshot:
     """The named controls of the front-most app window that is not Slipstream's own."""
     from uiautomation import uiautomation as U
@@ -67,6 +74,7 @@ def read(hwnd: int = 0) -> Snapshot:
         hwnd, _ = front_window()
     if not hwnd:
         return Snapshot(0, "", [])
+    hwnd = active_dialog(hwnd)
     title = win_input.title(hwnd)
     win = U.ControlFromHandle(hwnd)
     iu = U._AutomationClient.instance().IUIAutomation
