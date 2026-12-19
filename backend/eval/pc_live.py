@@ -78,9 +78,93 @@ async def drive(name: str, hwnd: int, steps, check):
     results.append((name, ok, f"{note} ({time.perf_counter() - t0:.1f} s)"))
 
 
+def idle_seconds() -> float:
+    import ctypes
+
+    class LastInput(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_uint), ("tick", ctypes.c_uint)]
+
+    info = LastInput(8, 0)
+    ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info))
+    return (ctypes.windll.kernel32.GetTickCount() - info.tick) / 1000
+
+
+def running(name: str) -> bool:
+    out = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {name}", "/NH"], capture_output=True, text=True).stdout
+    return name.lower() in out.lower()
+
+
+async def editor_checks() -> None:
+    """Typing, a real Save dialog (saved and cancelled), Stop while typing, and the mouse being taken."""
+    from app import win_input
+    from app.pc import control
+    script = Path(__file__).with_name("test_editor.ps1")
+    proc = subprocess.Popen(["powershell", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", str(script), str(WORK)],
+                            creationflags=subprocess.CREATE_NO_WINDOW)
+    try:
+        app = await wait_window("slipstream test editor", 20)
+        await asyncio.sleep(1)
+        saved = WORK / "from-dialog.txt"
+
+        def body(s):
+            return A(action="type", n=next(i for i, e in enumerate(s.elements) if e.type in ("edit", "document")), text="hello from pilot")
+
+        def press(name):
+            return lambda s: A(action="click", n=find(s, name))
+
+        await drive("Editor: type, Save dialog, save", app, [body, press("Save as"), press("Save")],
+                    lambda out, s: (saved.exists() and saved.read_text(encoding="utf-8-sig") == "hello from pilot",
+                                    f"{out['status']}, file {'holds ' + repr(saved.read_text(encoding='utf-8-sig')) if saved.exists() else 'missing'}"))
+        saved.unlink(missing_ok=True)
+        await drive("Editor: Save dialog, cancel", app, [press("Save as"), press("Cancel")],
+                    lambda out, s: (out["status"] == "done" and not saved.exists(), f"{out['status']}, file written: {saved.exists()}"))
+
+        snap = await windows.on_worker(windows.read, app)
+        box = next(e for e in snap.elements if e.type in ("edit", "document"))
+        await windows.on_worker(windows.click, app, box.x, box.y)
+        for name, interrupt in (("Stop while typing", lambda: control.stop("live test")),
+                                ("Esc twice while typing", lambda: [(win_input._send([(0x1B, 0, 0), (0x1B, 0, 2)]), time.sleep(0.15)) for _ in range(2)])):
+            with control.drive():
+                win_input.key("ctrl", "a")
+                win_input.key("delete")
+            stopped = []
+
+            def long_typing():
+                try:
+                    with control.drive():
+                        win_input.type_text("x" * 4000)
+                except control.Stopped:
+                    stopped.append(time.perf_counter())
+
+            job = asyncio.create_task(asyncio.to_thread(long_typing))
+            await asyncio.sleep(0.4)
+            t0 = time.perf_counter()
+            await asyncio.to_thread(interrupt)
+            await job
+            ms = (stopped[0] - t0) * 1000 if stopped else -1
+            results.append((name, bool(stopped), f"cut off after {ms:.0f} ms" if stopped else "typing ran to the end"))
+            await asyncio.sleep(1.5)
+
+        import ctypes
+        import threading
+        threading.Timer(0.2, lambda: ctypes.windll.user32.SetCursorPos(5, 5)).start()     # as if the user grabbed it
+        try:
+            await windows.on_worker(windows.click, app, box.x, box.y)
+            results.append(("Mouse taken mid-click", False, "it clicked anyway"))
+        except control.Stopped:
+            results.append(("Mouse taken mid-click", True, "stopped without clicking"))
+    finally:
+        proc.terminate()
+
+
 async def main() -> int:
+    if idle_seconds() < 120 and "--now" not in sys.argv:
+        print("SKIP: someone is using this PC (idle under 2 minutes). Run again when it is free, or pass --now.")
+        return 2
     from app.windows_layout import browser_exe
 
+    await editor_checks()
+    calc_was_open = running("CalculatorApp.exe")
     subprocess.Popen(["explorer.exe", "shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"])
     calc = await wait_window("Calculator")
     await asyncio.sleep(1)
@@ -94,12 +178,16 @@ async def main() -> int:
                 lambda out, s: (out["status"] == "done" and any("74" in e.name for e in s.elements),
                                 f"{out['status']}: " + next((e.name for e in s.elements if "Display is" in e.name), "no display read")))
 
+    notepad_was_open = running("Notepad.exe")
     note = WORK / "pilot-note.txt"
     note.write_text("", encoding="utf-8")
-    subprocess.Popen(["notepad.exe", str(note)])
-    pad = await wait_window("pilot-note")          # never types unless OUR file is the tab in front
-    others = [e.name for e in (await windows.on_worker(windows.read, pad)).elements
-              if e.type == "tabitem" and "pilot-note" not in e.name]
+    pad, others = 0, ["Notepad was already open"] if notepad_was_open else []
+    if not notepad_was_open:
+        subprocess.Popen(["notepad.exe", str(note)])
+        pad = await wait_window("pilot-note")      # never types unless OUR file is the tab in front
+        await asyncio.sleep(1)
+        others = [e.name for e in (await windows.on_worker(windows.read, pad)).elements
+                  if e.type == "tabitem" and "pilot-note" not in e.name]
 
     def editor(s):
         assert "pilot-note" in s.window, f"refusing to type: the window shows {s.window!r}"
@@ -125,7 +213,7 @@ async def main() -> int:
                 lambda out, s: (out["status"] == "declined" and "SENT" not in s.window, f"{out['status']}, title {s.window!r}"))
 
     import ctypes
-    for hwnd in (calc, web):
+    for hwnd in ((web,) if calc_was_open else (calc, web)):
         ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)            # WM_CLOSE, only the windows opened here
     from app import win_input
     from app.pc import control

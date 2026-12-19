@@ -122,8 +122,11 @@ async def run(goal: str, task_id: str, *, on_step=None, observe=None, brain=None
             return finish("failed", f"No model could plan the next step: {e}")
         if not moves.actions:
             return finish("failed", "The model gave no next step.")
+        acted_since_look = False
         for a in moves.actions:
             if a.action == "done":
+                if acted_since_look:                        # claim success only after seeing the result
+                    break
                 return finish("done", a.text or "Done.")
             if a.action == "fail":
                 return finish("failed", a.text or "It could not be done.")
@@ -152,6 +155,7 @@ async def run(goal: str, task_id: str, *, on_step=None, observe=None, brain=None
                 history.append(f"{a.action} failed: {e}")
                 break
             acts += 1
+            acted_since_look = True
             history.append(result)
             if on_step:
                 on_step(result)
