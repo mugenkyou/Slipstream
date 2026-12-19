@@ -1,3 +1,5 @@
+import asyncio
+import pytest
 from app import instant
 
 
@@ -56,3 +58,14 @@ def test_compound_sentences_are_spotted():
     assert multi.looks_compound("open YouTube and GitHub, then do 35 times 44 on the calculator")
     assert not multi.looks_compound("open YouTube")
     assert not multi.looks_compound("scroll down a bit")
+
+
+@pytest.mark.parametrize("words", ["play a kotlin video on youtube", "play some relaxing video"])
+def test_a_vague_video_request_is_never_played_without_a_pick(words, monkeypatch):
+    from app import youtube
+
+    async def search(*a, **k):
+        raise AssertionError("searched and about to play something the user did not choose")
+
+    monkeypatch.setattr(youtube, "search", search)
+    assert asyncio.run(instant._play_named(words)) is None

@@ -237,6 +237,8 @@ async def _play_named(words: str) -> str | None:
     m = _NAMED_VIDEO.match(_norm(words))
     if not m or re.search(r"\b(?:this|that|it|first|second|third|last|next)\b", m.group(1)):
         return None
+    if re.match(r"(?:a|an|some|any)\b", m.group(1)):       # "a kotlin video" names no video: the user picks one
+        return None
     q = " ".join(x for x in (m.group(1), m.group(2)) if x)
     from . import youtube
     from .chain import _step, _web
