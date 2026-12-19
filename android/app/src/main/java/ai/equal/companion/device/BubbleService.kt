@@ -38,6 +38,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import kotlinx.coroutines.CoroutineScope
@@ -90,7 +91,18 @@ class BubbleService : Service() {
         startPolling()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP_ALL) stopEverything()
+        return START_STICKY
+    }
+
+    /** The same Stop as the web app and the PC bar: the backend cancels what is running on every device. */
+    private fun stopEverything() {
+        scope.launch {
+            val ok = runCatching { api.post("/api/v1/stop") }.isSuccess
+            Toast.makeText(this@BubbleService, if (ok) "Stopped" else "Couldn't reach Slipstream to stop", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     override fun onDestroy() {
         instance = null
@@ -111,7 +123,12 @@ class BubbleService : Service() {
             this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+        val stop = PendingIntent.getService(
+            this, 1, Intent(this, BubbleService::class.java).setAction(ACTION_STOP_ALL),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
         val n: Notification = NotificationCompat.Builder(this, CHANNEL)
+            .addAction(0, "Stop everything", stop)
             .setSmallIcon(ai.equal.companion.R.drawable.ic_fg)
             .setContentTitle("Slipstream bubble is on")
             .setContentText("Tap to open Slipstream. Turn it off in You > This phone.")
@@ -436,6 +453,7 @@ class BubbleService : Service() {
     }
 
     companion object {
+        private const val ACTION_STOP_ALL = "ai.equal.companion.STOP_ALL"
         private const val CHANNEL = "bubble"
         private const val NOTIFICATION_ID = 7421
         @Volatile var instance: BubbleService? = null
