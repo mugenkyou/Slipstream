@@ -1,0 +1,71 @@
+{
+  "name": "Slipstream",
+  "colors": {
+    "cobalt": "#3D6BFF",
+    "deepCobalt": "#1D34C9",
+    "cyan": "#27C2FF",
+    "midnight": "#0A0E24",
+    "ice": "#F4F8FF",
+    "done": "#2FD08A",
+    "error": "#FF3550",
+    "paused": "#8A93B8",
+    "pausedDeep": "#626B90"
+  },
+  "font": {
+    "wordmark": "Inter Display Bold Italic (outlined in the logo files)",
+    "ui": "Inter"
+  },
+  "moods": {
+    "idle": {
+      "avatar_svg_animated": "avatar/svg-animated/avatar-idle.svg",
+      "avatar_png": "avatar/png/avatar-idle-256.png",
+      "tray_ico": "icons/tray/tray-idle.ico"
+    },
+    "listening": {
+      "avatar_svg_animated": "avatar/svg-animated/avatar-listening.svg",
+      "avatar_png": "avatar/png/avatar-listening-256.png",
+      "tray_ico": "icons/tray/tray-listening.ico"
+    },
+    "thinking": {
+      "avatar_svg_animated": "avatar/svg-animated/avatar-thinking.svg",
+      "avatar_png": "avatar/png/avatar-thinking-256.png",
+      "tray_ico": "icons/tray/tray-thinking.ico"
+    },
+    "working": {
+      "avatar_svg_animated": "avatar/svg-animated/avatar-working.svg",
+      "avatar_png": "avatar/png/avatar-working-256.png",
+      "tray_ico": "icons/tray/tray-working.ico"
+    },
+    "paused": {
+      "avatar_svg_animated": "avatar/svg-animated/avatar-paused.svg",
+      "avatar_png": "avatar/png/avatar-paused-256.png",
+      "tray_ico": "icons/tray/tray-paused.ico"
+    },
+    "error": {
+      "avatar_svg_animated": "avatar/svg-animated/avatar-error.svg",
+      "avatar_png": "avatar/png/avatar-error-256.png",
+      "tray_ico": "icons/tray/tray-error.ico"
+    },
+    "done": {
+      "avatar_svg_animated": "avatar/svg-animated/avatar-done.svg",
+      "avatar_png": "avatar/png/avatar-done-256.png",
+      "tray_ico": "icons/tray/tray-done.ico"
+    }
+  },
+  "cursors": {
+    "normal": {
+      "file": "cursors/slipstream-normal.cur",
+      "hotspot_at_32px": [
+        2,
+        2
+      ]
+    },
+    "working": "cursors/slipstream-working.ani",
+    "busy": "cursors/slipstream-busy.ani",
+    "unavailable": "cursors/slipstream-unavailable.cur",
+    "listening": "cursors/slipstream-listening.cur",
+    "paused": "cursors/slipstream-paused.cur",
+    "done": "cursors/slipstream-done.cur"
+  },
+  "appIcon": "icons/app/slipstream.ico"
+}
