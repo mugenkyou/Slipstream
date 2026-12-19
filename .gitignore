@@ -35,3 +35,21 @@ backend/app/demo_shortcuts.py
 
 # downloaded speech models
 desktop/voice/models/
+
+# generated caches, logs, temporary files and local artifacts
+.env.*
+!.env.example
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.log
+*.tmp
+*.bak
+*.sqlite
+*.sqlite3
+Thumbs.db
+android/.kotlin/
+*.apk
+*.aab
+backend/eval/memory_report.html
