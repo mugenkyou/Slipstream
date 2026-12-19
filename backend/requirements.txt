@@ -26,3 +26,4 @@ recurring-ical-events>=3
 psycopg[binary]>=3.2,<4
 qrcode>=8
 pytest>=8
+uiautomation==2.0.29 ; sys_platform == "win32"   # native Windows controller (Apache-2.0)

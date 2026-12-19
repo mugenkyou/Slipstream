@@ -102,6 +102,10 @@ class Settings:
     browser_headless = _bool("BROWSER_HEADLESS", False)
     # Browser Use runs model-written Python on this PC: no action inside a run can be checked. Off unless chosen.
     browser_use_code = _bool("BROWSER_USE_CODE", False)
+    pilot_max_looks = _int("PILOT_MAX_LOOKS", 8)
+    pilot_max_actions = _int("PILOT_MAX_ACTIONS", 25)
+    pilot_max_seconds = _int("PILOT_MAX_SECONDS", 120)
+    pilot_settle_s = 0.8
     vision_cloud = _bool("VISION_CLOUD", False)        # screenshots leave this PC only when chosen
     agentcore_browser_id = _env("AGENTCORE_BROWSER_ID", "aws.browser.v1")
     browser_max_steps = _int("BROWSER_MAX_STEPS", 12)

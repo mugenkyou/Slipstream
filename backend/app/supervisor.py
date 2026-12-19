@@ -27,7 +27,7 @@ from .llm import LLMUnavailable, llm
 
 log = logging.getLogger("equal.supervisor")
 
-Role = Literal["memory", "research", "browser", "webjob", "phone", "document", "email", "comms", "reminder"]
+Role = Literal["memory", "research", "browser", "webjob", "phone", "document", "email", "comms", "reminder", "pilot"]
 def _reply_language(code: str | None) -> str:
     """Telugu or English only. While filming (DEMO_SHORTCUTS=1) a reply in any other Indian language becomes Telugu."""
     return lang.clamp(code)

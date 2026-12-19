@@ -81,14 +81,25 @@ def _glide_click(x: int, y: int, dur: float = 0.45) -> None:
     with _Physical():
         p = (ctypes.c_long * 2)()
         _u.GetCursorPos(ctypes.byref(p))
-        sx, sy, n = p[0], p[1], 24
-        for i in range(1, n + 1):
+        sx, sy, n, at = p[0], p[1], 24, None
+
+        def still_ours() -> None:
+            """A pointer that is not where we left it means the user took the mouse: stop, do not click."""
             control.check()
+            _u.GetCursorPos(ctypes.byref(p))
+            if at and (abs(p[0] - at[0]) > 3 or abs(p[1] - at[1]) > 3):
+                control.stop("you moved the mouse")
+                raise control.Stopped("You moved the mouse, so nothing was clicked.")
+
+        for i in range(1, n + 1):
+            still_ours()
             t = i / n
             e = t * t * (3 - 2 * t)
-            _u.SetCursorPos(int(sx + (x - sx) * e), int(sy + (y - sy) * e))
+            at = (int(sx + (x - sx) * e), int(sy + (y - sy) * e))
+            _u.SetCursorPos(*at)
             time.sleep(dur / n)
         time.sleep(0.08)
+        still_ours()
         _u.mouse_event(0x0002, 0, 0, 0, 0)
         time.sleep(0.05)
         _u.mouse_event(0x0004, 0, 0, 0, 0)

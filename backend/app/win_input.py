@@ -16,6 +16,12 @@ if sys.platform == "win32":
 INPUT_KEYBOARD, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE = 1, 0x2, 0x4
 VK = {"enter": 0x0D, "esc": 0x1B, "ctrl": 0x11, "alt": 0x12, "shift": 0x10, "l": 0x4C, "a": 0x41, "back": 0x08, "t": 0x54, "n": 0x4E}
 
+VK.update({c: ord(c.upper()) for c in "abcdefghijklmnopqrstuvwxyz0123456789"})
+VK.update({"tab": 0x09, "space": 0x20, "delete": 0x2E, "backspace": 0x08, "up": 0x26, "down": 0x28, "left": 0x25,
+           "right": 0x27, "home": 0x24, "end": 0x23, "pageup": 0x21, "pagedown": 0x22, "win": 0x5B, "escape": 0x1B,
+           "return": 0x0D})
+VK.update({f"f{i}": 0x6F + i for i in range(1, 13)})
+
 
 class KEYBDINPUT(ctypes.Structure):
     _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD),
@@ -84,6 +90,8 @@ def focus(hwnd: int) -> bool:
         return False
     if user32.IsIconic(hwnd):
         user32.ShowWindow(hwnd, 9)                       # SW_RESTORE
+    if user32.GetForegroundWindow() == hwnd:
+        return True                                      # a needless Alt tap would open the app's menu keys
     key("alt")
     user32.SetForegroundWindow(hwnd)
     if user32.GetForegroundWindow() != hwnd:
