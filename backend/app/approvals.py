@@ -45,6 +45,13 @@ async def request(*, task_id: str, agent_id: str | None, kind: str, action_type:
     return decision
 
 
+def _on_its_loop(fut: asyncio.Future, fn) -> None:
+    """Decisions arrive on web worker threads; only call_soon_threadsafe wakes an idle event loop."""
+    loop = fut.get_loop()
+    if not loop.is_closed():
+        loop.call_soon_threadsafe(fn)
+
+
 def decide(approval_id: str, approved: bool, choice: str | None = None, payload: dict | None = None,
            note: str | None = None) -> dict:
     row = db.get("approvals", "id", approval_id)
@@ -59,7 +66,7 @@ def decide(approval_id: str, approved: bool, choice: str | None = None, payload:
                 agent_id=row["agent_id"], actor="user")
     fut = _waiters.get(approval_id)
     if fut and not fut.done():
-        fut.set_result(decision)
+        _on_its_loop(fut, lambda: fut.done() or fut.set_result(decision))
     elif not fut:
         # The worker is gone (e.g. backend restarted); record the decision but nothing will act on it.
         bus.publish("approval.orphaned", {"id": approval_id}, task_id=row["task_id"])
@@ -70,5 +77,5 @@ def cancel_for_task(task_id: str) -> None:
     for row in db.query("SELECT id FROM approvals WHERE task_id = ? AND status = 'pending'", [task_id]):
         fut = _waiters.get(row["id"])
         if fut and not fut.done():
-            fut.cancel()
+            _on_its_loop(fut, fut.cancel)
         db.update("approvals", "id", row["id"], {"status": "cancelled", "decided_at": db.now()})

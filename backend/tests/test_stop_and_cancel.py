@@ -1,8 +1,9 @@
 """Stop reaches work already in progress, and cancelled work queued for an offline device never runs."""
+import threading
 import asyncio
 import time
 
-from app import db, devices, knowledge, sessions
+from app import approvals, db, devices, knowledge, sessions
 from app.pc import control
 from app.supervisor import supervisor
 
@@ -52,3 +53,19 @@ def test_a_cancelled_queued_task_is_gone_when_the_device_returns():
     assert not any(x.get("task_id") == task["id"] for x in knowledge.prioritized("phone"))
     assert db.get("tasks", "id", task["id"])["status"] == "CANCELLED"
     assert supervisor.cancel(task["id"]) is False                       # idempotent
+
+
+def test_a_decision_from_a_web_worker_thread_wakes_the_waiting_run():
+    """The decision and Stop endpoints run on worker threads; an idle loop must still wake at once."""
+    async def go():
+        waiting = asyncio.create_task(approvals.request(task_id="t-thread", agent_id=None, kind="confirm", action_type="send",
+                                                        risk="high", title="Send?", timeout=20))
+        while not (rows := db.query("SELECT id FROM approvals WHERE task_id='t-thread' AND status='pending'")):
+            await asyncio.sleep(0.02)
+        threading.Timer(0.3, lambda: approvals.decide(rows[0]["id"], False)).start()
+        started = time.perf_counter()
+        decision = await waiting
+        return decision, time.perf_counter() - started
+
+    decision, took = asyncio.run(go())
+    assert decision["approved"] is False and took < 2, f"took {took:.1f} s"
