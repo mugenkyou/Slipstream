@@ -40,7 +40,7 @@ object C {
     val Bg = Color(0xFFFFFFFF)
     val Surface = Color(0xFFFFFFFF)
     val Surface2 = Color(0xFFF4F4F5)
-    val Slipstream = Color(0xFFECECEE)
+    val Line = Color(0xFFECECEE)
     val Ink = Color(0xFF0A0A0A)
     val Muted = Color(0xFF6B6B6F)
     val Blue = Color(0xFF0A0A0A)         // the accent is black, as in the web app
