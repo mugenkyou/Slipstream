@@ -85,14 +85,15 @@ def _norm(text: str) -> str:
 def match(text: str) -> tuple[str, tuple] | None:
     """(label, action) when the whole sentence is an instant command, else None."""
     t = _norm(text)
-    if not t or len(t) > 40:
+    if not t or len(t) > 60:
         return None
     if _MORE.match(t):
         if _last["action"] and time.monotonic() - _last["at"] < 20:
             return _last["label"], _last["action"]
         return None
     for pat, label, action in _RULES:
-        if re.fullmatch(pat, t):
+        # short sentences only, except the window commands: "move the current window to the other monitor" is 44
+        if (len(t) <= 40 or action[0] == "window") and re.fullmatch(pat, t):
             return label, action
     return None
 

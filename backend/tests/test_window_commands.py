@@ -3,14 +3,15 @@ import asyncio
 
 import pytest
 
-from app import instant, windows_layout
+from app import chain, instant, tile_intent, windows_layout
 
 
 @pytest.mark.parametrize("said,verb", [
     ("minimize this window", "minimize"), ("Minimise.", "minimize"), ("maximize the current window", "maximize"),
     ("restore the window", "restore"), ("switch to the previous window", "previous"),
     ("move this window to the left half", "left"), ("snap the window to the right", "right"),
-    ("put it in the top left corner", "top left"), ("Hey Slipstream, move this window to the other monitor", "monitor"),
+    ("put it in the top left corner", "top left"), ("move this window to the bottom right corner", "bottom right"),
+    ("move the current window to the other monitor", "monitor"), ("Hey Slipstream, move this window to the other monitor", "monitor"),
 ])
 def test_window_phrases_are_instant(said, verb):
     assert instant.match(said)[1] == ("window", verb)
@@ -37,3 +38,16 @@ def test_a_move_that_did_not_happen_is_not_reported_as_done(monkeypatch):
     monkeypatch.setattr(instant, "target_window", lambda: (7, "Admin Console"))
     monkeypatch.setattr(instant, "run", lambda *a: False)
     assert asyncio.run(instant.try_handle("maximize this window")) == "I couldn't do that on Admin Console."
+
+
+def test_fewer_windows_than_asked_is_never_reported_as_all_of_them(monkeypatch):
+    partial = {"status": "arranged", "windows": 2, "requested": 3, "browser": "brave"}
+    monkeypatch.setattr(windows_layout, "open_tiled", lambda *a, **k: partial)
+    monkeypatch.setattr(chain, "_step", lambda *a, **k: (lambda ok: None))
+    assert asyncio.run(chain._web(["https://a.test", "https://b.test", "https://c.test"])) == "only 2 of 3 windows appeared"
+
+    async def fake(**kw):
+        return '{"status": "arranged", "windows": 2, "requested": 3}'
+    monkeypatch.setattr(tile_intent.sys, "platform", "win32")
+    monkeypatch.setattr("app.tools_ext.open_windows_side_by_side", fake)
+    assert asyncio.run(tile_intent.try_handle("open 3 browsers", "desktop")).startswith("Only 2 of 3")

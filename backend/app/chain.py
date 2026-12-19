@@ -257,10 +257,12 @@ async def _web(urls: list[str], reuse: bool = True) -> str:
                 return ""
     steps = [_step("open_site", {"url": u}) for u in urls]
     out = await asyncio.to_thread(windows_layout.open_tiled, len(urls), urls, "", 12.0, reuse)
-    ok = out.get("status") != "failed"
-    for d in steps:
-        d(ok)
-    return "" if ok else out.get("error", "")
+    opened = 0 if out.get("status") == "failed" else out.get("windows", len(urls))
+    for i, d in enumerate(steps):
+        d(i < opened)
+    if opened >= len(urls):
+        return ""
+    return out.get("error") or f"only {opened} of {len(urls)} windows appeared"
 
 
 async def _apps(items: list[dict], device: str) -> list[str]:
@@ -352,7 +354,11 @@ async def try_handle(text: str, device: str) -> str | None:
         said.append("in quarters" if (len(web) + len(apps)) <= 4 else "in a grid")
     for p in moves:
         step = _step("move_window", {"app": _nice(p["name"]), "region": p["region"]})
-        h = await asyncio.to_thread(windows_layout.find_by_title, p["name"], 1.5)
+        if p["name"].lower() in ("this", "it", "current", "active", "window", "this one"):
+            from . import instant                       # "this window" is the one in front, never a title containing "this"
+            h = instant.target_window()[0]
+        else:
+            h = await asyncio.to_thread(windows_layout.find_by_title, p["name"], 1.5)
         if h and await asyncio.to_thread(windows_layout.move_to, h, p["region"]):
             said.append(f"moved {_nice(p['name'])} to the {p['region']}")
             step(True)

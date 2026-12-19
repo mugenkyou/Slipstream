@@ -161,6 +161,8 @@ async def try_handle(text: str, device: str) -> str | None:
     n = out.get("windows", 0)
     if not n:
         return "I couldn't open the windows."
+    if n < out.get("requested", n):
+        return f"Only {n} of {out['requested']} windows opened; I arranged those."
     if any(req["urls"]):
         return f"Done: {n} windows, each with its own page, {'in quarters' if n == 4 else 'in a grid'}."
     shape = {2: "side by side", 3: "in three columns", 4: "in quarters"}.get(n, f"in a {out.get('layout', '')} grid")
