@@ -18,6 +18,16 @@ def _opt(id: str, label: str, kind: str, ready: bool, status: str, env: str = ""
 def capabilities() -> list[dict]:
     from .llm import llm
     llm_active = llm.active()
+    health = {h["name"]: h for h in llm.health()}
+
+    def state(name: str, idle: str) -> str:
+        h = health.get(name)
+        if not h or not h["configured"]:
+            return idle
+        if not h["available"]:
+            return f"unavailable after repeated failures, retrying in {h['retry_in_s']} s"
+        role = ("active (fallback)" if h["fallback"] else "active") if h["active"] else "standby"
+        return f"{role}: " + ", ".join(f"{r} {m}" for r, m in h["models"].items() if r in ("smart", "fast"))
     hands = bool((phone.status().get("info") or {}).get("hands")) if phone.status().get("online") else False
     voice_sarvam = settings.voice_provider == "sarvam" and bool(settings.sarvam_api_key)
     voice_openai = settings.voice_provider == "openai" and bool(settings.openai_api_key)
@@ -25,10 +35,12 @@ def capabilities() -> list[dict]:
     return [
         {"id": "llm", "name": "Language model", "where": "backend", "current": ", ".join(llm_active) or "none",
          "options": [
-             _opt("openai", "OpenAI API", "api", "openai" in llm_active, "in use and tested" if "openai" in llm_active else "needs OPENAI_API_KEY", "LLM_PROVIDERS, OPENAI_API_KEY"),
-             _opt("bedrock", "AWS Bedrock", "api", "bedrock" in llm_active, "available if configured", "LLM_PROVIDERS, AWS keys"),
+             _opt("openai", "OpenAI API", "api", "openai" in llm_active, state("openai", "needs OPENAI_API_KEY"), "LLM_PROVIDERS, OPENAI_API_KEY"),
+             _opt("bedrock", "AWS Bedrock", "api", "bedrock" in llm_active, state("bedrock", "available if configured"), "LLM_PROVIDERS, AWS keys"),
              _opt("compat", "Self-hosted (vLLM or any OpenAI-compatible server, for example Qwen)", "self-hosted", "compat" in llm_active,
-                  "ready: set COMPAT_BASE_URL; not run here (no GPU in the account)" if "compat" not in llm_active else "connected", "LLM_PROVIDERS=compat, COMPAT_BASE_URL"),
+                  state("compat", "ready: set COMPAT_BASE_URL; not run here (no GPU in the account)"), "LLM_PROVIDERS=compat, COMPAT_BASE_URL"),
+             _opt("ollama", "Local model on this PC (Ollama)", "self-hosted", "ollama" in llm_active,
+                  state("ollama", "set OLLAMA_MODEL and add ollama to LLM_PROVIDERS"), "OLLAMA_BASE_URL, OLLAMA_MODEL"),
          ]},
         {"id": "stt", "name": "Speech to text", "where": "backend", "current": settings.voice_provider if (voice_sarvam or voice_openai) else "none",
          "options": [

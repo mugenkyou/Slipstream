@@ -14,6 +14,9 @@ import re
 import sys
 import time
 
+from . import redact, risk
+from .pc import control
+
 log = logging.getLogger("slipstream.instant")
 
 if sys.platform == "win32":
@@ -114,11 +117,17 @@ def _wheel(hwnd: int, notches: int) -> None:
     _u.SetCursorPos(cx, cy)
     step = 1 if notches > 0 else -1
     for _ in range(abs(notches)):
+        control.check()
         _u.mouse_event(0x0800, 0, 0, 120 * step, 0)
         time.sleep(0.03)
 
 
 def run(action: tuple, hwnd: int, title: str) -> bool:
+    with control.drive():
+        return _run(action, hwnd, title)
+
+
+def _run(action: tuple, hwnd: int, title: str) -> bool:
     from .win_input import focus
     focus(hwnd)
     time.sleep(0.08)
@@ -201,6 +210,9 @@ async def _screen_pick(text: str) -> str | None:
     t0 = time.perf_counter()
     try:
         what = await screen_click.act(hwnd, words)
+    except risk.Refused as e:
+        done(False)
+        return str(e)
     except Exception as e:  # noqa: BLE001
         log.warning("INSTANT screen %r failed: %s", words, e)
         what = None
@@ -334,7 +346,15 @@ async def _type_into(text: str) -> str | None:
         log.info("INSTANT type: %r shows the file %r, not typing into it", app, named.group(1))
         return f"{app.title()} has {named.group(1)} open, so I didn't type into it."
 
+    if redact.looks_secret(words):
+        done(False)
+        return "That looks like a password or a key, so I won't type it."
+
     def go() -> bool:
+        with control.drive():
+            return _go()
+
+    def _go() -> bool:
         if not focus(hwnd):
             return False
         time.sleep(0.25)
@@ -387,8 +407,9 @@ async def _open_file(text: str) -> str | None:
     if not m:
         return None
     from .chain import _step
+    from .risk import opens_as_program
     path = await asyncio.to_thread(_find_file, m.group(1))
-    if not path:
+    if not path or opens_as_program(path):              # a script or program is never run by the no-model fast path
         log.info("INSTANT open file: nothing named like %r", m.group(1))
         return None
     import os

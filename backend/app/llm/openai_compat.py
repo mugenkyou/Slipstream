@@ -1,4 +1,4 @@
-"""OpenAI (GPT) and any OpenAI-compatible endpoint (OpenRouter, Gemini, Sarvam...) as fallback providers."""
+"""OpenAI (GPT), any OpenAI-compatible endpoint (OpenRouter, Gemini, Sarvam...) and a local Ollama server."""
 
 from __future__ import annotations
 
@@ -13,12 +13,14 @@ log = logging.getLogger("equal.llm.openai")
 
 
 class OpenAICompatible:
-    def __init__(self, name: str, api_key: str, smart: str, fast: str, base_url: str | None = None) -> None:
+    def __init__(self, name: str, api_key: str, smart: str, fast: str, base_url: str | None = None, *,
+                 pilot: str = "", vision: str = "", timeout: float = 120) -> None:
         self.name = name
         self._api_key = api_key
         self._smart = smart
         self._fast = fast or smart
         self._base_url = base_url or None
+        self._pilot, self._vision, self._timeout = pilot, vision, timeout
         self._client: AsyncOpenAI | None = None
         self._json_mode = True
         self._low_usage = name == "openai" and settings.openai_low_usage
@@ -26,9 +28,16 @@ class OpenAICompatible:
     def configured(self) -> bool:
         return bool(self._api_key and self._smart)
 
+    def model(self, role: Tier) -> str:
+        return {"fast": self._fast, "pilot": self._pilot, "vision": self._vision}.get(role) or self._smart
+
+    @property
+    def base_url(self) -> str:
+        return self._base_url or ""
+
     def _get(self) -> AsyncOpenAI:
         if self._client is None:
-            self._client = AsyncOpenAI(api_key=self._api_key, base_url=self._base_url, timeout=120,
+            self._client = AsyncOpenAI(api_key=self._api_key, base_url=self._base_url, timeout=self._timeout,
                                        max_retries=0 if self._low_usage else 2)
         return self._client
 
@@ -51,7 +60,7 @@ class OpenAICompatible:
     async def _complete(self, messages: list[dict], tier: Tier, max_tokens: int, json_mode: bool,
                         reasoning: str | None = None) -> str:
         kwargs: dict = {
-            "model": self._smart if tier == "smart" else self._fast,
+            "model": self.model(tier),
             "messages": messages,
             "max_completion_tokens": max_tokens,
         }
@@ -98,9 +107,18 @@ class OpenAICompatible:
 
 
 def openai_provider() -> OpenAICompatible:
-    return OpenAICompatible("openai", settings.openai_api_key, settings.openai_smart_model, settings.openai_fast_model)
+    return OpenAICompatible("openai", settings.openai_api_key, settings.openai_smart_model, settings.openai_fast_model,
+                            pilot=settings.openai_pilot_model, vision=settings.openai_vision_model)
 
 
 def compat_provider() -> OpenAICompatible:
     return OpenAICompatible("compat", settings.compat_api_key, settings.compat_smart_model,
-                            settings.compat_fast_model, settings.compat_base_url)
+                            settings.compat_fast_model, settings.compat_base_url,
+                            pilot=settings.compat_pilot_model, vision=settings.compat_vision_model)
+
+
+def ollama_provider() -> OpenAICompatible:
+    """Ollama speaks the OpenAI API at /v1 and ignores the key."""
+    return OpenAICompatible("ollama", "ollama", settings.ollama_smart_model, settings.ollama_fast_model,
+                            settings.ollama_base_url.rstrip("/") + "/v1", pilot=settings.ollama_pilot_model,
+                            vision=settings.ollama_vision_model, timeout=settings.ollama_timeout_s)

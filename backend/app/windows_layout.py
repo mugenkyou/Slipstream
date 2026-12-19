@@ -14,6 +14,9 @@ import subprocess
 import time
 from ctypes import wintypes
 
+from . import redact
+from .pc import control
+
 BROWSERS = {   # ProgId prefix in UrlAssociations -> exe name and usual install paths
     "ChromeHTML": ("chrome.exe", [r"%ProgramFiles%\Google\Chrome\Application\chrome.exe",
                                   r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe",
@@ -201,6 +204,13 @@ def cell_window(index: int) -> int:
 
 def navigate(hwnd: int, target: str) -> bool:
     """Show a site (or search for words) in an open browser window: focus it, Ctrl+L, type, Enter."""
+    if redact.looks_secret(target):              # never put a key or password into an address bar
+        return False
+    with control.drive():
+        return _navigate(hwnd, target)
+
+
+def _navigate(hwnd: int, target: str) -> bool:
     from . import win_input
     if not win_input.focus(hwnd):
         return False
