@@ -21,6 +21,8 @@ from urllib.parse import urlsplit
 
 import webview
 
+import brand
+
 BACKEND = os.getenv("SLIPSTREAM_URL", f"http://127.0.0.1:{os.getenv('PORT', '8080')}").rstrip("/")
 TOKEN = os.getenv("APP_TOKEN", "")
 HEADERS = {"X-Equal-Token": TOKEN} if TOKEN else {}
@@ -89,6 +91,38 @@ class SlipstreamApi:
         self.orb = None                       # the round look: a native glowing circle (orb.py)
         self.style = "bar"
         self.head_shown = False
+        self.tray = None
+        self.companion = None
+        self.cursor = brand.SystemCursor()
+
+    def set_state(self, state: str) -> bool:             # called by the bar's page whenever what it is doing changes
+        return brand.set_assistant_state(str(state))
+
+    def apply_settings(self, body: dict) -> None:
+        self.cursor.enable(bool(body.get("cursor_everywhere")), brand.assistant.state)
+        if self.companion:
+            self.companion.enable(bool(body.get("companion")))
+
+    def save_setting(self, **values) -> None:
+        try:
+            req = urllib.request.Request(f"{BACKEND}/api/v1/slipstream", data=json.dumps(values).encode(), method="PUT",
+                                         headers={"content-type": "application/json", **HEADERS})
+            urllib.request.urlopen(req, timeout=3).read()
+        except OSError as exc:
+            print("setting not saved:", exc)
+
+    def tray_menu(self) -> list:
+        def quit_bar() -> None:
+            self.win.destroy()
+        return [("Show Slipstream bar", self.visible, lambda: self.head_click(not self.visible)),
+                None,
+                ("Use Slipstream cursor everywhere", self.cursor.on,
+                 lambda: self.save_setting(cursor_everywhere=not self.cursor.on)),
+                ("Floating companion", bool(self.companion and self.companion.enabled),
+                 lambda: self.save_setting(companion=not self.companion.enabled)),
+                ("Install Slipstream cursor scheme…", False, brand.install_scheme),
+                None,
+                ("Quit Slipstream bar", False, quit_bar)]
 
     def move_by(self, dx: float, dy: float = 0) -> None:
         """Free drag anywhere on screen, kept fully visible."""
@@ -169,6 +203,9 @@ def _follow_visibility(api: SlipstreamApi) -> None:
             for command in body.get("commands") or []:          # the server asks this PC to do something (open a link)
                 if command.get("cmd") == "open_url":
                     api.open_link(str(command.get("url") or ""))
+                elif command.get("cmd") == "install_cursor_scheme":
+                    threading.Thread(target=brand.install_scheme, daemon=True).start()
+            api.apply_settings(body)
             api._sync_visibility(visible)
             api.set_style(body.get("style") or "bar")
             if api.orb and api.head_shown:            # brighter, faster glow while agents work
@@ -216,6 +253,19 @@ def _single_instance() -> bool:
     return bool(handle) and ctypes.get_last_error() != 183  # ERROR_ALREADY_EXISTS
 
 
+def _start_brand(api: SlipstreamApi) -> None:
+    """Tray icon, floating avatar and system cursor, all driven by the one assistant state."""
+    try:
+        brand.recover()
+        from companion import Companion
+        from tray import Tray
+        api.tray = Tray(api.tray_menu)
+        api.companion = Companion()
+        brand.assistant.listeners += [api.tray.set_state, api.companion.set_state, api.cursor.apply]
+    except Exception as exc:                      # the bar works without them
+        print("tray/companion unavailable:", exc)
+
+
 def _allow_mic_for_slipstream() -> None:
     """Answer WebView2's microphone question for Slipstream's own page.
 
@@ -249,9 +299,10 @@ def _allow_mic_for_slipstream() -> None:
 def main() -> None:
     if not _single_instance():
         return
+    import ctypes
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("mugenkyou.Slipstream")
     api = SlipstreamApi()
     try:
-        import ctypes
         screen = next((s for s in webview.screens if s.x == 0 and s.y == 0), webview.screens[0])    # the primary one
         scale = ctypes.windll.user32.GetDpiForSystem() / 96   # sizes come in real pixels, window positions are scaled
         api.screen_w, api.screen_h = int(screen.width / scale), int(screen.height / scale)
@@ -263,7 +314,7 @@ def main() -> None:
                                 on_top=True, transparent=False, background_color="#FFFFFF",   # shape = SetWindowRgn, never a black backdrop
                                 easy_drag=False, resizable=False, shadow=False, focus=True, min_size=(W, H_COLLAPSED))
     api.win = win
-    win.expose(api.move_by, api.resize_sections, api.open_link)
+    win.expose(api.move_by, api.resize_sections, api.open_link, api.set_state)
     win.events.shown += lambda: _shape(win, api.sections)
     try:
         from orb import Orb
@@ -273,12 +324,18 @@ def main() -> None:
 
     def started() -> None:
         _shape(win, api.sections)
+        _start_brand(api)
         threading.Thread(target=_hotkey, args=(api,), daemon=True).start()
         threading.Thread(target=_presence, daemon=True).start()
         threading.Thread(target=_follow_visibility, args=(api,), daemon=True).start()
 
     _allow_mic_for_slipstream()
-    webview.start(started, gui="edgechromium")
+    try:
+        webview.start(started, gui="edgechromium", icon=str(DESKTOP_DIR / "assets" / "slipstream.ico"))
+    finally:
+        api.cursor.close()
+        if api.tray:
+            api.tray.close()
 
 
 if __name__ == "__main__":

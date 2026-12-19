@@ -37,7 +37,7 @@ export default function App() {
   return (
     <div className="app">
       <nav className="side">
-        <div className="brand">Slipstream</div>
+        <div className="brand"><img src={`${import.meta.env.BASE_URL}brand/slipstream-horizontal.svg`} alt="Slipstream" width="132" /></div>
         <button className={`nav ${view === "talk" ? "on" : ""}`} onClick={() => go("talk")}>Talk</button>
         {LINKS.filter(([, v]) => !(phone && DEV_ONLY.has(v))).map(([l, v]) => (
           <button key={v} className={`nav ${view === v ? "on" : ""}`} onClick={() => go(v)}>

@@ -1,5 +1,5 @@
 """Slipstream brand kit: logos, social avatars, banners and the GitHub preview, all drawn from the same ink line.
-  python desktop/make_brand_kit.py [OUT_DIR]        (default: desktop/assets/brand)"""
+  python desktop/make_brand_kit.py [OUT_DIR]        (default: desktop/assets/old-logo/kit)"""
 import pathlib
 import sys
 
@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFont
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from make_logo import INK, WHITE, mark  # noqa: E402
 
-OUT = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(__file__).resolve().parent / "assets" / "brand"
+OUT = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(__file__).resolve().parent / "assets" / "old-logo" / "kit"
 PAPER = (244, 238, 226, 255)          # warm cream, used sparingly
 GREY = (110, 100, 88, 255)
 FONTS = pathlib.Path("C:/Windows/Fonts")

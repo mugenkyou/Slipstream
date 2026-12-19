@@ -32,6 +32,13 @@ function ModeSwitch({ onMode }) {
     const i = setInterval(refresh, 5000);
     return () => clearInterval(i);
   }, [refresh]);
+  const save = async (change) => {
+    setError("");
+    try {
+      const r = await api("/api/v1/slipstream", { method: "PUT", body: JSON.stringify(change) });
+      setS((p) => ({ ...p, ...r }));
+    } catch (err) { setError(err.message); }
+  };
   if (!s.available || NATIVE) return null;        // Slipstream bar lives on the laptop; the phone app has no such switch
   const locked = s.locked;
   const flip = async () => {
@@ -66,6 +73,12 @@ function ModeSwitch({ onMode }) {
           }}>{label}</button>
       ))}
     </div>
+    <fieldset className="slipstream-brand">
+      {[["cursor_everywhere", "Use Slipstream cursor everywhere"], ["companion", "Floating companion"]].map(([key, label]) => (
+        <label key={key}><input type="checkbox" checked={Boolean(s[key])} onChange={(e) => save({ [key]: e.target.checked })} /> {label}</label>
+      ))}
+      <button type="button" onClick={() => save({ install_cursor_scheme: true })}>Install Slipstream cursor scheme</button>
+    </fieldset>
     {error && <p role="alert">{error}</p>}
     </div>
   );

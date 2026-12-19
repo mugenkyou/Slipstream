@@ -1,0 +1,33 @@
+; Slipstream cursor scheme for Windows 10/11
+; Right-click this file > Install (Windows 11: Show more options > Install).
+; Then: Settings > Bluetooth & devices > Mouse > Additional mouse settings > Pointers > Scheme: Slipstream > OK.
+
+[Version]
+signature="$CHICAGO$"
+
+[DefaultInstall]
+CopyFiles = Scheme.Cur, Scheme.Txt
+AddReg    = Scheme.Reg
+
+[DestinationDirs]
+Scheme.Cur = 10,"%CUR_DIR%"
+Scheme.Txt = 10,"%CUR_DIR%"
+
+[Scheme.Reg]
+HKCU,"Control Panel\Cursors\Schemes","%SCHEME_NAME%",,"%10%\%CUR_DIR%\%pointer%,,%10%\%CUR_DIR%\%work%,%10%\%CUR_DIR%\%busy%,,,,%10%\%CUR_DIR%\%unavailable%,,,,,,,,,"
+
+[Scheme.Cur]
+slipstream-normal.cur
+slipstream-working.ani
+slipstream-busy.ani
+slipstream-unavailable.cur
+
+[Scheme.Txt]
+
+[Strings]
+CUR_DIR       = "Cursors\Slipstream"
+SCHEME_NAME   = "Slipstream"
+pointer       = "slipstream-normal.cur"
+work          = "slipstream-working.ani"
+busy          = "slipstream-busy.ani"
+unavailable   = "slipstream-unavailable.cur"

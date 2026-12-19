@@ -5,11 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Slipstream bar</title>
 <style>
-:root { color-scheme: light; font: 14px "Segoe UI", sans-serif; color: #0a0a0a; }
+:root { color-scheme: light; font: 14px Inter, "Segoe UI", sans-serif; color: #0a0a0a; }
+#face { position: relative; width: 32px; height: 32px; flex: none; margin-left: -4px; }
+#face img { position: absolute; inset: 0; width: 32px; height: 32px; opacity: 0; transition: opacity .15s; -webkit-user-drag: none; }
+#face img.on { opacity: 1; }
+/* the brand pointer inside the bar, per assistant state (.ani can't be a CSS cursor: thinking and working use the normal one) */
+body, #pill { cursor: url(/brand/slipstream-normal.cur), auto; }
+body[data-state="listening"], body[data-state="listening"] #pill { cursor: url(/brand/slipstream-listening.cur), auto; }
+body[data-state="paused"], body[data-state="paused"] #pill { cursor: url(/brand/slipstream-paused.cur), auto; }
+body[data-state="error"], body[data-state="error"] #pill { cursor: url(/brand/slipstream-unavailable.cur), auto; }
+body[data-state="done"], body[data-state="done"] #pill { cursor: url(/brand/slipstream-done.cur), auto; }
 [hidden] { display: none !important; }
 html, body { margin: 0; overflow: hidden; background: #fff; }
 #pill, #keyboardForm { box-sizing: border-box; display: flex; align-items: center; gap: 8px; margin: 0; background: #fff; border: 1px solid #e0e0e4; }
-#pill { height: 46px; padding: 0 7px 0 12px; border-radius: 12px; cursor: grab; user-select: none; }
+#pill { height: 46px; padding: 0 7px 0 12px; border-radius: 12px; user-select: none; }
 #pill:active { cursor: grabbing; }
 #thread { width: 78px; height: 28px; flex: none; }
 #target { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px 0 9px; border: 1px solid #e0e0e4; border-radius: 15px; background: #fff; font-size: 12px; font-weight: 600; color: #111; cursor: pointer; }
@@ -72,15 +81,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #agentLoad b { color: #1a1714; font-weight: 600; }
 #agentLoad .slots { display: inline-flex; gap: 3px; }
 #agentLoad .slots i { width: 8px; height: 8px; border-radius: 50%; background: #e4e4ea; }
-#agentLoad .slots i.on { background: #7464e9; box-shadow: 0 0 6px #7464e9aa; animation: blink 1.2s ease-in-out infinite; }
+#agentLoad .slots i.on { background: #3D6BFF; box-shadow: 0 0 6px #3D6BFFaa; animation: blink 1.2s ease-in-out infinite; }
 #agentLoad .ram { margin-left: auto; }
 @keyframes blink { 50% { opacity: .35; } }
-#pill:is([data-working="true"], [data-mood="thinking"]) { border-color: #7464e9; box-shadow: inset 0 0 12px #8173f445; }
-#pill:is([data-working="true"], [data-mood="thinking"]) #status { color: #4939b9; }
+#pill:is([data-working="true"], [data-mood="thinking"]) { border-color: #3D6BFF; box-shadow: inset 0 0 12px #3D6BFF45; }
+#pill:is([data-working="true"], [data-mood="thinking"]) #status { color: #1D34C9; }
 </style>
 </head>
 <body>
 <div id="pill" title="Drag to move">
+  <span id="face" aria-hidden="true"><img class="on" src="/brand/avatar-idle-transparent.svg" alt=""><img alt=""></span>
   <button type="button" id="target" title="Where Slipstream acts: click to switch between PC and Phone" aria-label="Act on PC or phone"><i class="tdot"></i><span id="targetName">PC</span></button>
   <canvas id="thread" width="156" height="56" aria-hidden="true"></canvas>
   <span id="stepMark" hidden><i class="light running"></i><img class="logo" alt="" hidden></span>
@@ -219,13 +229,41 @@ function status(text, mood) {
     $("#pill").dataset.mood = mood;
   }
   headReport();
+  brandReport();
+}
+// The one place the bar's moods become the brand's seven states; the desktop app moves tray, avatar and cursor together.
+function brandState() {
+  const text = $("#status").textContent;
+  if (paused) return "paused";
+  if (/^(⚠|Couldn't|Microphone )/.test(text)) return "error";
+  if (text.startsWith("✓")) return "done";                       // the desktop returns to idle by itself after 1.5 s
+  if (asking) return "paused";                                   // waiting for your Yes or No
+  if ($("#pill").dataset.working === "true" || feed.rows.some((r) => r.state === "running" && r.key !== "work")) return "working";
+  const mood = $("#pill").dataset.mood;
+  return mood === "thinking" || mood === "listening" ? mood : "idle";
+}
+function showFace(state) {                                      // crossfade between two stacked images
+  const [a, b] = document.querySelectorAll("#face img");
+  const next = a.classList.contains("on") ? b : a;
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;     // follows Windows "Animation effects"
+  next.src = still ? `/brand/avatar-${state}-transparent-64.png` : `/brand/avatar-${state}-transparent.svg`;
+  a.classList.toggle("on", next === a);
+  b.classList.toggle("on", next === b);
+}
+function brandReport() {
+  let state;
+  try { state = brandState(); } catch { return; }                // still loading
+  if (state === brandReport.last) return;
+  document.body.dataset.state = state;
+  showFace(state);
+  if (native()?.set_state) { brandReport.last = state; native().set_state(state); }
 }
 function headReport() {                                  // tell the floating head what to show
   if (!HEAD) return;
   const s = !micOn && !playback && !busy ? "muted" : playback ? "speaking" : busy ? "thinking" : "listening";
   if (s !== headReport.last) { headReport.last = s; try { SlipstreamBubble.state(s); } catch { /* old app */ } }
 }
-setInterval(() => headReport(), 400);
+setInterval(() => { headReport(); brandReport(); }, 400);
 
 
 let down = null, dragPending = false, dragX = 0, dragY = 0;
@@ -423,7 +461,7 @@ async function pollFeed() {
   }
   feed.timer = setTimeout(pollFeed, 600);
 }
-const PLACEHOLDER = { key: "work", label: "Understanding…", state: "running", color: "#7464e9", logo: null, sources: [], detail: "" };
+const PLACEHOLDER = { key: "work", label: "Understanding…", state: "running", color: "#3D6BFF", logo: null, sources: [], detail: "" };
 async function feedBegin() {
   feed.on = true; feed.tail = false; feed.rows = [{ ...PLACEHOLDER }]; feed.seen = new Set();
   renderSteps();                                          // a row appears at once, before the server has anything to show

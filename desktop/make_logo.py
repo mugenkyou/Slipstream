@@ -1,12 +1,12 @@
 """Draw the Slipstream logo: one swirly ink line (a stroke with a single loop) on a white rounded square.
-Writes desktop/assets/slipstream.png (1024 px) and desktop/assets/slipstream.ico (16-256 px).
+The earlier mark; the app's icon now comes from the brand kit. Writes desktop/assets/old-logo/slipstream.png (1024 px) and .ico (16-256 px).
   python desktop/make_logo.py"""
 import math
 import pathlib
 
 from PIL import Image, ImageDraw
 
-OUT = pathlib.Path(__file__).resolve().parent / "assets"
+OUT = pathlib.Path(__file__).resolve().parent / "assets" / "old-logo"      # never over the brand icon
 OUT.mkdir(exist_ok=True)
 S = 4096                      # drawn 4x larger, then scaled down for smooth edges
 INK, WHITE = (26, 23, 20, 255), (255, 255, 255, 255)

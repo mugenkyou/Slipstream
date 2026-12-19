@@ -73,16 +73,22 @@ def test_slipstream_visibility_is_shared_and_only_local(monkeypatch):
     monkeypatch.setattr(slipstream, "available", lambda: True)
     headers = {"X-Equal-Token": settings.app_token} if settings.app_token else {}
     local_url = "http://127.0.0.1:8080"
+    off = {"cursor_everywhere": False, "companion": False}
     with TestClient(app, base_url=local_url, client=("127.0.0.1", 50000)) as local:
         local.post("/api/v1/slipstream/heartbeat", headers=headers)
         hidden = local.put("/api/v1/slipstream", json={"visible": False}, headers={**headers, "Origin": local_url})
         assert hidden.json() == {"available": True, "visible": False, "style": "bar"}
-        assert local.post("/api/v1/slipstream/heartbeat", headers=headers).json() == {"visible": False, "style": "bar", "commands": []}
+        assert local.post("/api/v1/slipstream/heartbeat", headers=headers).json() == {"visible": False, "style": "bar", "commands": [], **off}
         cross_origin = local.put("/api/v1/slipstream", json={"visible": True}, headers={**headers, "Origin": "http://other.test"})
         assert cross_origin.status_code == 403
         assert local.get("/api/v1/slipstream", headers=headers).json()["visible"] is False
         assert local.put("/api/v1/slipstream", json={"visible": True}, headers=headers).status_code == 200
-        assert local.post("/api/v1/slipstream/heartbeat", headers=headers).json() == {"visible": True, "style": "bar", "commands": []}
+        assert local.post("/api/v1/slipstream/heartbeat", headers=headers).json() == {"visible": True, "style": "bar", "commands": [], **off}
+        assert local.put("/api/v1/slipstream", json={"companion": True}, headers=headers).json()["companion"] is True
+        assert local.put("/api/v1/slipstream", json={"install_cursor_scheme": True}, headers=headers).status_code == 200
+        beat = local.post("/api/v1/slipstream/heartbeat", headers=headers).json()
+        assert beat["companion"] is True and beat["commands"] == [{"cmd": "install_cursor_scheme"}]
+        local.put("/api/v1/slipstream", json={"companion": False}, headers=headers)
     with TestClient(app, base_url=local_url, client=("192.0.2.10", 50000)) as remote:
         assert remote.put("/api/v1/slipstream", json={"visible": True}, headers=headers).status_code == 403
 

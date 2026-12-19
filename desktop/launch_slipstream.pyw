@@ -4,10 +4,12 @@
 2. Wait for it, then show Slipstream bar (the backend starts it in the top-right corner).
 Opening the app again while Slipstream runs just brings the bar back.
 """
+import base64
 import json
 import os
 import pathlib
 import subprocess
+import sys
 import time
 import urllib.request
 
@@ -62,14 +64,57 @@ def show_bar() -> None:
         pass                                  # the backend also opens the bar by itself at startup
 
 
+def wait_for_backend() -> bool:
+    for _ in range(240):                      # first start loads models: allow up to 2 minutes
+        if healthy():
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def splash_html(state: str, still: bool) -> str:
+    """One avatar on midnight: the animated SVG, or the static PNG when Windows animation effects are off."""
+    folder = BACKEND / "app" / "static" / "brand"
+    file = folder / (f"avatar-{state}-256.png" if still else f"avatar-{state}.svg")
+    mime = "image/png" if still else "image/svg+xml"
+    data = base64.b64encode(file.read_bytes()).decode()
+    fade = "" if still else "transition:opacity .25s"
+    return (f'<body style="margin:0;height:100vh;display:grid;place-items:center;background:#0A0E24;{fade}">'
+            f'<img width="220" height="220" alt="Slipstream" src="data:{mime};base64,{data}"></body>')
+
+
+def splash() -> None:
+    """While the backend starts: working, then done once it answers, then a short fade."""
+    try:
+        import webview
+        sys.path.insert(0, str(ROOT / "desktop"))
+        from brand import animations_on
+        still = not animations_on()
+        win = webview.create_window("Slipstream is starting", html=splash_html("working", still), width=360, height=360,
+                                    frameless=True, on_top=True, background_color="#0A0E24")
+
+        def run() -> None:
+            began = time.monotonic()
+            up = wait_for_backend()
+            time.sleep(max(0.0, 2 - (time.monotonic() - began)))
+            win.load_html(splash_html("done" if up else "error", still))
+            time.sleep(0.7 if up else 3)
+            if not still:
+                win.evaluate_js("document.body.style.opacity = 0")
+                time.sleep(0.25)
+            win.destroy()
+
+        webview.start(run, gui="edgechromium", icon=str(ROOT / "desktop" / "assets" / "slipstream.ico"))
+    except Exception as exc:                  # no splash must never mean no app
+        print("splash unavailable:", exc)
+    wait_for_backend()
+
+
 def main() -> None:
     proc = None
     if not healthy():
         proc = start_backend()
-        for _ in range(120):                  # first start loads models: allow up to 2 minutes
-            if healthy():
-                break
-            time.sleep(1)
+        splash()
     show_bar()
     if proc:                                  # only the launcher that started it watches it
         watch(proc)

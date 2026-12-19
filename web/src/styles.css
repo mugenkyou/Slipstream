@@ -198,3 +198,6 @@ main.embedded iframe { flex: 1; width: 100%; border: 0; background: var(--bg); }
 
 .side .nav.stop-all { color: #b3261e; border: 0; background: transparent; cursor: pointer; }
 .ask .stop-all { display: block; margin: 14px auto 0; border: 0; background: transparent; color: #b3261e; font-weight: 500; cursor: pointer; }
+
+.side .brand img { display: block; }
+.slipstream-brand { border: 0; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 12px; }

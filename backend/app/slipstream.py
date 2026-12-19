@@ -36,6 +36,25 @@ def set_style(value: str) -> str:
     return value
 
 
+def flag(name: str) -> bool:
+    """An on/off desktop setting, off until the user switches it on: cursor_everywhere, companion."""
+    setting = db.get("app_settings", "key", f"slipstream_{name}")
+    return bool(setting) and setting["value"] == "1"
+
+
+def set_flag(name: str, value: bool) -> None:
+    db.execute("INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)", [f"slipstream_{name}", "1" if value else "0"])
+
+
+def desktop_settings() -> dict:
+    return {"cursor_everywhere": flag("cursor_everywhere"), "companion": flag("companion")}
+
+
+def queue_command(command: dict) -> None:
+    _commands.append(command)
+    del _commands[:-20]                       # never let a disconnected bar build up a pile of old commands
+
+
 def heartbeat() -> bool:
     global _last_seen
     _last_seen = time.monotonic()
@@ -69,8 +88,7 @@ def open_url(url: str) -> bool:
         except Exception:
             pass
     if relay_ready():
-        _commands.append({"cmd": "open_url", "url": url})
-        del _commands[:-20]                       # never let a disconnected bar build up a pile of old links
+        queue_command({"cmd": "open_url", "url": url})
         return True
     import webbrowser
     return webbrowser.open(url)

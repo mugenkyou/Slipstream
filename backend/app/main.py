@@ -15,6 +15,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel, Field
 
@@ -168,6 +169,9 @@ def slipstream_remote() -> bool:
 class SlipstreamVisibility(BaseModel):
     visible: bool | None = None
     style: str | None = None        # "bar" or "round"
+    cursor_everywhere: bool | None = None
+    companion: bool | None = None
+    install_cursor_scheme: bool = False
 
 
 @app.get(f"{API}/slipstream", dependencies=[Depends(auth)])
@@ -177,14 +181,15 @@ def slipstream_state(request: Request):
     # `visible` is the user's choice (what the switch shows); `running` says whether the bar process is checking in.
     # Reporting running-and-visible here made the switch flip to "Web app" during a restart while the bar stayed up.
     return {"available": available, "visible": available and slipstream.visible(), "running": slipstream.running(),
-            "style": slipstream.style(), "locked": embeddings.live()}          # a voice call is in progress: don't move it between surfaces
+            "style": slipstream.style(), "locked": embeddings.live(), **slipstream.desktop_settings()}          # a voice call is in progress: don't move it between surfaces
 
 
 @app.post(f"{API}/slipstream/heartbeat", dependencies=[Depends(auth)])
 async def slipstream_heartbeat(request: Request):
     if not (slipstream_local(request) or slipstream_remote()):
         raise HTTPException(403, "Slipstream bar runs on this computer.")
-    return {"visible": slipstream.heartbeat(), "style": slipstream.style(), "commands": slipstream.take_commands()}
+    return {"visible": slipstream.heartbeat(), "style": slipstream.style(), "commands": slipstream.take_commands(),
+            **slipstream.desktop_settings()}
 
 
 @app.put(f"{API}/slipstream", dependencies=[Depends(auth)])
@@ -194,6 +199,15 @@ async def slipstream_visibility(request: Request, body: SlipstreamVisibility):
     allowed_origins = {str(request.base_url).rstrip("/"), settings.public_base_url.rstrip("/")} - {""}
     if not (local or slipstream_remote()) or (origin and origin not in allowed_origins):
         raise HTTPException(403, "Slipstream bar must be controlled from your Slipstream app.")
+    changed = {name: value for name in ("cursor_everywhere", "companion") if (value := getattr(body, name)) is not None}
+    for name, value in changed.items():
+        slipstream.set_flag(name, value)
+    if body.install_cursor_scheme:
+        if not local:                      # it asks for Windows admin rights: only from this computer
+            raise HTTPException(403, "Install the cursor scheme from the computer itself.")
+        slipstream.queue_command({"cmd": "install_cursor_scheme"})
+    if (changed or body.install_cursor_scheme) and body.style is None and body.visible is None:
+        return {"available": True, "visible": slipstream.visible(), "style": slipstream.style(), **slipstream.desktop_settings()}
     if body.style is not None:
         slipstream.set_style(body.style)
         bus.publish("slipstream.style", {"style": slipstream.style()}, actor="desktop")
@@ -1256,6 +1270,9 @@ def setup_redirect():
 def overlay():
     """Slipstream bar: the floating desktop bar (shown by desktop/the_slipstream.py)."""
     return FileResponse(STATIC / "overlay.html", headers={"Cache-Control": "no-store, max-age=0"})   # never a stale bar
+
+
+app.mount("/brand", StaticFiles(directory=STATIC / "brand"), name="brand")      # public artwork: cursors and avatars for the bar
 
 
 @app.get("/overlay/greeting.wav", include_in_schema=False)
