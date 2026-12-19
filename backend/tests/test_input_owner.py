@@ -96,6 +96,7 @@ def test_a_secret_is_never_typed_by_the_instant_path(monkeypatch):
     typed = []
     monkeypatch.setattr(windows_layout, "find_by_title", lambda *a: 1)
     monkeypatch.setattr("app.win_input.type_text", typed.append)
+    monkeypatch.setattr("app.win_input.title", lambda hwnd: "Untitled - Notepad")     # no real window: also runs on Linux
     out = asyncio.run(instant._type_into("type sk-proj-AbCdEf1234567890AbCdEf1234567890 in notepad"))
     assert "won't type" in out and not typed
     assert windows_layout.navigate(1, "https://x.test/?key=sk-proj-AbCdEf1234567890AbCdEf1234567890") is False

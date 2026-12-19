@@ -20,6 +20,7 @@ os.environ["SEED_DEMO"] = "0"
 os.environ["APP_TOKEN"] = ""             # tests run against an open server, whatever .env says
 os.environ.setdefault("EMBEDDINGS", "0")   # tests stay deterministic: BM25-only recall
 os.environ["VOICE_LIVE_ENABLED"] = "0"
+os.environ["BROWSER_HEADLESS"] = "1"       # set here: a test file setting it is too late once app.config is imported
 os.environ["AGENT_MAX_CONCURRENCY"] = "5"  # the shipped default, whatever .env says (CI has no .env)
 
 
