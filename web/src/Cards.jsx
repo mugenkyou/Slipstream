@@ -70,6 +70,10 @@ export function ApprovalCards({ state }) {
           <button disabled={busy === a.id} onClick={() => decide(a, false)}>{a.kind === "clarification" ? "Skip" : money ? "No, cancel" : "Decline"}</button>
         </div>
       )}
+      {/* the card covers the page, so Stop has to be reachable from inside it */}
+      <button type="button" className="stop-all" onClick={() => api("/api/v1/stop", { method: "POST" }).catch((e) => window.alert(`Couldn't stop: ${e.message}`))}>
+        ■ Stop everything
+      </button>
     </section>
     </div>
   );

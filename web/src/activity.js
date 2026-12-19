@@ -16,7 +16,7 @@ const emit = () => listeners.forEach((f) => f());
 async function tick() {
   timer = null;
   try {
-    const d = await api(`/api/v1/session/activity?after=${since ?? 1e12}`);
+    const d = await api(`/api/v1/session/activity?after=${since ?? 1e12}`, { signal: AbortSignal.timeout(10000) });   // a hung poll must not silence cards
     feed = { ...d, steps: since == null ? [] : d.steps, agents: since == null ? [] : d.agents, handoffs: since == null ? [] : (d.handoffs || []) };
     emit();
   } catch { /* offline: try again */ }

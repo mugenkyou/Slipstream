@@ -197,3 +197,4 @@ main.embedded iframe { flex: 1; width: 100%; border: 0; background: var(--bg); }
 .slipstream-style button.on { background: var(--ink); color: var(--bg); opacity: 1; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
 
 .side .nav.stop-all { color: #b3261e; border: 0; background: transparent; cursor: pointer; }
+.ask .stop-all { display: block; margin: 14px auto 0; border: 0; background: transparent; color: #b3261e; font-weight: 500; cursor: pointer; }
