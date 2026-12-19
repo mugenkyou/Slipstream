@@ -346,7 +346,7 @@ def _history(session_id: str | None, limit: int = 8) -> list[dict]:
     return out
 
 
-@control.task_scoped
+@control.task_scoped({"reply": "Stopped.", "tools": [], "steps": 0, "halted": "stopped"})
 async def run(text: str, *, device: str = "", session_id: str | None = None, task_id: str | None = None,
               chat=None, spoken: bool = False) -> dict:
     """Run the loop. Returns {reply, tools, steps, halted}. `chat` lets tests inject a scripted model."""

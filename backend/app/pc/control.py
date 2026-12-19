@@ -43,16 +43,31 @@ def on_stop(fn: Callable[[], None]) -> None:
         _on_stop.append(fn)
 
 
-def task_scoped(fn):
-    """A run that began before a Stop may not send input afterwards, however late its next call comes."""
-    @functools.wraps(fn)
-    async def run(*args, **kwargs):
-        token = _began.set(_epoch)
-        try:
-            return await fn(*args, **kwargs)
-        finally:
-            _began.reset(token)
-    return run
+_running: set[tuple[asyncio.AbstractEventLoop, asyncio.Task]] = set()
+
+
+def task_scoped(on_stop_return=None):
+    """A run that Stop can interrupt: it is cancelled where it waits (model or tool call), and may not send input
+    afterwards. Returns `on_stop_return` when stopped."""
+    def wrap(fn):
+        @functools.wraps(fn)
+        async def run(*args, **kwargs):
+            token = _began.set(_epoch)
+            task = asyncio.current_task()
+            entry = (asyncio.get_running_loop(), task)
+            _running.add(entry)
+            try:
+                return await fn(*args, **kwargs)
+            except asyncio.CancelledError:
+                if not stopped() or task.cancelling() > 1:      # someone else cancelled us too: pass it on
+                    raise
+                task.uncancel()
+                return dict(on_stop_return) if isinstance(on_stop_return, dict) else on_stop_return
+            finally:
+                _running.discard(entry)
+                _began.reset(token)
+        return run
+    return wrap
 
 
 def stopped() -> bool:
@@ -130,6 +145,11 @@ def release_keys() -> None:
             user32.mouse_event(up, 0, 0, 0, 0)
 
 
+def _cancel_once(task: asyncio.Task) -> None:
+    if not task.done() and not task.cancelling():          # a second Stop must not look like an outside cancel
+        task.cancel()
+
+
 def stop(reason: str = "stop button") -> None:
     global _epoch
     _epoch += 1
@@ -138,6 +158,9 @@ def stop(reason: str = "stop button") -> None:
         release_keys()
     except Exception as e:  # noqa: BLE001 - stopping must not fail
         log.warning("releasing keys failed: %s", e)
+    for loop, task in list(_running):
+        if not loop.is_closed():
+            loop.call_soon_threadsafe(_cancel_once, task)
     for fn in list(_on_stop):
         try:
             fn()

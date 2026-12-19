@@ -144,6 +144,13 @@ class Supervisor:
     def cancel(self, task_id: str) -> bool:
         t = self._tasks.get(task_id)
         approvals.cancel_for_task(task_id)
+        row = db.get("tasks", "id", task_id)
+        if row and row["status"] == "WAITING_DEVICE":             # parked for an offline device: it must never run
+            self._set_task(row, status="CANCELLED", error="Cancelled before the device came back")
+            from . import knowledge
+            for c in db.query("SELECT id FROM commitments WHERE task_id = ?", [task_id]):
+                knowledge.set_commitment(c["id"], status="cancelled")
+            return True
         if t and not t.done():
             t.cancel()
             return True
@@ -179,7 +186,7 @@ class Supervisor:
                         spoken=result.get("spoken"), error=task.get("error"))
         bus.publish("task.status", data, task_id=task["id"])
 
-    @control.task_scoped
+    @control.task_scoped()
     async def _run(self, task: dict, attachments: list[dict], plan: "Plan | None" = None,
                    record_reply: bool = False) -> None:
         try:
