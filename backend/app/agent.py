@@ -33,6 +33,7 @@ import re
 
 import jsonschema
 
+from .pc import control
 from . import context, devices, lang, risk, sessions
 from . import numbers
 from .config import settings
@@ -345,6 +346,7 @@ def _history(session_id: str | None, limit: int = 8) -> list[dict]:
     return out
 
 
+@control.task_scoped
 async def run(text: str, *, device: str = "", session_id: str | None = None, task_id: str | None = None,
               chat=None, spoken: bool = False) -> dict:
     """Run the loop. Returns {reply, tools, steps, halted}. `chat` lets tests inject a scripted model."""
@@ -430,6 +432,8 @@ async def run(text: str, *, device: str = "", session_id: str | None = None, tas
                               "result": json.dumps({"error": "arguments were not valid JSON"})}
             with devices.request_device(device or "desktop", allow_phone=allow_phone):
                 return c.id, await execute(c.function.name, args, specs, seen)
+        if control.stopped():                        # Stop was pressed while the model was thinking: act on nothing
+            return {"reply": "Stopped.", "tools": [], "steps": step, "halted": True}
         results = await asyncio.gather(*[one(c) for c in msg.tool_calls])
         bus.publish("agent.step", {"step": step, "calls": [{"tool": r["name"], "ok": r["ok"], "failure": r["failure"],
                                                           "ms": r["ms"]} for _, r in results]},

@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import contextvars
+import functools
 import logging
 import sys
 import threading
@@ -25,6 +26,7 @@ _lock = threading.Lock()
 _epoch = 0
 _mine: contextvars.ContextVar[int | None] = contextvars.ContextVar("slipstream_input", default=None)
 _on_stop: list[Callable[[], None]] = []
+_began: contextvars.ContextVar[int | None] = contextvars.ContextVar("slipstream_task_began", default=None)
 BUSY_TIMEOUT_S = 15.0
 
 
@@ -41,6 +43,24 @@ def on_stop(fn: Callable[[], None]) -> None:
         _on_stop.append(fn)
 
 
+def task_scoped(fn):
+    """A run that began before a Stop may not send input afterwards, however late its next call comes."""
+    @functools.wraps(fn)
+    async def run(*args, **kwargs):
+        token = _began.set(_epoch)
+        try:
+            return await fn(*args, **kwargs)
+        finally:
+            _began.reset(token)
+    return run
+
+
+def stopped() -> bool:
+    """Has Stop been pressed since this run began?"""
+    began = _began.get()
+    return began is not None and began != _epoch
+
+
 def check() -> None:
     mine = _mine.get()
     if mine is not None and mine != _epoch:
@@ -48,7 +68,7 @@ def check() -> None:
 
 
 def _enter(since: int | None):
-    start = _epoch if since is None else since
+    start = since if since is not None else _began.get() if _began.get() is not None else _epoch
     if start != _epoch:
         _lock.release()
         raise Stopped("Stopped by the user.")

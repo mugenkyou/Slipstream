@@ -305,10 +305,10 @@ def classify_pc(real: str, args: dict, screen: Screen) -> Classification:
         if el and (el.password or credential_field(el.name)):
             return out(Risk.CREDENTIAL, "typing into a password, PIN or code field")
         text, enter = str(args.get("text", "")), args.get("press_enter") in (True, "true", "True")
-        if enter or "\n" in text:
-            return _worst("pc_type", [enter_risk(el.name if el else "", el.type if el else "", el.window if el else "")])
-        return (out(Risk.REVERSIBLE, "types without submitting") if el
-                else out(Risk.STATE_CHANGE, "typing into an unrecognised field", known=False))
+        typing = (enter_risk(el.name if el else "", el.type if el else "", el.window if el else "") if enter or "\n" in text
+                  else out(Risk.REVERSIBLE, "types without submitting") if el
+                  else out(Risk.STATE_CHANGE, "typing into an unrecognised field", known=False))
+        return _worst("pc_type", [typing] + _click_first(el))
     if real == "Shortcut":
         combo = normalize_combo(str(args.get("shortcut", "")))
         if combo in _RISKY_KEYS:
@@ -328,8 +328,14 @@ def classify_pc(real: str, args: dict, screen: Screen) -> Classification:
             return out(Risk.CREDENTIAL, "typing into a password, PIN or code field")
         if not rows or any(e is None or "\n" in t for e, t in rows):
             return out(Risk.OUTBOUND, "editing fields that could not be identified or that submit", known=False)
-        return out(Risk.REVERSIBLE, "fills fields without submitting")
+        return _worst("pc_multiedit", [out(Risk.REVERSIBLE, "fills fields without submitting")]
+                      + [c for e, _ in rows for c in _click_first(e)])
     return out(Risk.DESTRUCTIVE, f"unrecognised PC tool {real}", known=False)
+
+
+def _click_first(el: "Element | None") -> list[Classification]:
+    """Typing at an element clicks it first: on anything but a text box, that click is judged like any other."""
+    return [label_risk(el.name, el.type)] if el and el.type.lower() not in _TEXT_BOXES else []
 
 
 def _listed(value) -> list:
