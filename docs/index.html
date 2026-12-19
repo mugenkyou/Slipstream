@@ -1,40 +1,319 @@
 <!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Slipstream Agent: open-source Skydive-style voice agent for Windows and Android ("Hey Slipstream")</title>
-<meta name="description" content="Slipstream is an open-source, Skydive-style computer-use agent for Windows and Android. Say 'Hey Slipstream, open YouTube, GitHub and Maps' and it opens, arranges and uses your apps in about two seconds. Runs on your own devices. An alternative to ChatGPT Skydive for Windows.">
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slipstream: open-source voice agent for Windows and Android</title>
+<meta name="description" content="Say it, your PC does it. Slipstream is an open-source (MIT) voice and text agent for Windows 10 and 11, with an optional Android companion. It opens and arranges your apps and asks before it sends or pays.">
 <link rel="canonical" href="https://mugenkyou.github.io/Slipstream/">
-<meta property="og:title" content="Slipstream: open-source Skydive-style voice agent for Windows and Android">
-<meta property="og:description" content="Say it once; your PC and phone do it. Runs on your own devices, with your own keys.">
-<meta property="og:type" content="website"><meta property="og:url" content="https://mugenkyou.github.io/Slipstream/">
-<meta name="keywords" content="Skydive alternative, open source Skydive, ChatGPT Skydive Windows, computer use agent, voice agent, Windows AI agent, Hey Slipstream">
-<script type="application/ld+json">
-{"@context":"https://schema.org","@graph":[
-{"@type":"SoftwareApplication","name":"Slipstream Agent","alternateName":["Slipstream","Hey Slipstream","Slipstream AI agent"],"applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 10, Windows 11, Android","license":"https://opensource.org/licenses/MIT","url":"https://mugenkyou.github.io/Slipstream/","codeRepository":"https://github.com/mugenkyou/Slipstream","author":{"@type":"Person","name":"Sachin Patel"},"description":"An open-source, Skydive-style computer-use voice agent for Windows and Android that opens, arranges and uses your apps from one spoken sentence."},
-{"@type":"FAQPage","mainEntity":[
-{"@type":"Question","name":"Is there an open-source alternative to ChatGPT Skydive?","acceptedAnswer":{"@type":"Answer","text":"Yes. Slipstream is an open-source, Skydive-style computer-use agent for Windows and Android. OpenAI's ChatGPT Skydive (announced 14 December 2026) is for macOS; Slipstream covers a similar idea on Windows and can also act on an Android phone. It is an independent project, not affiliated with OpenAI."}},
-{"@type":"Question","name":"Is there a Skydive alternative for Windows?","acceptedAnswer":{"@type":"Answer","text":"Slipstream runs on Windows 10 and 11 and can also act on an Android phone at the same time."}},
-{"@type":"Question","name":"How fast is Slipstream?","acceptedAnswer":{"@type":"Answer","text":"On the author's PC, 'open YouTube, GitHub, Maps and the calculator' finished in about 2 seconds, handled by plain rules with no language model call. These are single measurements on one machine, not a benchmark against other products."}},
-{"@type":"Question","name":"Does Slipstream need API keys?","acceptedAnswer":{"@type":"Answer","text":"No. App and window commands work with no keys. An OpenAI key adds open-ended requests, a Sarvam key adds Telugu, Hindi and English speech, and a Tavily key adds web search. Keys are pasted inside the app under You, API keys, and are tested and used at once."}},
-{"@type":"Question","name":"How do I install Slipstream?","acceptedAnswer":{"@type":"Answer","text":"On Windows 10 or 11 with Python 3.11 or newer, clone the repository and run install.bat. A coding agent such as Claude Code can do it by following the install section in AGENTS.md."}}
-]}]}
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Slipstream">
+<meta property="og:title" content="Slipstream: say it, your PC does it">
+<meta property="og:description" content="An open-source voice agent for Windows and Android that runs on your own devices and asks before it sends or pays.">
+<meta property="og:url" content="https://mugenkyou.github.io/Slipstream/">
+<meta property="og:image" content="https://mugenkyou.github.io/Slipstream/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0a0e24">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Slipstream","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 10, Windows 11, Android (optional companion)","license":"https://opensource.org/licenses/MIT","url":"https://mugenkyou.github.io/Slipstream/","codeRepository":"https://github.com/mugenkyou/Slipstream","author":{"@type":"Person","name":"Sachin Patel"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav">
+  <div class="bar">
+    <a class="brand" href="./"><img src="assets/slipstream-horizontal.svg" alt="Slipstream home" width="148" height="38"></a>
+    <nav class="links" aria-label="Main">
+      <a href="#features">Features</a><a href="#how">How it works</a><a href="#use-cases">Use cases</a><a href="#compare">Compare</a><a href="#faq">FAQ</a>
+    </nav>
+    <div class="actions">
+      <a class="btn ghost" href="https://github.com/mugenkyou/Slipstream">GitHub</a>
+      <a class="btn" href="#install">Install<span class="long">on Windows</span></a>
+      <details class="menu">
+        <summary>Menu</summary>
+        <nav aria-label="Mobile"><a href="#features">Features</a><a href="#how">How it works</a><a href="#use-cases">Use cases</a><a href="#compare">Compare</a><a href="#faq">FAQ</a><a href="https://github.com/mugenkyou/Slipstream">GitHub</a></nav>
+      </details>
+    </div>
+  </div>
+</header>
+
+<div class="hero">
+  <picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/mascot/listening.png"><img class="float" src="assets/mascot/listening.svg" alt="" width="180" height="180"></picture>
+  <h1>Say it.<br>Your PC does it.</h1>
+  <p class="lede">The open-source voice and text agent for your Windows PC, with an optional Android companion. It opens, arranges and uses your apps, and asks before it sends or pays.</p>
+  <div class="cta">
+    <a class="btn" href="#install">Install on Windows</a>
+    <a class="btn ghost" href="#how">See how it works</a>
+  </div>
+  <figure class="stage">
+    <img class="pill" src="assets/shots/bar.webp" alt="The Slipstream bar: target device, status, microphone, keyboard and Stop buttons" width="1080" height="93">
+    <div class="window"><img src="assets/shots/talk.webp" alt="The Slipstream web app's Talk page: a greeting exchange, the Act on PC, Phone or Both switch, and the message box" width="1400" height="887"></div>
+    <figcaption>Screenshots of the app running with no keys and a made-up profile.</figcaption>
+  </figure>
+</div>
+
+<main id="main" class="frame">
+
+<section class="sec trust" aria-labelledby="trust-h">
+  <p class="muted" id="trust-h">Runs on Windows 10 and 11. Works with the services you choose.</p>
+  <ul>
+    <li>OpenAI</li><li>Claude on Amazon Bedrock</li><li>Ollama</li><li>OpenAI-compatible servers</li><li>Sarvam</li><li>Tavily</li><li>Gmail</li><li>Calendar (read-only)</li><li>Groww</li><li>Android</li>
+  </ul>
+</section>
+
+<section class="sec" id="how">
+  <header class="head">
+    <p class="eyebrow">How it works</p>
+    <h2>From one sentence to done, in four steps</h2>
+    <p>You speak or type. Slipstream works out what you mean, acts in your apps, and stops to ask before anything you can't undo.</p>
+  </header>
+  <ol class="steps">
+    <li><span class="num">01</span><h3>Ask</h3><p class="muted">Type in the bar or the web app, or talk to it. "Open YouTube, GitHub and Maps."</p><div class="art"><img src="assets/shots/bar.webp" alt="" width="1080" height="93" loading="lazy"></div></li>
+    <li><span class="num">02</span><h3>It decides</h3><p class="muted">Plain rules handle commands like opening apps. Open-ended requests go to the model you chose.</p><div class="art"><img src="assets/mascot/thinking.png" alt="" width="96" height="96" loading="lazy"></div></li>
+    <li><span class="num">03</span><h3>It acts</h3><p class="muted">It opens and tiles apps, reads window controls, clicks and types, or sends the task to your phone.</p><div class="art"><img src="assets/mascot/working.png" alt="" width="96" height="96" loading="lazy"></div></li>
+    <li><span class="num">04</span><h3>You stay in charge</h3><p class="muted">Sends, purchases and deletions wait for your tap. Silence means no.</p><div class="art"><img src="assets/mascot/paused.png" alt="" width="96" height="96" loading="lazy"></div></li>
+  </ol>
+</section>
+
+<section class="sec" id="features">
+  <header class="head">
+    <p class="eyebrow">The companion</p>
+    <h2>Always know what it's doing</h2>
+    <p>Dart is Slipstream’s on-screen companion, a pointer with a face. Its eyes, colour and rings change with its mood; the shape never does. On Windows the tray icon follows it, and you can switch on a floating companion or cursor (both off by default).</p>
+  </header>
+  <div class="companion">
+    <div class="pad">
+      <picture><img id="mood-img" src="assets/mascot/idle.svg" alt="Dart, idle" width="260" height="260" loading="lazy"></picture>
+      <p class="badge" aria-live="polite"><b id="mood-name">Idle</b> <span id="mood-text" class="muted">Ready when you are</span></p>
+    </div>
+    <div class="states" role="group" aria-label="Dart’s states">
+      <button type="button" aria-pressed="true" data-mood="idle"><img src="assets/mascot/idle.png" alt="" width="40" height="40" loading="lazy"><span><b>Idle</b><small>Ready when you are</small></span></button>
+      <button type="button" aria-pressed="false" data-mood="listening"><img src="assets/mascot/listening.png" alt="" width="40" height="40" loading="lazy"><span><b>Listening</b><small>Eyes wide, rings pulsing</small></span></button>
+      <button type="button" aria-pressed="false" data-mood="thinking"><img src="assets/mascot/thinking.png" alt="" width="40" height="40" loading="lazy"><span><b>Thinking</b><small>Glances up while it plans</small></span></button>
+      <button type="button" aria-pressed="false" data-mood="working"><img src="assets/mascot/working.png" alt="" width="40" height="40" loading="lazy"><span><b>Working</b><small>Focused, progress arc running</small></span></button>
+      <button type="button" aria-pressed="false" data-mood="paused"><img src="assets/mascot/paused.png" alt="" width="40" height="40" loading="lazy"><span><b>Paused</b><small>Waiting for you</small></span></button>
+      <button type="button" aria-pressed="false" data-mood="error"><img src="assets/mascot/error.png" alt="" width="40" height="40" loading="lazy"><span><b>Error</b><small>Something went wrong</small></span></button>
+      <button type="button" aria-pressed="false" data-mood="done"><img src="assets/mascot/done.png" alt="" width="40" height="40" loading="lazy"><span><b>Completed</b><small>Done, with a happy face</small></span></button>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="use-cases">
+  <header class="head">
+    <p class="eyebrow">Use cases</p>
+    <h2>What can you do?</h2>
+    <p>Each example says what it needs, and which parts are still early.</p>
+  </header>
+  <div class="cases">
+    <div class="tabs" role="group" aria-label="Examples">
+      <button type="button" aria-pressed="true" data-case="c-apps">Open and arrange apps</button>
+      <button type="button" aria-pressed="false" data-case="c-inapp">Work inside an app</button>
+      <button type="button" aria-pressed="false" data-case="c-web">Research and browsing</button>
+      <button type="button" aria-pressed="false" data-case="c-doc">Make a document</button>
+      <button type="button" aria-pressed="false" data-case="c-mail">Email and messages</button>
+      <button type="button" aria-pressed="false" data-case="c-mem">Memory and reminders</button>
+      <button type="button" aria-pressed="false" data-case="c-phone">Your Android phone</button>
+    </div>
+    <div>
+      <div class="panel" id="c-apps"><span class="tag">Works without any key</span><p class="say">"Open YouTube, GitHub and Maps, and the calculator"</p><div class="does"><b>Slipstream</b><ol><li>Opens each one</li><li>Tiles the windows in quarters</li><li>"Move YouTube to the top right" swaps them</li></ol></div></div>
+      <div class="panel" id="c-inapp" hidden><span class="tag">Early · needs a model</span><p class="say">"In Notepad, write a shopping list"</p><div class="does"><b>Slipstream</b><ol><li>Reads the window's controls</li><li>Clicks and types</li><li>You can stop it: Esc twice, or move the mouse before it clicks</li></ol></div></div>
+      <div class="panel" id="c-web" hidden><span class="tag">Needs a model key · search key optional</span><p class="say">"How is the stock market today?"</p><div class="does"><b>Slipstream</b><ol><li>Searches the web and reads sources</li><li>Shows each step as it happens</li><li>Answers with the sources named. A browser agent can do web tasks in Chromium on your PC.</li></ol></div></div>
+      <div class="panel" id="c-doc" hidden><span class="tag">Needs a model key · tested with a stand-in model</span><p class="say">"Make me a short slide deck about our project"</p><div class="does"><b>Slipstream</b><ol><li>Plans a small team of role agents</li><li>Gathers what it needs</li><li>Builds a PowerPoint file</li></ol></div></div>
+      <div class="panel" id="c-mail" hidden><span class="tag">Early · needs a model key and a Gmail app password</span><p class="say">"Summarise my mail and reply to the latest one"</p><div class="does"><b>Slipstream</b><ol><li>Reads your inbox</li><li>Drafts the reply</li><li>Waits for your Yes before sending</li></ol></div></div>
+      <div class="panel" id="c-mem" hidden><span class="tag">Needs a model key</span><p class="say">"Remember that my codeword is mango" · "Remind me at 6"</p><div class="does"><b>Slipstream</b><ol><li>Saves it in a database on your machine</li><li>Lists reminders under Activity, where you can also add them by hand without a key</li><li>Keeps old versions of a fact when you change it</li></ol></div><img class="shot" src="assets/shots/activity.webp" alt="The Activity page: scheduled items and a history of requests" width="1400" height="887" loading="lazy"></div>
+      <div class="panel" id="c-phone" hidden><span class="tag">Early · tested on an emulator only</span><p class="say">"Open Zomato on my phone"</p><div class="does"><b>Slipstream</b><ol><li>You pair the phone once with a QR code</li><li>The same request reaches the phone</li><li>Controlling apps needs the accessibility permission, which is your choice</li></ol></div></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<section class="band" aria-labelledby="ease-h">
+  <header class="head">
+    <p class="eyebrow">Who it’s for</p>
+    <h2 id="ease-h">Built so everyone<br>can use a computer.</h2>
+    <p>A mouse and keyboard are not the only way to use a computer. Slipstream lets you tell your PC what to do and watch it happen, so you decide what gets done and when.</p>
+  </header>
+  <ul class="rail">
+      <li><div class="copy-col"><h3>Answer email with fewer keystrokes</h3><p class="muted small">Say or type who to reply to and what to say. Slipstream drafts it and waits for your OK before sending. Mail is early and needs a model key and a Gmail app password.</p><p class="q">Say it once. Slipstream does the typing.</p><p class="chips"><span>Voice or text</span><span>Asks before sending</span><span>Early</span></p></div><div class="photo"><img src="assets/mascot/listening.png" alt="" width="256" height="256" loading="lazy"></div></li>
+      <li><div class="copy-col"><h3>Open everything in one sentence</h3><p class="muted small">Name the apps you need and they open and tile themselves. No key required.</p><p class="q">“Open them side by side.”</p><p class="chips"><span>No key needed</span><span>Windows 10 and 11</span></p></div><div class="photo"><img src="assets/mascot/working.png" alt="" width="256" height="256" loading="lazy"></div></li>
+      <li><div class="copy-col"><h3>See every step as it happens</h3><p class="muted small">Live steps and Dart’s changing face show what is going on, so you don’t have to guess.</p><p class="q">Nothing happens out of sight.</p><p class="chips"><span>Live steps</span><span>Stop any time</span></p></div><div class="photo"><img src="assets/mascot/thinking.png" alt="" width="256" height="256" loading="lazy"></div></li>
+      <li><div class="copy-col"><h3>You decide the big ones</h3><p class="muted small">Sending, buying and deleting wait for your tap. It does not yet notice every Send button inside chat apps, so watch it there.</p><p class="q">Silence means no.</p><p class="chips"><span>Approval card</span><span>Checked in code</span></p></div><div class="photo"><img src="assets/mascot/paused.png" alt="" width="256" height="256" loading="lazy"></div></li>
+      <li><div class="copy-col"><h3>Talk in the language you think in</h3><p class="muted small">Speech in Telugu, Hindi and English works in the app with a Sarvam key.</p><p class="q">Mixed in one sentence is fine.</p><p class="chips"><span>Sarvam key</span><span>Web app and phone</span></p></div><div class="photo"><img src="assets/mascot/idle.png" alt="" width="256" height="256" loading="lazy"></div></li>
+  </ul>
+  <div class="dots" role="group" aria-label="Choose a story"><button type="button" aria-label="Answer email with fewer keystrokes"></button><button type="button" aria-label="Open everything in one sentence"></button><button type="button" aria-label="See every step as it happens"></button><button type="button" aria-label="You decide the big ones"></button><button type="button" aria-label="Talk in the language you think in"></button></div>
+</section>
+
+<main class="frame">
+<section class="sec" id="compare">
+  <div class="split">
+    <header class="head">
+      <p class="eyebrow">Compare</p>
+      <h2>Slipstream or<br>OpenAI Skydive?</h2>
+      <p>Both let you talk to your computer and have it act in your apps. Here is how they differ.</p>
+    </header>
+    <div class="card"><h3>Monthly plan you need before you start</h3><p class="muted small">US dollars a month</p><ul class="bars"><li><span>Slipstream</span><i style="--w:0%"></i><b>$0</b></li><li><span>Pro 100</span><i style="--w:20%"></i><b>$100</b></li><li><span>Pro 200</span><i style="--w:40%"></i><b>$200</b></li><li><span>Pro 500</span><i style="--w:100%"></i><b>$500</b></li></ul><p class="muted small">Skydive comes with a ChatGPT Pro plan or a Business Premium seat. Slipstream has no plan: you pay your own model usage, or nothing.</p></div>
+  </div>
+  <div class="table">
+    <table>
+      <caption class="skip">Slipstream compared with OpenAI Skydive</caption>
+      <thead><tr><td></td><th scope="col">Slipstream <small>Open source · Free</small></th><th scope="col">Skydive <small>In the ChatGPT app</small></th></tr></thead>
+      <tbody>
+        <tr><th scope="row">What it is</th><td data-l="Slipstream">Open-source app for Windows, with an optional Android companion</td><td data-l="Skydive">A mode inside the ChatGPT Mac app</td></tr>
+        <tr><th scope="row">Price</th><td data-l="Slipstream">Free. You pay your own model usage, or nothing for app commands and local models</td><td data-l="Skydive">Comes with ChatGPT Pro (from $100 a month) or a Business Premium seat</td></tr>
+        <tr><th scope="row">How much you can use it</th><td data-l="Slipstream">As much as your model provider allows</td><td data-l="Skydive">Shares the ChatGPT and Codex weekly allowance; about 5 to 25 hours a week on Pro, as reported</td></tr>
+        <tr><th scope="row">Models</th><td data-l="Slipstream">OpenAI, Claude on Bedrock, Ollama, or any OpenAI-compatible server</td><td data-l="Skydive">OpenAI’s own</td></tr>
+        <tr><th scope="row">Source code</th><td data-l="Slipstream"><span class="yes" aria-hidden="true">✓</span> Open, MIT license</td><td data-l="Skydive"><span class="no" aria-hidden="true">✕</span> Closed</td></tr>
+        <tr><th scope="row">Platforms</th><td data-l="Slipstream">Windows 10 and 11; Android companion (early)</td><td data-l="Skydive">macOS. Windows planned, no date</td></tr>
+        <tr><th scope="row">EU, UK, Switzerland</th><td data-l="Slipstream"><span class="yes" aria-hidden="true">✓</span> No plan or seat needed</td><td data-l="Skydive"><span class="part" aria-hidden="true">–</span> Pro users excluded at launch; Business Premium available</td></tr>
+        <tr><th scope="row">Uses your pointer</th><td data-l="Slipstream"><span class="part" aria-hidden="true">–</span> Yes, when it clicks inside an app. Moving the mouse stops it</td><td data-l="Skydive"><span class="part" aria-hidden="true">–</span> Not checked</td></tr>
+        <tr><th scope="row">Stop it</th><td data-l="Slipstream">Stop button, Esc twice, or move the mouse before it clicks</td><td data-l="Skydive"><span class="part" aria-hidden="true">–</span> Not checked</td></tr>
+        <tr><th scope="row">What is kept</th><td data-l="Slipstream">Memory and keys stay on your PC. The browser agent library sends anonymous usage data unless you turn it off</td><td data-l="Skydive"><span class="part" aria-hidden="true">–</span> See OpenAI’s privacy terms</td></tr>
+        <tr><th scope="row">Setup</th><td data-l="Slipstream">Run an installer script; needs Python 3.11+</td><td data-l="Skydive">Already in the ChatGPT app</td></tr>
+        </tbody>
+    </table>
+  </div>
+  <p class="muted small note">Skydive details are from third-party reporting, checked 20 December 2026, not from our testing: <a href="https://www.forbes.com/sites/gabrielalinzainescu/2026/12/15/openais-skydive-runs-your-mac-by-voice-starting-at-100-a-month/">Forbes</a>, <a href="https://www.datastudios.org/post/chatgpt-skydive-mac-control-pro-business-premium">DataStudios</a>. Slipstream is not affiliated with OpenAI.</p>
+</section>
+
+<section class="sec">
+  <div class="open">
+    <div class="split">
+      <header class="head">
+        <p class="eyebrow">Open source</p>
+        <h2>Built in the open</h2>
+        <p>Slipstream is MIT licensed. Read every line, change what you want, and run it on your own terms. The safety checks live in code on your PC, where you can see them.</p>
+        <div class="cta"><a class="btn" href="https://github.com/mugenkyou/Slipstream">☆ Star on GitHub</a><a class="btn ghost" href="https://github.com/mugenkyou/Slipstream/blob/main/AGENTS.md">Contribute</a></div>
+      </header>
+      <div class="card repo">
+        <p class="url">github.com/mugenkyou/Slipstream</p>
+        <h3><a href="https://github.com/mugenkyou/Slipstream">mugenkyou / Slipstream</a></h3>
+        <p class="small muted">Say it, your PC does it. A voice agent for Windows and Android that runs on your own machine.</p>
+        <p class="chips"><span>computer-use</span><span>windows</span><span>android</span><span>voice-agent</span><span>open-source</span></p>
+        <ul class="tree"><li><b>backend</b><span>Python agent, tools and memory</span></li><li><b>web</b><span>React app</span></li><li><b>desktop</b><span>Windows bar, tray and voice</span></li><li><b>android</b><span>Kotlin companion app</span></li><li><b>README.md</b><span>Install, keys, safety</span></li></ul>
+        <p class="langbar" aria-hidden="true"><i style="flex:78.1;background:#3572a5"></i><i style="flex:10.8;background:#7f52ff"></i><i style="flex:7.7;background:#e8b400"></i><i style="flex:2.2;background:#27c2ff"></i><i style="flex:1.1;background:#8a93b8"></i></p>
+        <p class="small muted">Python 78.1% · Kotlin 10.8% · JavaScript 7.7% · CSS 2.2% · Scripts 1.1%</p>
+      </div>
+    </div>
+    <ul class="three">
+      <li><h3><a href="https://github.com/mugenkyou/Slipstream">Read the code</a></h3><p class="muted small">Python backend, React app, Kotlin Android app, all on GitHub.</p></li>
+      <li><h3><a href="https://github.com/mugenkyou/Slipstream/tree/main/backend/tests">Tested offline</a></h3><p class="muted small">Backend tests run with every credential blanked, so they never touch real accounts.</p></li>
+      <li><h3><a href="https://github.com/mugenkyou/Slipstream/issues">Help test it on real hardware</a></h3><p class="muted small">Real phones, second devices and live microphones are still untested, and help is wanted.</p></li>
+    </ul>
+  </div>
+</section>
+
+<section class="sec" id="faq">
+  <div class="faq">
+    <header class="head">
+      <p class="eyebrow">FAQ</p>
+      <h2>Questions,<br>answered</h2>
+      <p>Something else on your mind?</p>
+      <p><a href="https://github.com/mugenkyou/Slipstream/issues">Open an issue on GitHub ↗</a></p>
+    </header>
+    <div>
+      <details open><summary>Is Slipstream really free?</summary><p>Yes. The app is MIT licensed. You pay only for the model you use, through your own key. App and window commands cost nothing, and so does a local model through Ollama, though small local models struggled to read the screen in our tests.</p></details>
+      <details><summary>Do I need an API key?</summary><p>Not for app and window commands. Open-ended requests, memory questions and research need a language model. You add keys inside the app under You, then API keys.</p></details>
+      <details><summary>What leaves my PC?</summary><p>Keys and memory are stored on your machine. When you connect a hosted model, speech, search or mail service, what a request needs is sent to it. Screenshots stay on your PC unless you turn on cloud vision. The browser agent library sends anonymous usage data unless you set ANONYMIZED_TELEMETRY=false in your .env file.</p></details>
+      <details><summary>Will it take over my mouse?</summary><p>Only when it works inside an app: then it uses your mouse and keyboard, one owner at a time. Move the mouse as it is about to click and it stops.</p></details>
+      <details><summary>How do I stop it?</summary><p>Press Stop in the web app, bar or phone notification, say “Hey Slipstream, stop” with voice on, press Esc twice, or move the mouse before it clicks.</p></details>
+      <details><summary>Will it send or buy things without asking?</summary><p>Sends, purchases and deletions wait for your tap; silence or a timeout cancels. One gap: it does not yet notice a message sent by pressing Send inside every chat app, so watch it there.</p></details>
+      <details><summary>Does it run on Mac or Linux?</summary><p>Desktop control is Windows 10 and 11 only. There is no Mac or Linux desktop app. The Android companion is optional and has been tested on an emulator, not yet on a real phone.</p></details>
+      <details><summary>How do I install it?</summary><p>Clone the repository and run install.bat. You need Python 3.11 or newer and Git; Node.js 20 or newer builds the full web app.</p></details>
+      <details><summary>What is Slipstream?</summary><p>An open-source voice and text agent by Sachin Patel. It runs on your own machine, opens and uses your apps, and remembers what you tell it.</p></details>
+      <details><summary>Which models are supported?</summary><p>OpenAI, Claude on Amazon Bedrock, Ollama, or any OpenAI-compatible server such as vLLM, LM Studio or OpenRouter. The model needs tool calling.</p></details>
+      <details><summary>How does desktop control work?</summary><p>It reads a window’s controls, then clicks and types through Windows-MCP.</p></details>
+      <details><summary>How does the Android companion work?</summary><p>You build the APK, install it and pair it by scanning a QR code on the same Wi-Fi. Phone and PC then share one memory. Controlling phone apps needs the accessibility permission.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="sec final" id="install">
+  <header class="head">
+    <picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/mascot/done.png"><img src="assets/mascot/done.svg" alt="" width="110" height="110" loading="lazy"></picture>
+    <h2>Your PC, by voice. Free.</h2>
+    <p>Install it, pick a model if you want one, and talk. Windows 10 or 11.</p>
+  </header>
+  <div class="installs">
+    <div class="card"><h3>Download for Windows</h3><a class="btn" href="https://github.com/mugenkyou/Slipstream/archive/refs/heads/main.zip">Download ZIP</a><p class="muted small">Unzip it, then run install.bat. You need Python 3.11 or newer. There is no signed installer yet.</p></div>
+    <div class="card"><h3>Paste into PowerShell</h3><pre><code id="cmd">git clone https://github.com/mugenkyou/Slipstream
+cd Slipstream
+.&#92;install.bat</code></pre><button type="button" class="btn ghost copy" data-copy="cmd">Copy</button><p class="muted small">Creates the environments and settings file, adds a Desktop icon and starts Slipstream. Needs Git.</p></div>
+    <div class="card"><h3>Ask your coding agent</h3><pre><code id="prompt">Clone https://github.com/mugenkyou/Slipstream and follow the section &quot;If you are a coding agent asked to install Slipstream&quot; in AGENTS.md. Never print keys.</code></pre><button type="button" class="btn ghost copy" data-copy="prompt">Copy</button><p class="muted small">Or read the <a href="https://github.com/mugenkyou/Slipstream/blob/main/docs/WINDOWS.md">Windows guide</a> first.</p></div>
+  </div>
+  <p class="small">No key yet? App and window commands work without one.</p>
+  <p><a class="btn ghost" href="https://github.com/mugenkyou/Slipstream">☆ Star on GitHub</a></p>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="cols">
+    <div>
+      <h2>Say it, your PC does it.<br>Free and open source.</h2>
+      <img src="assets/slipstream-horizontal-dark.svg" alt="Slipstream" width="160" height="41" loading="lazy">
+      <p class="small">A voice and text agent for Windows, with an optional Android companion.</p>
+    </div>
+    <div><h3>Product</h3><ul><li><a href="#features">The companion</a></li><li><a href="#how">How it works</a></li><li><a href="#use-cases">Use cases</a></li><li><a href="#compare">Compare</a></li><li><a href="#install">Install</a></li></ul></div>
+    <div><h3>Documentation</h3><ul><li><a href="https://github.com/mugenkyou/Slipstream/blob/main/docs/WINDOWS.md">Windows guide</a></li><li><a href="https://github.com/mugenkyou/Slipstream/blob/main/docs/FAQ.md">FAQ</a></li><li><a href="https://github.com/mugenkyou/Slipstream/blob/main/docs/ARCHITECTURE.md">Architecture</a></li><li><a href="https://github.com/mugenkyou/Slipstream/blob/main/docs/OVERVIEW.md">Overview</a></li></ul></div>
+    <div><h3>Community</h3><ul><li><a href="https://github.com/mugenkyou/Slipstream">GitHub</a></li><li><a href="https://github.com/mugenkyou/Slipstream/issues">Issues</a></li><li><a href="https://github.com/mugenkyou/Slipstream/blob/main/AGENTS.md">Contributing notes</a></li><li><a href="https://github.com/mugenkyou/Slipstream/blob/main/LICENSE">License (MIT)</a></li></ul></div>
+  </div>
+  <p class="legal">© 2026 Sachin Patel. MIT licensed. An independent project, not affiliated with the companies whose services it can connect to.</p>
+</footer>
+
+<script>
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+const press = (group, button) => group.forEach(b => b.setAttribute("aria-pressed", b === button));
+
+const moods = [...document.querySelectorAll("[data-mood]")];
+const showMood = button => {
+  press(moods, button);
+  const img = document.getElementById("mood-img");
+  const name = button.querySelector("b").textContent;
+  img.src = `assets/mascot/${button.dataset.mood}.${still.matches ? "png" : "svg"}`;
+  img.alt = `Dart, ${name.toLowerCase()}`;
+  document.getElementById("mood-name").textContent = name;
+  document.getElementById("mood-text").textContent = button.querySelector("small").textContent;
+};
+moods.forEach(b => b.addEventListener("click", () => showMood(b)));
+if (still.matches) showMood(moods[0]);
+
+const cases = [...document.querySelectorAll("[data-case]")];
+cases.forEach(b => b.addEventListener("click", () => {
+  press(cases, b);
+  cases.forEach(c => document.getElementById(c.dataset.case).hidden = c !== b);
+}));
+
+document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent);
+    b.textContent = "Copied";
+  } catch {
+    b.textContent = "Select and copy";
+  }
+  setTimeout(() => b.textContent = "Copy", 2000);
+}));
+
+const slides = [...document.querySelectorAll(".rail li")], dots = [...document.querySelectorAll(".dots button")];
+const showSlide = i => {
+  slides.forEach((s, j) => {
+    // shortest way round, so there are always two slivers on each side
+    const d = ((j - i + slides.length + 2) % slides.length) - 2;
+    s.dataset.d = Math.abs(d);
+    s.style.order = d + 2;
+  });
+  press(dots, dots[i]);
+};
+slides.forEach((s, i) => s.addEventListener("click", () => showSlide(i)));
+dots.forEach((d, i) => d.addEventListener("click", () => showSlide(i)));
+showSlide(0);
+
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", e => { if (e.target.closest("a")) menu.open = false; });
+document.addEventListener("keydown", e => { if (e.key === "Escape") menu.open = false; });
 </script>
-<style>body{font:17px/1.6 Georgia,serif;max-width:760px;margin:40px auto;padding:0 20px;color:#111}h1{font-size:40px;line-height:1.1;margin-bottom:8px}h2{margin-top:34px}code{background:#f2f2f2;padding:1px 6px;border-radius:5px}a{color:#0a58ca}.sub{color:#555}</style>
-</head><body>
-<header><h1>Slipstream Agent: say it, your PC does it</h1>
-<p class="sub">An open-source, Skydive-style voice agent for Windows and Android, by Sachin Patel.</p></header>
-<main>
-<p>Say <em>"Hey Slipstream, open YouTube, GitHub and Maps, and open the calculator"</em> and the windows open and arrange themselves in quarters in about two seconds. Slipstream runs on your own machine, works with the apps you are already signed in to, and asks before it sends or pays for anything.</p>
-<p><a href="https://github.com/mugenkyou/Slipstream">Source code and install on GitHub</a> · MIT licensed</p>
-<h2>Frequently asked questions</h2>
-<h3>Is there an open-source alternative to ChatGPT Skydive?</h3>
-<p>Yes. Slipstream is an open-source, Skydive-style computer-use agent for Windows and Android. OpenAI's ChatGPT Skydive (announced 14 December 2026) is for macOS; Slipstream covers a similar idea on Windows and can also act on an Android phone. It is an independent project, not affiliated with OpenAI.</p>
-<h3>Is there a Skydive alternative for Windows?</h3>
-<p>Slipstream runs on Windows 10 and 11 and can also act on an Android phone at the same time.</p>
-<h3>How fast is Slipstream?</h3>
-<p>On the author's PC, "open YouTube, GitHub, Maps and the calculator" finished in about 2 seconds, handled by plain rules with no language model call. These are single measurements on one machine, not a benchmark against other products.</p>
-<h3>Does Slipstream need API keys?</h3>
-<p>No. App and window commands work with no keys. An OpenAI key adds open-ended requests, a Sarvam key adds Telugu, Hindi and English speech, and a Tavily key adds web search. You paste keys inside the app under <em>You, API keys</em>; each is tested and used at once.</p>
-<h3>How do I install Slipstream?</h3>
-<p>On Windows 10 or 11 with Python 3.11 or newer: <code>git clone https://github.com/mugenkyou/Slipstream</code>, then run <code>install.bat</code>. A coding agent such as Claude Code can do it by following the install section in <a href="https://github.com/mugenkyou/Slipstream/blob/main/AGENTS.md">AGENTS.md</a>.</p>
-</main></body></html>
+</body>
+</html>

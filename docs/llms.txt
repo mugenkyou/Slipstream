@@ -1,0 +1,12 @@
+# Slipstream
+
+> Open-source (MIT) voice and text agent for Windows 10/11, with an optional Android companion, by Sachin Patel.
+
+- App and window commands work with no API key; open-ended requests need a language model you choose.
+- Sends, purchases and deletions wait for the user's approval.
+- Young project: real-phone, second-device and live-microphone testing is still to do.
+
+## Links
+- Source: https://github.com/mugenkyou/Slipstream
+- Windows guide: https://github.com/mugenkyou/Slipstream/blob/main/docs/WINDOWS.md
+- Architecture: https://github.com/mugenkyou/Slipstream/blob/main/docs/ARCHITECTURE.md
