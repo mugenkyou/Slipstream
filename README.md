@@ -58,13 +58,14 @@ The list under the form re-checks the keys you already have, so an expired one s
 on this PC (English). Add `--push-to-talk` to keep the microphone off until you press Enter.
 
 On Windows, Slipstream can also work inside an app ("in Notepad, write a shopping list"). Sending, buying and deleting
-wait for your tap. To stop it: say "Hey Slipstream, stop", press Esc twice, or move the mouse (new, and not yet
-proven on a live desktop).
+wait for your tap. To stop it: press Stop, say "Hey Slipstream, stop", press Esc twice, or move the mouse.
 
 
 Slipstream works on the devices you already own, so there is nothing to log in to again and your data stays on your machine and your own server. Anything that sends a message or moves money waits for your explicit Yes; silence cancels. Keys live only on your computer (`backend/data/keys.json` or `.env`), never in git, and the Setup page only accepts changes from your own machine.
 
 ## More
+
+Install, upgrade, voice options, safety, troubleshooting and known limits: [docs/WINDOWS.md](docs/WINDOWS.md).
 
 Questions about Skydive alternatives on Windows, speed, privacy and keys are answered in the [FAQ](docs/FAQ.md). Licensed under the [MIT License](LICENSE): use it, change it, ship it.
 
