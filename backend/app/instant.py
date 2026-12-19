@@ -31,6 +31,7 @@ VK = {"ctrl": 0x11, "shift": 0x10, "alt": 0x12, "tab": 0x09, "t": 0x54, "left": 
       "f5": 0x74, "plus": 0xBB, "minus": 0xBD, "zero": 0x30, "k": 0x4B, "m": 0x4D, "space": 0x20,
       "home": 0x24, "end": 0x23, "f": 0x46}
 
+_WIN = r"(?: (?:it|this|(?:this|the|the current|current) (?:window|app)|window))"
 # phrase -> (label shown in the bar, action)
 _FILL = r"(?:please |can you |could you |just |now |ok |okay |and |then )*"
 _RULES: list[tuple[str, str, tuple]] = [
@@ -52,7 +53,19 @@ _RULES: list[tuple[str, str, tuple]] = [
     (r"(?:pause|play|resume)(?: (?:the|this|it))?(?: video)?", "Play / pause", ("video", "k")),
     (r"(?:un)?mute(?: (?:it|the video|video|youtube|the youtube(?: video)?|the sound|sound|the audio|audio|this video|that video))?", "Mute", ("video", "m")),
     (r"full ?screen", "Full screen", ("video", "f")),
+    (r"minimi[sz]e" + _WIN + "?", "Minimized", ("window", "minimize")),
+    (r"maximi[sz]e" + _WIN + "?", "Maximized", ("window", "maximize")),
+    (r"(?:restore|unmaximi[sz]e)" + _WIN + "?", "Restored", ("window", "restore")),
+    (r"(?:switch|go)(?: back)?(?: to)? (?:the )?(?:previous|last) (?:window|app)|switch windows?", "Switched window", ("window", "previous")),
+    (r"(?:move|send|put)" + _WIN + r" (?:to|on|onto) (?:the |my )?(?:other|next|second) (?:monitor|screen|display)",
+     "Moved to the other screen", ("window", "monitor")),
 ]
+# "move this window to the left half": only words that mean the window in front. Named windows ("move YouTube ...") are chain's.
+_RULES += [(r"(?:move|snap|put|send)" + _WIN + r" (?:to|on|onto|in|into) (?:the )?" + words + r"(?: (?:half|side|corner|quarter))?",
+            f"Moved to the {region}", ("window", region))
+           for region, words in (("left", "left"), ("right", "right"), ("top", "top"), ("bottom", "bottom"),
+                                 ("top left", "(?:top|upper) left"), ("top right", "(?:top|upper) right"),
+                                 ("bottom left", "(?:bottom|lower) left"), ("bottom right", "(?:bottom|lower) right"))]
 _MORE = re.compile(r"^(?:again|once more|one more time|(?:a )?(?:little|bit|lil) more|more|keep (?:going|scrolling)|a bit more|do it again)$")
 _last: dict = {"action": None, "at": 0.0, "label": ""}
 
@@ -127,11 +140,25 @@ def run(action: tuple, hwnd: int, title: str) -> bool:
         return _run(action, hwnd, title)
 
 
+def _previous_window(current: int) -> int:
+    from .windows_layout import visible_windows
+    for hwnd, title in visible_windows():
+        if hwnd != current and title.strip().lower() not in _SKIP_TITLES and not _tool_window(hwnd):
+            return hwnd
+    return 0
+
+
 def _run(action: tuple, hwnd: int, title: str) -> bool:
     from .win_input import focus
+    kind, arg = action
+    if kind == "window":
+        if arg == "previous":
+            other = _previous_window(hwnd)
+            return bool(other) and focus(other)
+        from .windows_layout import window_action
+        return window_action(hwnd, arg)
     focus(hwnd)
     time.sleep(0.08)
-    kind, arg = action
     if kind == "wheel":
         _wheel(hwnd, arg)
     elif kind == "keys":
@@ -454,6 +481,8 @@ async def try_handle(text: str) -> str | None:
         done(False)
         return None
     done(ok)
+    log.info("INSTANT %s on %r: %s in %d ms", label, title[:60], "ok" if ok else "FAILED", (time.perf_counter() - t0) * 1000)
+    if not ok:                                  # never report a move or a key that did not happen
+        return f"I couldn't do that on {title[:50]}."
     _last.update(action=action, at=time.monotonic(), label=label)
-    log.info("INSTANT %s on %r in %d ms", label, title[:60], (time.perf_counter() - t0) * 1000)
     return f"{label}."

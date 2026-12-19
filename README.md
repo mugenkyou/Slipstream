@@ -63,6 +63,9 @@ It builds the environments, creates your settings file, puts a **Slipstream** ic
 | *open the calculator and search 30 plus 44* | the calculator types it and shows **74** |
 | *open 4 browsers, top left YouTube, top right GitHub, bottom left ChatGPT, bottom right Instagram* | four windows in exact quarters |
 | *move YouTube to the top right* | that window moves there and swaps with the one in the way |
+| *minimize*, *maximize* or *restore this window* | does that to the window in front |
+| *move this window to the left half* / *to the other monitor* | snaps or carries the window in front |
+| *switch to the previous window* | brings the last window back |
 | *open Premiere Pro* / *open camera* | opens the installed app, not a website |
 | *search pizza on Maps* / *play lo-fi on YouTube* | opens the results |
 | *open Zomato on my phone* | your Android phone opens it |

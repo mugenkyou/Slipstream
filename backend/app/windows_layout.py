@@ -450,3 +450,127 @@ def bring_front(hwnd: int) -> None:
     if _user32.IsIconic(hwnd):
         _user32.ShowWindow(hwnd, 9)                               # SW_RESTORE
     _user32.SetForegroundWindow(hwnd)
+
+
+# ---- the window the user is looking at: minimize, maximize, snap, other monitor. Each is checked, never assumed ------
+def region_rect(area: tuple, region: str) -> tuple[int, int, int, int]:
+    """(x, y, w, h) of a REGIONS cell inside a work area (left, top, right, bottom). Monitors left of or above the main one
+    have negative coordinates."""
+    left, top, right, bottom = area
+    c, r, cols, rows = REGIONS[region]
+    w, h = (right - left) // cols, (bottom - top) // rows
+    return left + c * w, top + r * h, w, h
+
+
+def carried_rect(rect: tuple, src: tuple, dst: tuple) -> tuple[int, int, int, int]:
+    """The same relative place and size on another monitor's work area, never larger than it."""
+    x, y, w, h = rect
+    sw, sh, dw, dh = src[2] - src[0], src[3] - src[1], dst[2] - dst[0], dst[3] - dst[1]
+    nw, nh = min(dw, w * dw // sw), min(dh, h * dh // sh)
+    nx = dst[0] + max(0, min((x - src[0]) * dw // sw, dw - nw))
+    ny = dst[1] + max(0, min((y - src[1]) * dh // sh, dh - nh))
+    return nx, ny, nw, nh
+
+
+def monitors() -> list[tuple[int, int, int, int]]:
+    """Work areas of all monitors, left to right. Empty off Windows."""
+    if not _user32:
+        return []
+    out: list[tuple[int, int, int, int]] = []
+    proc = ctypes.WINFUNCTYPE(wintypes.BOOL, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM)
+
+    def cb(monitor, _dc, _rect, _):
+        out.append(_monitor_work(monitor))
+        return True
+    _user32.EnumDisplayMonitors(None, None, proc(cb), 0)
+    return sorted(out)
+
+
+class _MonitorInfo(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+
+
+def _monitor_work(monitor) -> tuple[int, int, int, int]:
+    info = _MonitorInfo(cbSize=ctypes.sizeof(_MonitorInfo))
+    _user32.GetMonitorInfoW(ctypes.c_void_p(monitor), ctypes.byref(info))
+    r = info.rcWork
+    return r.left, r.top, r.right, r.bottom
+
+
+def _area_of(hwnd) -> tuple[int, int, int, int]:
+    _user32.MonitorFromWindow.restype = ctypes.c_void_p
+    return _monitor_work(_user32.MonitorFromWindow(hwnd, 2))          # MONITOR_DEFAULTTONEAREST
+
+
+def _visible_rect(hwnd) -> tuple[int, int, int, int]:
+    r = wintypes.RECT()
+    _user32.GetWindowRect(hwnd, ctypes.byref(r))
+    bl, bt, br, bb = _border(hwnd)
+    return r.left + bl, r.top + bt, r.right - r.left - bl - br, r.bottom - r.top - bt - bb
+
+
+def _set_visible_rect(hwnd, x: int, y: int, w: int, h: int) -> None:
+    bl, bt, br, bb = _border(hwnd)
+    _user32.SetWindowPos(hwnd, None, x - bl, y - bt, w + bl + br, h + bt + bb, SWP_NOZORDER | SWP_SHOWWINDOW)
+
+
+_minimized: list[int] = []           # what "restore the window" brings back after "minimize"
+
+
+def window_action(hwnd: int, verb: str) -> bool:
+    """verb: minimize, maximize, restore, monitor (the next one) or a REGIONS name (on the window's own monitor).
+    True only if the window really ended up that way (apps with a minimum size, or running as admin, may refuse)."""
+    if not _user32:
+        return False
+    old = None
+    try:
+        old = _user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
+    except Exception:
+        pass
+    try:
+        if verb == "restore" and _minimized and _user32.IsWindow(_minimized[-1]) and _user32.IsIconic(_minimized[-1]):
+            hwnd = _minimized.pop()
+        if not hwnd or not _user32.IsWindow(hwnd):
+            return False
+        if verb == "minimize":
+            _user32.ShowWindow(hwnd, 6)
+            time.sleep(0.2)
+            if _user32.IsIconic(hwnd):
+                _minimized[:] = (_minimized + [hwnd])[-10:]
+                return True
+            return False
+        if verb == "maximize":
+            _user32.ShowWindow(hwnd, 3)
+            time.sleep(0.2)
+            return bool(_user32.IsZoomed(hwnd))
+        if verb == "restore":
+            _user32.ShowWindow(hwnd, SW_RESTORE)
+            time.sleep(0.2)
+            return not _user32.IsIconic(hwnd)
+        was_max = bool(_user32.IsZoomed(hwnd))
+        if was_max or _user32.IsIconic(hwnd):
+            _user32.ShowWindow(hwnd, SW_RESTORE)
+            time.sleep(0.2)
+        area = _area_of(hwnd)
+        if verb == "monitor":
+            screens = monitors()
+            if len(screens) < 2 or area not in screens:
+                return False
+            dst = screens[(screens.index(area) + 1) % len(screens)]
+            _set_visible_rect(hwnd, *carried_rect(_visible_rect(hwnd), area, dst))
+            time.sleep(0.2)
+            _set_visible_rect(hwnd, *carried_rect(_visible_rect(hwnd), _area_of(hwnd), dst))   # sizes change with DPI
+            time.sleep(0.2)
+            moved = _area_of(hwnd) == dst
+            if moved and was_max:
+                _user32.ShowWindow(hwnd, 3)
+            return moved
+        if verb not in REGIONS:
+            return False
+        want = region_rect(area, verb)
+        _set_visible_rect(hwnd, *want)
+        time.sleep(0.2)
+        return all(abs(a - b) <= 24 for a, b in zip(_visible_rect(hwnd), want))
+    finally:
+        if old:
+            _user32.SetThreadDpiAwarenessContext(old)
