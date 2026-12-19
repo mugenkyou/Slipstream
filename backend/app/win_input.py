@@ -60,6 +60,7 @@ def type_text(text: str) -> None:
             events += [(0, ord(ch), KEYEVENTF_UNICODE), (0, ord(ch), KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)]
     for i in range(0, len(events), 32):          # in short batches, so Stop cuts long text off part-way
         _send(events[i:i + 32])
+        time.sleep(0.005)                        # paced, so there is something left for Stop to cut
 
 
 def title(hwnd: int) -> str:

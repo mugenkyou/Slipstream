@@ -31,6 +31,12 @@ if (-not (Test-Path 'desktop\.venv\Scripts\python.exe')) { & $pyExe @pyArgs -m v
 & desktop\.venv\Scripts\python.exe -m pip install --quiet --upgrade pip
 & desktop\.venv\Scripts\python.exe -m pip install --quiet -r desktop\requirements.txt
 
+if ($args -contains '-Voice') {
+    Step 'Hands-free voice (optional): its own environment; the speech model downloads on first use'
+    if (-not (Test-Path 'desktop\voice\.venv\Scripts\python.exe')) { & $pyExe @pyArgs -m venv desktop\voice\.venv }
+    & desktop\voice\.venv\Scripts\python.exe -m pip install --quiet -r desktop\voice\requirements.txt
+}
+
 Step 'Settings file'
 if (-not (Test-Path '.env')) { Copy-Item '.env.example' '.env'; Write-Host 'Created .env. You will paste your keys inside the app (You > API keys); nothing to edit by hand.' }
 else { Write-Host '.env already exists, left as it is.' }

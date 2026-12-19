@@ -98,15 +98,20 @@ async def main() -> int:
     note.write_text("", encoding="utf-8")
     subprocess.Popen(["notepad.exe", str(note)])
     pad = await wait_window("pilot-note")          # never types unless OUR file is the tab in front
+    others = [e.name for e in (await windows.on_worker(windows.read, pad)).elements
+              if e.type == "tabitem" and "pilot-note" not in e.name]
 
     def editor(s):
         assert "pilot-note" in s.window, f"refusing to type: the window shows {s.window!r}"
         return next(i for i, e in enumerate(s.elements) if e.type in ("document", "edit"))
 
-    await drive("Notepad: type and save", pad,
-                [lambda s: A(action="type", n=editor(s), text="milk and eggs"), lambda s: A(action="key", text="ctrl+s")],
-                lambda out, s: (note.read_text(encoding="utf-8-sig") == "milk and eggs",
-                                f"{out['status']}: file holds {note.read_text(encoding='utf-8-sig')!r}"))
+    if others:                                     # the user's own work is in this window: leave it completely alone
+        results.append(("Notepad: type and save", False, f"SKIPPED, your tabs are open there: {others}"))
+    else:
+        await drive("Notepad: type and save", pad,
+                    [lambda s: A(action="type", n=editor(s), text="milk and eggs"), lambda s: A(action="key", text="ctrl+s")],
+                    lambda out, s: (note.read_text(encoding="utf-8-sig") == "milk and eggs",
+                                    f"{out['status']}: file holds {note.read_text(encoding='utf-8-sig')!r}"))
 
     page = WORK / "send.html"
     page.write_text("<!doctype html><title>pilot send test</title><h1>Chat</h1><input aria-label='Type a message' value='hi'>"
@@ -124,7 +129,8 @@ async def main() -> int:
         ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)            # WM_CLOSE, only the windows opened here
     from app import win_input
     from app.pc import control
-    if "pilot-note" in win_input.title(pad) and win_input.focus(pad):
+    saved = note.read_text(encoding="utf-8-sig") == "milk and eggs"
+    if not others and saved and "pilot-note" in win_input.title(pad) and win_input.focus(pad):
         with control.drive():
             win_input.key("ctrl", "w")                                   # close our saved tab, leave the user's tabs
     await asyncio.sleep(1.5)

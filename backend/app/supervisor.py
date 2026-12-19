@@ -18,6 +18,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from .pc import control
 from . import approvals, db, devices, lang, memory, voice
 from .agents import REGISTRY
 from .agents.base import WorkerContext, WorkerError
@@ -178,6 +179,7 @@ class Supervisor:
                         spoken=result.get("spoken"), error=task.get("error"))
         bus.publish("task.status", data, task_id=task["id"])
 
+    @control.task_scoped
     async def _run(self, task: dict, attachments: list[dict], plan: "Plan | None" = None,
                    record_reply: bool = False) -> None:
         try:
