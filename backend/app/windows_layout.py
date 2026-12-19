@@ -102,6 +102,8 @@ def _exe_of(hwnd) -> str:
 def windows_of(exe: str) -> list[int]:
     """Visible, titled, top-level windows of a process image name (e.g. chrome.exe), in Z-order (front first)."""
     found: list[int] = []
+    if not _user32:
+        return found
 
     @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     def cb(hwnd, _):
@@ -292,14 +294,17 @@ def tile_existing(app: str = "", count: int = 0) -> dict:
 
 
 # ---- find and move any open window by (part of) its title: "move YouTube to the top right" -------------------------
-_ENUM = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+# WINFUNCTYPE exists only on Windows, and this module must import everywhere (the server also runs on Linux)
+_ENUM = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM) if os.name == "nt" else None
 TITLE_HINT = {"premiere": "premiere", "premiere pro": "premiere", "vs code": "visual studio code", "code": "visual studio code",
               "browser": " - ", "explorer": "file explorer", "files": "file explorer", "maps": "maps", "google maps": "maps"}
 
 
 def visible_windows() -> list[tuple[int, str]]:
-    """[(hwnd, title)] of the visible top-level windows, front-most first."""
+    """[(hwnd, title)] of the visible top-level windows, front-most first. Always empty off Windows."""
     out: list[tuple[int, str]] = []
+    if not _user32:
+        return out
 
     def cb(hwnd, _):
         if _user32.IsWindowVisible(hwnd) and not _user32.IsIconic(hwnd):

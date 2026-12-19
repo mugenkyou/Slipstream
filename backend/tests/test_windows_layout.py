@@ -1,5 +1,8 @@
 """Exact window grids for 'open 4 browsers' and 'side by side'."""
 import asyncio
+import os
+
+import pytest
 
 from app import windows_layout
 
@@ -57,3 +60,10 @@ def test_corners_and_calculator_parsing():
     assert a.math_expr("30 plus 44") == "30+44" and a._value("30+44") == "74"
     assert a.math_expr("12 times 8") == "12*8" and a.math_expr("kotlin videos") is None
     assert a._CALC_OPEN.match("open calculator and search 30 plus 44")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the behaviour off Windows")
+def test_off_windows_it_imports_and_finds_nothing_without_touching_win32():
+    assert windows_layout.available() is False and windows_layout._user32 is None
+    assert windows_layout.visible_windows() == [] and windows_layout.windows_of("chrome.exe") == []
+    assert windows_layout.find_by_title("anything") == 0

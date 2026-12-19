@@ -2,6 +2,8 @@
 The model is scripted, so these run offline and identically every time."""
 
 import asyncio
+
+import pytest
 import os
 import sys
 import tempfile
@@ -35,6 +37,13 @@ def model(*turns):
         msg = NS(content=val if kind == "say" else None, tool_calls=val if kind == "tools" else None)
         return NS(choices=[NS(message=msg)])
     return chat
+
+
+@pytest.fixture(autouse=True)
+def _restore_agent(monkeypatch):
+    """run() below replaces these directly; a fake left behind made later security tests run nothing."""
+    monkeypatch.setattr(agent, "_invoke", agent._invoke)
+    monkeypatch.setattr(agent, "_specs", agent._specs)
 
 
 def run(script, invoke, text="hi"):
