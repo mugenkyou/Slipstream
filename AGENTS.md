@@ -146,7 +146,7 @@ Common problems:
 There are **no usernames or passwords**. The product is one person with several devices.
 | User type | How to be one |
 |---|---|
-| Local owner | run the backend locally; with `APP_TOKEN` empty the app is open. Nothing to log in to. |
+| Local owner | run the backend locally; with `APP_TOKEN` empty there is nothing to log in to, and the server is open to your whole network (see section 3). |
 | Hosted owner / tester | a hosted copy is protected by an access token carried in the link: `https://<host>/?token=<token>`. Each tester gets a private copy with its own empty data and its own token. |
 | A new peer device | scan the QR on the home page, or open `/pair`; it joins the same agent. |
 | First visit | a welcome sheet asks 2 to 3 light questions (name, what to call you, what you will use it for); it is saved as the profile. |
@@ -166,7 +166,7 @@ The backend **starts and serves the UI with every key blank** (mock/offline mode
 | `EMAIL_ADDRESS`, `EMAIL_APP_PASSWORD` | read mail (and send with approval) through Gmail IMAP/SMTP | optional |
 | `GROWW_API_KEY`, `GROWW_API_SECRET`, `GROWW_ORDERS_ENABLED=0` | Groww portfolio and market (orders stay off) | optional |
 | `CALENDAR_ICS_URL` | read-only Google Calendar through its private iCal address | optional |
-| `APP_TOKEN` | protects a hosted server (sent as `X-Equal-Token` or `?token=`) | empty = open (local only) |
+| `APP_TOKEN` | protects a hosted server (sent as `X-Equal-Token` or `?token=`) | empty = no token: **anyone on the same network can read data, run tasks and answer approval cards** (other websites are blocked). On a network you do not trust, set `HOST=127.0.0.1` (the phone then cannot connect) |
 | `PORT`, `DATA_DIR`, `PUBLIC_BASE_URL`, `SEED_DEMO` | server port, data folder, public address, demo data | `8080`, `backend/data` |
 
 **Mock / offline mode (no keys):** the UI, welcome and profile, reminders and scheduled tasks, the Activity and Today pages, device pairing and the QR,
