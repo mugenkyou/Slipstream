@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { NATIVE } from "./api.js";
+import { NATIVE, api } from "./api.js";
+import { stopSpeaking } from "./voice.js";
 import Talk from "./pages/Talk.jsx";
 import Today from "./pages/Today.jsx";
 import You from "./pages/You.jsx";
@@ -43,6 +44,10 @@ export default function App() {
             {l}
           </button>
         ))}
+        <button className="nav stop-all" title="Stop everything Slipstream is doing"
+          onClick={() => { stopSpeaking(); api("/api/v1/stop", { method: "POST" }).catch((e) => window.alert(`Couldn't stop: ${e.message}`)); }}>
+          ■ Stop
+        </button>
         <div className="foot">
           <ProfileRow />
         </div>

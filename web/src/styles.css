@@ -195,3 +195,5 @@ main.embedded iframe { flex: 1; width: 100%; border: 0; background: var(--bg); }
 .slipstream-style { display: inline-flex; gap: 2px; margin-left: 8px; padding: 3px; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); vertical-align: middle; }
 .slipstream-style button { border: 0; background: transparent; padding: 4px 10px; border-radius: 999px; font: inherit; font-size: 12px; color: inherit; opacity: .7; cursor: pointer; }
 .slipstream-style button.on { background: var(--ink); color: var(--bg); opacity: 1; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+
+.side .nav.stop-all { color: #b3261e; border: 0; background: transparent; cursor: pointer; }

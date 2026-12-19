@@ -92,6 +92,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
   <button type="button" class="icon" id="keyboard" aria-label="Type a message" aria-expanded="false" aria-controls="keyboardForm" title="Type a message">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h2m2 0h2m2 0h2m2 0h1M6 12h2m2 0h2m2 0h2m2 0h1M8 16h8"/></svg>
   </button>
+  <button type="button" class="icon" id="stopAll" aria-label="Stop everything" title="Stop everything">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
+  </button>
   <button type="button" class="icon" id="hideSlipstream" aria-label="Hide Slipstream bar" title="Hide Slipstream bar">×</button>
 </div>
 <div id="ask" role="alertdialog" aria-live="assertive" hidden></div>
@@ -1049,6 +1052,12 @@ window.pauseSlipstream = () => {
   setKeyboard(false);
 };
 window.resumeSlipstream = () => { paused = false; sizeBar(); };
+$("#stopAll").onclick = async (event) => {
+  event.stopPropagation();
+  interrupt();                                              // silence the voice first, then stop the work
+  try { await post("/api/v1/stop", {}); status("Stopped", "idle"); }
+  catch (error) { status("Couldn't stop: " + error.message, "idle"); }
+};
 $("#hideSlipstream").onclick = async (event) => {
   if (IN_BUBBLE) { window.muteSlipstream?.(); tr("panel.close", {}); SlipstreamBubble.collapse(); return; }     // on the phone: fold the panel away (never hide the PC bar)
   const button = event.currentTarget;
