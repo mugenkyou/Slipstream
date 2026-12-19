@@ -7,7 +7,7 @@ from typing import Literal, Protocol, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-Tier = Literal["smart", "fast"]
+Tier = Literal["smart", "fast", "pilot", "vision"]     # the role a model is asked to play
 M = TypeVar("M", bound=BaseModel)
 
 

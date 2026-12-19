@@ -8,9 +8,11 @@
 
 Each server runs in this module's own thread and event loop, so any part of the app (any loop) can call it.
 Its tools join the agent's tool list as <prefix><tool name, lower case>: pc_click, pc_app, pc_snapshot, ...
-Slipstream's own rule stays in code: actions that change the system (PowerShell, registry writes, file writes/moves/deletes,
-killing a process) wait for the user's Yes on an approval card; silence cancels. Taking control of the mouse and
-keyboard is covered by Windows-MCP's own countdown, overlay and stop-on-touch."""
+Slipstream's own rule stays in code (risk.py): commands, file and registry writes, killing a process, running a program with
+arguments, a Send/Buy/Delete click or an Enter that would send all wait for the user's Yes; silence cancels. Passwords and
+codes are never typed. Another server's tools need a Yes too, unless its config names their risk:
+  {"name": {"command": "...", "risk": {"search": "read"}}}
+Windows-MCP's own countdown, overlay and stop-on-touch cover taking the mouse and keyboard."""
 from __future__ import annotations
 
 import asyncio
@@ -20,7 +22,11 @@ import os
 import sys
 import threading
 
+from . import risk
 from .config import settings
+from .redact import redact
+
+from .pc import control
 
 log = logging.getLogger("slipstream.mcp_hub")
 
@@ -150,27 +156,104 @@ def status() -> dict[str, dict]:
             for name in set(_status) | set(servers())}
 
 
-# ---- Slipstream's rule: changes to the system wait for the user's Yes ----
-def needs_approval(real: str, args: dict) -> bool:
-    mode = str(args.get("mode", "")).lower()
-    return (real == "PowerShell"
-            or (real == "Registry" and mode in ("set", "delete"))
-            or (real == "FileSystem" and mode in ("write", "copy", "move", "delete"))
-            or (real == "Process" and mode == "kill"))
+# ---- Slipstream's rule, decided in risk.py --------------------------------------------------------------------------
+screen = risk.Screen()                      # what the last pc_snapshot showed: how a click or a label is judged
 
 
-async def _approved(server: str, real: str, args: dict) -> bool:
-    from . import approvals
-    from .groww import _anchor_task
-    title = f"Run on your PC: {real}" + (f" ({args.get('mode')})" if args.get("mode") else "")
-    shown = json.dumps(args, ensure_ascii=False)[:600]
+def _by_location(real: str, args: dict) -> dict:
+    """Replace element label numbers with the spot the snapshot printed for them, so what is judged is what is clicked."""
+    def spot(label) -> list[int]:
+        el = screen.at(label=label)
+        if el is None:
+            raise risk.Refused("That element number is not on the last screen reading. Take a new pc_snapshot first.")
+        return [el.x, el.y]
+
+    out = dict(args)
+    if real in ("Click", "Type", "Move", "Scroll") and out.get("label") is not None:
+        out["loc"] = spot(out.pop("label"))
+    elif real in ("MultiSelect", "MultiEdit") and out.get("labels") is not None:
+        labels = risk._listed(out.pop("labels"))
+        moved = [spot(v) for v in labels] if real == "MultiSelect" else [[*spot(r[0]), r[1]] for r in labels]
+        out["locs"] = risk._listed(out.get("locs")) + moved
+    return out
+
+
+async def _gate(server: str, real: str, name: str, args: dict) -> dict:
+    """The arguments that may run, or risk.Refused."""
+    if server != PC_SERVER:
+        declared = (servers().get(server) or {}).get("risk", {}).get(real)
+        c = risk.classify(name, args, {"declared": declared})
+        return await risk.authorize(c, args, application=f"the '{server}' MCP server", title=f"Run {name}?")
+    if real in risk.PC_INPUT and risk.approval_pending():
+        raise risk.Refused("An approval card is waiting. Nothing clicks or types until the user has answered it.")
+    named = screen.at(label=args.get("label")) if args.get("label") is not None else None
+    args = _by_location(real, args)                   # labels refer to the reading the model saw
+    if real in risk.PC_INPUT and screen.stale():      # but the judgement is made on what is there now
+        await _refresh(server)
+        now = screen.at(loc=args.get("loc"))
+        if named is not None and (now is None or (now.name, now.window) != (named.name, named.window)):
+            raise risk.Refused("The screen changed since that element number was read. Take a new pc_snapshot.")
+    c = risk.classify_pc(real, args, screen)
+    el = screen.at(loc=args.get("loc"))
+    mode = f" ({args['mode']})" if args.get("mode") else ""
+    out = await risk.authorize(c, args, application=el.window if el else "", target=(el.name if el else "") or "This PC",
+                               title=f"Run on your PC: {real}{mode}", action_type=f"pc.{real.lower()}")
+    if c.decision is risk.Decision.APPROVE and el is not None and real in ("Click", "Type"):
+        await _refresh(server)                                          # the screen may have moved while we waited
+        now = screen.at(loc=out.get("loc"))
+        if now is None or (now.name, now.window) != (el.name, el.window):
+            raise risk.Refused("The screen changed after the user approved, so nothing was clicked or typed.")
+    return out
+
+
+_LOOK_ONLY = ("Snapshot", "Screenshot", "Wait", "WaitFor", "DisplayInventory", "Scrape", "ControlStatus")
+
+
+async def _refresh(server: str) -> None:
+    ok, text = await _send(server, "Snapshot", {"use_dom": False}, 25)
+    screen.read(text if ok else "")
+
+
+def _remember_screen(real: str, args: dict, text: str) -> None:
+    if real == "Snapshot":
+        screen.read(text)
+        return
+    if real in ("Wait", "WaitFor", "Screenshot"):
+        return
+    entered = args.get("press_enter") in (True, "true", "True") or "\n" in str(args.get("text", "")) \
+        or (real == "Shortcut" and risk.is_submit(str(args.get("shortcut", ""))))
+    if real in ("Click", "Type") and not entered:
+        screen.focus = screen.at(loc=args.get("loc"))
+    elif real != "Scroll":
+        screen.focus = None                                    # something else moved the focus: unknown again
+    screen.read_at = 0.0                                       # anything that acts may have changed the screen
+
+
+async def _send(server: str, real: str, args: dict, timeout: float) -> tuple[bool, str]:
+    """(ok, text) from the server. Never raises."""
+    session = _sessions.get(server)
+    if session is None or _loop is None:
+        return False, json.dumps({"status": "unavailable", "message": f"PC control is not connected ({_status.get(server, 'off')})."})
+    fut = asyncio.run_coroutine_threadsafe(session.call_tool(real, args), _loop)
     try:
-        decision = await approvals.request(
-            task_id=_anchor_task(title), agent_id=None, kind="approval", action_type=f"pc.{real.lower()}", risk="high",
-            title=title, target="This PC", payload={"message": shown, "irreversible": True})
-    except approvals.ApprovalRejected:
-        return False
-    return bool(decision.get("approved"))
+        r = await asyncio.wait_for(asyncio.wrap_future(fut), timeout)
+    except asyncio.TimeoutError:
+        fut.cancel()
+        return False, f"ERROR: {real} took longer than {int(timeout)} s and was stopped."
+    except Exception as e:                                  # the server crashed or the pipe broke: say so, never hang
+        return False, f"ERROR: PC control failed on {real}: {type(e).__name__}: {e}"
+    parts = []
+    for c in r.content:
+        kind = getattr(c, "type", "")
+        if kind == "text":
+            parts.append(c.text)
+        elif kind == "image":
+            parts.append("(a screenshot was taken; use the element list above to act)")
+    text = "\n".join(parts).strip()
+    failed = bool(getattr(r, "is_error", False) or getattr(r, "isError", False))
+    if failed:
+        text = "ERROR: " + text
+    return not failed, text or "(no output)"
 
 
 async def call(name: str, args: dict, timeout: float = 120) -> str:
@@ -187,41 +270,28 @@ async def _call_once(name: str, args: dict, timeout: float) -> str:
     if name not in _tools:
         return json.dumps({"status": "unavailable", "message": "PC control is restarting; try again in a moment."})
     server, real, _ = _tools[name]
-    if needs_approval(real, args) and not await _approved(server, real, args):
-        return json.dumps({"status": "cancelled", "message": "The user did not approve this on their PC, so nothing was done."})
-    session = _sessions.get(server)
-    if session is None or _loop is None:
-        return json.dumps({"status": "unavailable", "message": f"PC control is not connected ({_status.get(server, 'off')})."})
+    try:
+        args = await _gate(server, real, name, args)
+    except risk.Refused as e:
+        return e.reply()
     import time
     from . import db, sessions
     from .events import bus
     sid, cid, t0 = sessions.current_id(), db.new_id("call"), time.perf_counter()
     bus.publish("mcp.call", {"tool": name, "args": {k: str(v)[:200] for k, v in (args or {}).items()}, "call_id": cid,
                              "device": "desktop"}, actor="mcp", session_id=sid)
-
-    def logged(ok: bool, text: str) -> str:
-        ms = round((time.perf_counter() - t0) * 1000)
-        bus.publish("mcp.result", {"tool": name, "call_id": cid, "ok": ok, "ms": ms, "result": text[:600]}, actor="mcp", session_id=sid)
-        (log.info if ok else log.warning)("pc tool %s %s in %d ms: %s", name, "ok" if ok else "FAILED", ms, text[:200].replace("\n", " "))
-        return text
-
-    fut = asyncio.run_coroutine_threadsafe(session.call_tool(real, args), _loop)
     try:
-        r = await asyncio.wait_for(asyncio.wrap_future(fut), timeout)
-    except asyncio.TimeoutError:
-        fut.cancel()
-        return logged(False, f"ERROR: {real} took longer than {int(timeout)} s and was stopped.")
-    except Exception as e:                                  # the server crashed or the pipe broke: say so, never hang
-        return logged(False, f"ERROR: PC control failed on {real}: {type(e).__name__}: {e}")
-    parts = []
-    for c in r.content:
-        kind = getattr(c, "type", "")
-        if kind == "text":
-            parts.append(c.text)
-        elif kind == "image":
-            parts.append("(a screenshot was taken; use the element list above to act)")
-    text = "\n".join(parts).strip()
-    failed = bool(getattr(r, "is_error", False) or getattr(r, "isError", False))
-    if failed:
-        text = "ERROR: " + text
-    return logged(not failed, text or "(no output)")
+        if server == PC_SERVER and real not in _LOOK_ONLY:
+            async with control.adrive():
+                ok, text = await _send(server, real, args, timeout)
+        else:
+            ok, text = await _send(server, real, args, timeout)
+    except control.Stopped as e:
+        ok, text = False, f"ERROR: {e}"
+    if server == PC_SERVER:                       # a failed or timed-out action may still have acted
+        _remember_screen(real, args, text if ok else "")
+    text = redact(text)
+    ms = round((time.perf_counter() - t0) * 1000)
+    bus.publish("mcp.result", {"tool": name, "call_id": cid, "ok": ok, "ms": ms, "result": text[:600]}, actor="mcp", session_id=sid)
+    (log.info if ok else log.warning)("pc tool %s %s in %d ms: %s", name, "ok" if ok else "FAILED", ms, text[:200].replace("\n", " "))
+    return text

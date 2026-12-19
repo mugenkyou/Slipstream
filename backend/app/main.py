@@ -18,11 +18,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel, Field
 
+from .origin_guard import OriginGuard
 from . import approvals, browser_runtime, browser_use_runner, context_ingest, db, keystore, slipstream, memory, seed, voice
 from .config import REPO_DIR, settings
 from .events import bus, task_events
 from .llm import llm
 from .supervisor import supervisor
+
+from .pc import control
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 try:                                                       # the backend log also goes to data/slipstream.log (5 MB x 3), not only the console
@@ -105,6 +108,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Slipstream", version="1.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(OriginGuard)          # added last, so it runs first: foreign web pages never get in
 
 try:  # MCP tools (FastMCP) in-process, so they share memory, the supervisor and the phone bridge
     from .mcp_tools import mcp as _mcp
@@ -394,6 +398,23 @@ def decide(approval_id: str, body: DecisionIn):
         raise HTTPException(404, "approval not found")
     except ValueError as e:
         raise HTTPException(409, str(e))
+
+
+# ---- emergency stop ------------------------------------------------------------
+@app.post(f"{API}/stop", dependencies=[Depends(auth)])
+def stop_everything():
+    """Stop now: no more PC input, cancel running work, decline every waiting card."""
+    control.stop("stop button")
+    cancelled = [r["id"] for r in db.query("SELECT id FROM tasks WHERE status NOT IN ('COMPLETED','FAILED','CANCELLED')")
+                 if supervisor.cancel(r["id"])]
+    declined = 0
+    for row in db.query("SELECT id FROM approvals WHERE status = 'pending'"):
+        try:
+            approvals.decide(row["id"], False, note="emergency stop")
+            declined += 1
+        except (KeyError, ValueError):
+            pass
+    return {"stopped": True, "cancelled": len(cancelled), "declined": declined}
 
 
 # ---- memory ----------------------------------------------------------------------

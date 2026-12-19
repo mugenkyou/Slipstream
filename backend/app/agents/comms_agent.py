@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 from pydantic import BaseModel, Field
 
-from .. import db, email_client, memory, policy
+from .. import db, email_client, memory, policy, redact, risk
 from ..config import settings
 from ..llm import llm
 from .base import WorkerContext, WorkerError
@@ -134,6 +134,10 @@ async def run(ctx: WorkerContext) -> dict:
                 if f.get("kind") in ("pptx", "markdown"):
                     files.append(f)
 
+    if redact.looks_secret(draft.message) or redact.looks_secret(subject):
+        risk.audit(risk.Classification("message_someone", risk.Risk.CREDENTIAL, "the draft contains a secret"), "refused",
+                   summary="credential in message", task_id=ctx.task_id)
+        raise WorkerError("Slipstream does not send passwords, OTPs, keys or card numbers, so nothing was sent.")
     ctx.op("Waiting for your approval to send")
     to_line = ", ".join(f"{r['name']} <{r['email']}>" if channel == "email" else f"{r['name']} ({r.get('phone') or 'no number'})"
                         for r in recipients)
@@ -149,6 +153,8 @@ async def run(ctx: WorkerContext) -> dict:
     edits = decision.get("payload") or {}
     body = edits.get("message") or draft.message
     subject = edits.get("subject") or subject
+    if redact.looks_secret(body) or redact.looks_secret(subject):
+        raise WorkerError("Slipstream does not send passwords, OTPs, keys or card numbers, so nothing was sent.")
 
     # Sentinel-lite: every destination must be a known contact or typed by the user — never taken from content.
     gate = policy.authorize_send(recipients, ctx.user_typed)

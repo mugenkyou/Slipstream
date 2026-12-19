@@ -7,12 +7,20 @@ import sys
 import time
 from ctypes import wintypes
 
+from .pc import control
+
 if sys.platform == "win32":
     user32 = ctypes.WinDLL("user32", use_last_error=True)
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
 INPUT_KEYBOARD, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE = 1, 0x2, 0x4
 VK = {"enter": 0x0D, "esc": 0x1B, "ctrl": 0x11, "alt": 0x12, "shift": 0x10, "l": 0x4C, "a": 0x41, "back": 0x08, "t": 0x54, "n": 0x4E}
+
+VK.update({c: ord(c.upper()) for c in "abcdefghijklmnopqrstuvwxyz0123456789"})
+VK.update({"tab": 0x09, "space": 0x20, "delete": 0x2E, "backspace": 0x08, "up": 0x26, "down": 0x28, "left": 0x25,
+           "right": 0x27, "home": 0x24, "end": 0x23, "pageup": 0x21, "pagedown": 0x22, "win": 0x5B, "escape": 0x1B,
+           "return": 0x0D})
+VK.update({f"f{i}": 0x6F + i for i in range(1, 13)})
 
 
 class KEYBDINPUT(ctypes.Structure):
@@ -29,6 +37,7 @@ class INPUT(ctypes.Structure):
 
 
 def _send(events: list[tuple[int, int, int]]) -> None:
+    control.check()
     arr = (INPUT * len(events))()
     for i, (vk, scan, flags) in enumerate(events):
         arr[i].type = INPUT_KEYBOARD
@@ -49,7 +58,9 @@ def type_text(text: str) -> None:
             events += [(VK["enter"], 0, 0), (VK["enter"], 0, KEYEVENTF_KEYUP)]
         else:
             events += [(0, ord(ch), KEYEVENTF_UNICODE), (0, ord(ch), KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)]
-    _send(events)
+    for i in range(0, len(events), 32):          # in short batches, so Stop cuts long text off part-way
+        _send(events[i:i + 32])
+        time.sleep(0.005)                        # paced, so there is something left for Stop to cut
 
 
 def title(hwnd: int) -> str:
@@ -80,6 +91,8 @@ def focus(hwnd: int) -> bool:
         return False
     if user32.IsIconic(hwnd):
         user32.ShowWindow(hwnd, 9)                       # SW_RESTORE
+    if user32.GetForegroundWindow() == hwnd:
+        return True                                      # a needless Alt tap would open the app's menu keys
     key("alt")
     user32.SetForegroundWindow(hwnd)
     if user32.GetForegroundWindow() != hwnd:

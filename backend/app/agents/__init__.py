@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from . import (browser_agent, comms_agent, document_agent, email_agent, memory_agent, phone_agent, reminder_agent,
+from . import (browser_agent, comms_agent, document_agent, email_agent, memory_agent, phone_agent, pilot_agent, reminder_agent,
                research_agent, webjob_agent)
 from .base import Runner
 
@@ -19,6 +19,9 @@ REGISTRY: dict[str, tuple[Runner, str, bool]] = {
     "webjob": (webjob_agent.run,
                "Background web job in a HEADLESS browser (browser-use): logs into nothing, works on public sites while the "
                "user does other things, and reports back (find, compare, collect, check prices/status).", False),
+    "pilot": (pilot_agent.run,
+              "Drives a desktop app on the user's Windows PC (Notepad, Explorer, Settings, installed programs) by reading "
+              "its controls and clicking and typing. Sending, buying and deleting need the user's approval.", False),
     "phone": (phone_agent.run,
               "Operates apps on the user's OWN Android phone (YouTube, WhatsApp, Maps, PhonePe, Swiggy, Settings...): "
               "opens apps, searches, reads the screen, taps and types. Use for 'play X on YouTube', 'open Y on my "

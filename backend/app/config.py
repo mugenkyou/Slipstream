@@ -51,7 +51,7 @@ class Settings:
 
     # ---- LLM routing -------------------------------------------------------
     # Ordered provider chain; the first one that is configured and succeeds wins.
-    llm_providers = [p.strip() for p in _env("LLM_PROVIDERS", "bedrock,openai,compat").split(",") if p.strip()]
+    llm_providers = [p.strip() for p in _env("LLM_PROVIDERS", "bedrock,openai,compat,ollama").split(",") if p.strip()]
 
     aws_region = _env("AWS_REGION", _env("AWS_DEFAULT_REGION", "us-east-1"))
     bedrock_smart_model = _env("BEDROCK_SMART_MODEL", "anthropic.claude-opus-5-5")
@@ -67,6 +67,21 @@ class Settings:
     compat_api_key = _env("COMPAT_API_KEY")
     compat_smart_model = _env("COMPAT_SMART_MODEL")
     compat_fast_model = _env("COMPAT_FAST_MODEL")
+
+    # A model server on this PC (Ollama). Off until a model is named: nothing is assumed to be installed.
+    ollama_base_url = _env("OLLAMA_BASE_URL", "http://localhost:11434")
+    ollama_smart_model = _env("OLLAMA_SMART_MODEL", _env("OLLAMA_MODEL"))
+    ollama_fast_model = _env("OLLAMA_FAST_MODEL")
+    ollama_timeout_s = _int("OLLAMA_TIMEOUT_S", 120)
+
+    # Optional models for later desktop driving and screen reading; each falls back to the provider's smart model.
+    openai_pilot_model, openai_vision_model = _env("OPENAI_PILOT_MODEL"), _env("OPENAI_VISION_MODEL")
+    compat_pilot_model, compat_vision_model = _env("COMPAT_PILOT_MODEL"), _env("COMPAT_VISION_MODEL")
+    ollama_pilot_model, ollama_vision_model = _env("OLLAMA_PILOT_MODEL"), _env("OLLAMA_VISION_MODEL")
+
+    llm_breaker_failures = _int("LLM_BREAKER_FAILURES", 3)
+    llm_breaker_window_s = _int("LLM_BREAKER_WINDOW_S", 60)
+    llm_breaker_cooldown_s = _int("LLM_BREAKER_COOLDOWN_S", 120)
 
     # ---- Voice ------------------------------------------------------------
     voice_provider = _env("VOICE_PROVIDER", "sarvam").lower()
@@ -85,6 +100,13 @@ class Settings:
     # local = headed Chromium on this machine; agentcore = AWS Bedrock AgentCore managed browser
     browser_mode = _env("BROWSER_MODE", "local")
     browser_headless = _bool("BROWSER_HEADLESS", False)
+    # Browser Use runs model-written Python on this PC: no action inside a run can be checked. Off unless chosen.
+    browser_use_code = _bool("BROWSER_USE_CODE", False)
+    pilot_max_looks = _int("PILOT_MAX_LOOKS", 8)
+    pilot_max_actions = _int("PILOT_MAX_ACTIONS", 25)
+    pilot_max_seconds = _int("PILOT_MAX_SECONDS", 120)
+    pilot_settle_s = 0.8
+    vision_cloud = _bool("VISION_CLOUD", False)        # screenshots leave this PC only when chosen
     agentcore_browser_id = _env("AGENTCORE_BROWSER_ID", "aws.browser.v1")
     browser_max_steps = _int("BROWSER_MAX_STEPS", 12)
 

@@ -147,12 +147,17 @@ def test_browser_uses_one_headless_chromium_and_reports_incomplete_jobs(monkeypa
             finally:
                 self.browser.in_use = False
 
+    async def yes(**_):                       # a run now waits for the user's Yes (tests/test_redteam.py covers No)
+        return {"approved": True}
+
+    monkeypatch.setattr("app.approvals.request", yes)
     monkeypatch.setattr(browser_use, "Browser", Browser)
     monkeypatch.setattr(browser_use, "Agent", Agent)
     monkeypatch.setattr(browser_use_runner, "_browsers", {})
     monkeypatch.setattr(browser_use_runner, "_browser_locks", {True: asyncio.Lock()})
     monkeypatch.setattr(browser_use_runner, "_make_llm", lambda: object())
     monkeypatch.setattr(browser_use_runner.settings, "browser_headless", True)
+    monkeypatch.setattr(browser_use_runner.settings, "browser_use_code", True)
 
     async def exercise():
         results = await asyncio.gather(*(browser_use_runner.run("complete") for _ in range(16)),

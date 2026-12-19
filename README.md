@@ -51,7 +51,16 @@ Slipstream works the moment it starts, but it needs your own API keys for the pa
 
 The list under the form re-checks the keys you already have, so an expired one shows in red. With no keys Slipstream still opens, tiles and moves your apps, because those commands are plain rules.
 
-## Privacy and safety
+## Hands-free voice and PC control (early)
+
+`powershell -ExecutionPolicy Bypass -File install.ps1 -Voice`, then with Slipstream running:
+`desktop\voice\.venv\Scripts\python desktop\voice\daemon.py` and say "Hey Slipstream, ...". Speech is turned into text
+on this PC (English). Add `--push-to-talk` to keep the microphone off until you press Enter.
+
+On Windows, Slipstream can also work inside an app ("in Notepad, write a shopping list"). Sending, buying and deleting
+wait for your tap. To stop it: say "Hey Slipstream, stop", press Esc twice, or move the mouse (new, and not yet
+proven on a live desktop).
+
 
 Slipstream works on the devices you already own, so there is nothing to log in to again and your data stays on your machine and your own server. Anything that sends a message or moves money waits for your explicit Yes; silence cancels. Keys live only on your computer (`backend/data/keys.json` or `.env`), never in git, and the Setup page only accepts changes from your own machine.
 

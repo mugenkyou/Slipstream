@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
-from .. import approvals, db
+from .. import approvals, db, risk
 from ..config import settings
 from ..events import bus
 
@@ -75,6 +75,23 @@ class WorkerContext:
             db.update("agent_runs", "id", self.agent_id, {"status": "RUNNING"})
             self.emit("agent.status", status="RUNNING")
         return decision
+
+    async def gate(self, c: risk.Classification, *, title: str, target: str, payload: dict, action_type: str) -> bool:
+        """May this click or keypress happen? Refused outright, allowed, or the user's Yes on a card."""
+        if c.decision is not risk.Decision.APPROVE:
+            risk.audit(c, c.decision.value, summary=c.reason, task_id=self.task_id)
+            return c.decision is risk.Decision.ALLOW
+        risk.audit(c, c.decision.value, summary=c.reason, task_id=self.task_id)
+        shown = {**payload, "risk_class": c.risk.value, "reason_required": c.reason}
+        try:
+            decision = await self.request_approval(action_type=action_type, title=title, target=target,
+                                                   payload={**shown, "digest": risk.digest(action_type, shown)})
+        except approvals.ApprovalRejected:
+            risk.audit(c, "expired", summary="no answer in time", task_id=self.task_id)
+            raise
+        yes = bool(decision.get("approved"))
+        risk.audit(c, "approved" if yes else "rejected", summary=c.reason, approver="user", task_id=self.task_id)
+        return yes
 
     async def ask(self, question: str, *, slot: str, options: list[dict] | None = None, allow_custom: bool = False,
                   input_type: str = "choice", placeholder: str = "", context: str = "") -> dict | None:

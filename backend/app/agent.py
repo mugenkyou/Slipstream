@@ -33,10 +33,12 @@ import re
 
 import jsonschema
 
-from . import context, devices, lang, sessions
+from .pc import control
+from . import context, devices, lang, risk, sessions
 from . import numbers
 from .config import settings
 from .events import bus
+from .redact import redact
 
 log = logging.getLogger("equal.agent")
 MAX_STEPS = 6
@@ -197,10 +199,12 @@ async def execute(name: str, args: dict, specs: dict[str, dict], seen: dict[str,
         return done(False, json.dumps({"error": "already done with the same arguments; not repeating it"}), "loop")
 
     attempts = 1 + (len(RETRY_BACKOFF) if spec["readonly"] else 0)
+    meta = risk.TOOLS.get(name)
+    deadline = min(TOOL_DEADLINE_S, meta.timeout_s) if meta else TOOL_DEADLINE_S
     for attempt in range(attempts):
         job = asyncio.ensure_future(_invoke(name, args))
         try:
-            finished, _ = await asyncio.wait({job}, timeout=TOOL_DEADLINE_S)
+            finished, _ = await asyncio.wait({job}, timeout=deadline)
             if not finished:
                 if spec["readonly"]:
                     job.cancel()
@@ -234,12 +238,19 @@ async def warmup() -> None:
         log.warning("agent warm-up failed: %s", e)
 
 
-def _provider():
+_CHAT_PROVIDERS = ("openai", "compat", "ollama")       # the ones that do tool calling through the OpenAI API
+
+
+def _chain() -> list:
     from .llm import llm
-    for p in llm.providers:
-        if p.name in ("openai", "compat") and p.configured():
-            return p
-    return None
+    return [p for p in llm.providers if p.name in _CHAT_PROVIDERS and p.configured()]
+
+
+def _provider():
+    """The first healthy provider; if all are resting, the first configured one (the call then says so)."""
+    from .llm.breaker import breaker
+    chain = _chain()
+    return next((p for p in chain if breaker.allow(p.name)), chain[0] if chain else None)
 
 
 def available() -> bool:
@@ -247,6 +258,27 @@ def available() -> bool:
 
 
 async def _chat(p, messages: list[dict], tools: list[dict] | None, *, spoken: bool = False):
+    """One model call with fallback: `p` first, then the other configured providers that are not resting."""
+    from .llm import LLMUnavailable
+    from .llm.breaker import breaker
+    last: Exception | None = None
+    for candidate in [p, *(q for q in _chain() if q is not p)]:
+        if not breaker.allow(candidate.name):
+            continue
+        try:
+            r = await _chat_one(candidate, messages, tools, spoken=spoken)
+            if not r.choices:
+                raise ValueError("the model server sent an empty answer")
+        except Exception as e:
+            breaker.failure(candidate.name)
+            last = e
+            continue
+        breaker.success(candidate.name)
+        return r
+    raise last or LLMUnavailable("every model provider is resting after repeated failures")
+
+
+async def _chat_one(p, messages: list[dict], tools: list[dict] | None, *, spoken: bool = False):
     """One model call, logged: which model, how long, and which tools it asked for (or the start of its answer)."""
     import time
     t0 = time.perf_counter()
@@ -266,6 +298,7 @@ async def _chat(p, messages: list[dict], tools: list[dict] | None, *, spoken: bo
 
 
 async def _chat_raw(p, messages: list[dict], tools: list[dict] | None, *, spoken: bool = False):
+    messages = [{**m, "content": redact(m["content"])} if isinstance(m.get("content"), str) else m for m in messages]
     kwargs: dict = {"model": p._fast if spoken else p._smart, "messages": messages,
                     "max_completion_tokens": 450 if spoken else 1500}
     if tools:
@@ -313,12 +346,14 @@ def _history(session_id: str | None, limit: int = 8) -> list[dict]:
     return out
 
 
+@control.task_scoped
 async def run(text: str, *, device: str = "", session_id: str | None = None, task_id: str | None = None,
               chat=None, spoken: bool = False) -> dict:
     """Run the loop. Returns {reply, tools, steps, halted}. `chat` lets tests inject a scripted model."""
     p = _provider()
     if p is None and chat is None:
         raise RuntimeError("no OpenAI-compatible provider configured")
+    risk.current_task.set(task_id)
     send = chat or (lambda m, t: _chat(p, m, t, spoken=spoken))
     specs = await tool_specs()
     chosen = devices.target()
@@ -397,6 +432,8 @@ async def run(text: str, *, device: str = "", session_id: str | None = None, tas
                               "result": json.dumps({"error": "arguments were not valid JSON"})}
             with devices.request_device(device or "desktop", allow_phone=allow_phone):
                 return c.id, await execute(c.function.name, args, specs, seen)
+        if control.stopped():                        # Stop was pressed while the model was thinking: act on nothing
+            return {"reply": "Stopped.", "tools": [], "steps": step, "halted": True}
         results = await asyncio.gather(*[one(c) for c in msg.tool_calls])
         bus.publish("agent.step", {"step": step, "calls": [{"tool": r["name"], "ok": r["ok"], "failure": r["failure"],
                                                           "ms": r["ms"]} for _, r in results]},

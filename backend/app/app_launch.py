@@ -13,6 +13,8 @@ import sys
 import threading
 import time
 
+from .pc import control
+
 _apps: list[dict] = []
 _loaded_at = 0.0
 _lock = threading.Lock()
@@ -226,6 +228,11 @@ def calc_expr(text: str) -> str | None:
 
 def calculator_type(expr: str) -> bool:
     """Type the sum into Calculator (opening it if needed) and press Enter, so the answer shows in the app."""
+    with control.drive():
+        return _calculator_type(expr)
+
+
+def _calculator_type(expr: str) -> bool:
     from . import win_input
     hwnd = win_input.find("Calculator")
     if not hwnd:

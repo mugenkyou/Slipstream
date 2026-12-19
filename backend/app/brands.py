@@ -50,7 +50,7 @@ TOOLS: dict[str, tuple[str, str | None]] = {
     "read_phone_screen": ("Looking at your phone screen", "phone"), "send_link_to_phone": ("Sending a link to your phone", "phone"),
     "open_on_laptop": ("Opening {app} on your laptop", "laptop"), "send_link_to_laptop": ("Opening a link on your laptop", "laptop"),
     "browse_in_background": ("Browsing in the background", "laptop"), "do_on_device": ("Handing work to your {device}", None),
-    "run_task": ("Starting a team of agents", "agents"), "task_status": ("Checking on a task", "agents"),
+    "run_task": ("Starting a team of agents", "agents"), "drive_pc_app": ("Working in an app on your PC", "laptop"), "task_status": ("Checking on a task", "agents"),
     "my_devices": ("Checking your devices", "slipstream"), "answer_approval": ("Recording your answer", "slipstream"),
     "market_today": ("Checking the market on Groww", "groww"), "play_video": ("Finding videos on YouTube", "youtube"), "ask_user": ("Asking you a quick question", None), "update_profile": ("Saving what you told me about you", None), "nearby": ("Looking for places nearby", "googlemaps"), "reschedule": ("Changing the reminder time", "googlecalendar"), "change_calendar_item": ("Updating your schedule", "googlecalendar"), "groww_portfolio": ("Checking your Groww portfolio", "groww"), "groww_price": ("Getting prices from Groww", "groww"),
     "groww_orders": ("Reading your Groww orders", "groww"), "groww_place_order": ("Preparing your Groww order", "groww"),
@@ -107,9 +107,9 @@ def approval_brand(action_type: str, title: str = "") -> str | None:
     return "groww" if "groww" in (title or "").lower() else None
 
 
-ROLE_BRAND = {"memory": "slipstream", "research": "web", "browser": "googlechrome", "webjob": "web", "phone": "phone",
+ROLE_BRAND = {"memory": "slipstream", "research": "web", "browser": "googlechrome", "webjob": "web", "phone": "phone", "pilot": "laptop",
               "document": "agents", "email": "gmail", "comms": "gmail", "reminder": "googlecalendar"}
-ROLE_LABEL = {"memory": "Memory", "research": "Research", "browser": "Browser", "webjob": "Web job", "phone": "Phone",
+ROLE_LABEL = {"pilot": "PC", "memory": "Memory", "research": "Research", "browser": "Browser", "webjob": "Web job", "phone": "Phone",
               "document": "Document", "email": "Email", "comms": "Message", "reminder": "Reminder"}
 
 

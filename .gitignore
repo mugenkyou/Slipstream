@@ -30,3 +30,5 @@ backend/data/client.log*
 
 # private filming helper (kept local only)
 backend/app/demo_shortcuts.py
+
+

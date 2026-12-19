@@ -42,6 +42,8 @@ def write(task_id: str | None, final_type: str, data: dict | None) -> None:
                 "tools": tools, "reply": str(data.get("spoken") or data.get("summary") or "")[:300],
                 "error": str(data.get("error") or t.get("error") or "")[:300],
                 "ms": round((time.time() - float(t.get("created_at") or time.time())) * 1000)}
+        from .redact import redact
+        line = redact(line)
         settings.data_dir.mkdir(parents=True, exist_ok=True)
         with open(settings.data_dir / "turns.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps(line, ensure_ascii=False) + "\n")

@@ -11,8 +11,11 @@ from threading import Lock
 from typing import Any
 
 from . import db
+from .redact import install_log_redaction, redact
 
 log = logging.getLogger("equal.events")
+install_log_redaction()
+TRANSPORT = {"phone.command"}      # delivered to the device as it must execute it; still stored redacted
 
 
 class EventBus:
@@ -47,8 +50,11 @@ class EventBus:
             "ts": db.now(),
             "session_id": session_id,
         }
+        safe = {**event, "data": redact(event["data"])}
+        if type not in TRANSPORT:
+            event = safe
         try:
-            db.insert("events", dict(event))
+            db.insert("events", dict(safe))
         except Exception:  # never let auditing take down execution
             log.exception("failed to persist event %s", type)
         with self._lock:
@@ -67,7 +73,7 @@ class EventBus:
                     self.unsubscribe(queue)
                     if task_id:
                         self.unsubscribe(queue, task_id)
-        d = data or {}
+        d = safe["data"]
         if type == "mcp.call":
             log.info("  TOOL  -> %s %s", d.get("tool"), json.dumps(d.get("args") or {}, ensure_ascii=False)[:240])
         elif type == "mcp.result":
@@ -77,7 +83,7 @@ class EventBus:
             log.info("[%s] %s %s", task_id or "-", type, agent_id or "")
         if type in ("task.completed", "task.failed", "task.cancelled") or (type == "task.status" and str((data or {}).get("status", "")).upper() in ("FAILED", "CANCELLED")):
             from . import turnlog                        # one line per finished request: data/turns.jsonl
-            turnlog.write(task_id, type, data)
+            turnlog.write(task_id, type, safe["data"])
         return event
 
     @staticmethod
