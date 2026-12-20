@@ -1393,6 +1393,7 @@ def run() -> None:
     server = uvicorn.Server(uvicorn.Config(app, host=settings.host, port=settings.port, loop="none", ws="websockets",
                                           timeout_graceful_shutdown=5))
     desktop_app.server = server
+    desktop_app.adopt_existing_install()
     os.environ["SLIPSTREAM_SERVING"] = "1"
     if sys.platform == "win32":
         _keep_accepting()

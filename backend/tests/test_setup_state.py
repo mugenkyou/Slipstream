@@ -58,6 +58,16 @@ def test_a_damaged_preferences_file_does_not_restart_setup(folder):
     assert desktop_app.onboarded() is False                       # an explicit choice wins
 
 
+def test_an_upgrade_with_history_skips_setup_and_a_fresh_one_does_not(folder, monkeypatch):
+    rows = []
+    monkeypatch.setattr(db, "query", lambda *a: rows)
+    desktop_app.adopt_existing_install()
+    assert desktop_app.onboarded() is False
+    rows.append({"1": 1})
+    desktop_app.adopt_existing_install()
+    assert desktop_app.onboarded() is True
+
+
 def test_missing_model_does_not_take_local_parts_down(monkeypatch):
     monkeypatch.setattr(llm, "providers", [])
     state = {i["id"]: i for i in readiness.report()}

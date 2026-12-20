@@ -146,6 +146,10 @@ async def orders() -> list[dict]:
 
 # ---- writes: every one is approved by the user first ----------------------------------------------------------
 def _anchor_task(title: str) -> str:
+    """The request being worked on, so its cards show on it; otherwise a hidden placeholder task."""
+    from .events import current_task
+    if tid := current_task.get():
+        return tid
     """Approvals hang off a task; a small system task carries the question (hidden from Activity)."""
     ts = db.now()
     t = {"id": db.new_id("task"), "instruction": title, "language": "en-IN", "source": "system", "status": "COMPLETED",

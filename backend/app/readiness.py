@@ -5,6 +5,8 @@ States: ready | not_configured | unavailable | degraded | needs_permission | nee
 from __future__ import annotations
 
 import asyncio
+import glob
+import os
 
 from .config import settings
 
@@ -59,8 +61,23 @@ def _phone() -> dict:
     return _item("android", "ready")
 
 
+def _browser() -> dict:
+    """Found on disk, not launched: enough to say it is missing, not proof that it starts."""
+    if settings.browser_mode != "local":
+        return _item("browser", "ready")
+    local = os.environ.get("LOCALAPPDATA", "")
+    roots = [os.environ.get("PLAYWRIGHT_BROWSERS_PATH", ""), local and os.path.join(local, "ms-playwright"),
+             os.path.expanduser("~/.cache/ms-playwright"), os.path.expanduser("~/Library/Caches/ms-playwright")]
+    edge = [os.path.join(os.environ.get(v, ""), "Microsoft", "Edge", "Application", "msedge.exe")
+            for v in ("PROGRAMFILES(X86)", "PROGRAMFILES") if os.environ.get(v)]
+    if any(r and glob.glob(os.path.join(r, "chromium*")) for r in roots) or any(map(os.path.isfile, edge)):
+        return _item("browser", "ready")
+    return _item("browser", "unavailable", "No Chromium or Edge was found.", "The browser agent cannot run.",
+                 "Run: playwright install chromium")
+
+
 def report() -> list[dict]:
-    from . import keystore, voice
+    from . import instance_lock, keystore, voice
     speaks = voice.configured()
     items = [
         _llm(),
@@ -69,7 +86,7 @@ def report() -> list[dict]:
         _configured("text_to_speech", speaks, "No speech service key.", "Replies are shown, not spoken by the server.",
                     "Add a Sarvam or OpenAI key in You > API keys."),
         _item("memory", "ready"),
-        _item("browser", "ready"),
+        _browser(),
         _pc(),
         _phone(),
         _configured("email", bool(settings.email_address and settings.email_password), "No mail account.",
@@ -82,6 +99,9 @@ def report() -> list[dict]:
     if problem := keystore.store_problem():
         items.append(_item("saved_keys", "needs_user_action", problem, "Keys saved in the app are not loaded.",
                            "Paste them again in You > API keys; the unreadable file is kept, not deleted."))
+    if instance_lock.secondary:
+        items.append(_item("instance", "degraded", "Another Slipstream is using the same data folder.",
+                           "This one does not fire reminders or recover interrupted work.", "Close the other one and restart."))
     return items
 
 

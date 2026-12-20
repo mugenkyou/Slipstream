@@ -125,6 +125,33 @@ def test_events_inside_a_request_name_it():
     assert bus.publish("mcp.call", {"tool": "x"}, session_id="s")["task_id"] is None
 
 
+def test_a_retry_that_worked_is_a_success():
+    db.conn()
+    for i, ok in enumerate((False, True)):
+        bus.publish("mcp.call", {"tool": "t", "args": {"q": "a"}, "call_id": f"r{i}"}, task_id="task_retry", session_id="s")
+        bus.publish("mcp.result", {"tool": "t", "call_id": f"r{i}", "ok": ok}, task_id="task_retry", session_id="s")
+    assert timeline.outcome("task_retry") == "completed"
+
+
+def test_a_stopped_request_is_not_recorded_as_done(agent_path, monkeypatch):
+    async def stopped(*a, **k):
+        return {"reply": "Stopped.", "tools": [], "steps": 1, "halted": "stopped"}
+    monkeypatch.setattr(agent, "run", stopped)
+    with TestClient(app) as c:
+        task = ask(c)
+    assert task["status"] == "CANCELLED" and task["result"]["outcome"] == "cancelled"
+
+
+def test_a_question_card_belongs_to_the_request_that_asked():
+    db.conn()
+    from app import groww
+    token = current_task.set("task_asking")
+    try:
+        assert groww._anchor_task("Which one?") == "task_asking"
+    finally:
+        current_task.reset(token)
+
+
 def test_outcome_and_reasons():
     db.conn()
     for ok in (True, False):

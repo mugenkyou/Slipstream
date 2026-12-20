@@ -9,8 +9,12 @@ import os
 from .config import settings
 
 
+secondary = False            # True once this process found another backend owning the folder
+
+
 def acquire():
     """The open, locked file (keep it; close it to release), or None when another backend holds it."""
+    global secondary
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     handle = open(settings.data_dir / "backend.lock", "a+b")
     try:
@@ -23,5 +27,7 @@ def acquire():
             fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         handle.close()
+        secondary = True
         return None
+    secondary = False
     return handle

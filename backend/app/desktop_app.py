@@ -48,6 +48,13 @@ def onboarded() -> bool:
     return bool(saved.get("onboarded")) if saved or not path.is_file() else True
 
 
+def adopt_existing_install() -> None:
+    """Upgrade: there is history but no preferences file, so this is not a first run. Setup itself creates no tasks."""
+    from . import db
+    if not (settings.data_dir / "app.json").is_file() and db.query("SELECT 1 FROM tasks WHERE source != 'system' LIMIT 1"):
+        save_prefs(onboarded=True)
+
+
 def save_prefs(**values) -> dict:
     path = settings.data_dir / "app.json"
     old = prefs()

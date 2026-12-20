@@ -4,6 +4,8 @@ Every entry has the same shape: {seq, ts, stage, task_id, agent_id, actor, name,
 proposed apart from what ran: proposed -> rejected (never ran) | started -> reported ok / failed."""
 from __future__ import annotations
 
+import json
+
 from . import db
 
 # raw event type -> (stage, the data field that names it)
@@ -45,18 +47,19 @@ def _rows(task_id: str) -> list[dict]:
 def outcome(task_id: str, halted: str = "") -> str:
     """completed | partial | failed | unconfirmed, from what the tools reported rather than from the reply's wording."""
     ok = failed = waiting = 0
-    started = set()
+    started: dict = {}                     # call_id -> (tool, args) still to report
+    last: dict = {}                        # (tool, args) -> did its newest attempt work: a successful retry is a success
     for e in _rows(task_id):
         d = e["data"] if isinstance(e["data"], dict) else {}
         if e["type"] == "mcp.call":
-            started.add(d.get("call_id"))
+            started[d.get("call_id")] = (d.get("tool"), json.dumps(d.get("args"), sort_keys=True))
         elif e["type"] == "mcp.result":
-            started.discard(d.get("call_id"))
-            ok, failed = ok + bool(d.get("ok")), failed + (not d.get("ok"))
+            last[started.pop(d.get("call_id"), e["seq"])] = bool(d.get("ok"))
         elif e["type"] == "tool.call":
             ok, failed = ok + (d.get("status") == "ok"), failed + (d.get("status") != "ok")
         elif e["type"] == "agent.step":
             failed += sum(1 for c in d.get("calls") or [] if not c.get("ok") and c.get("failure") in ("schema_violation", "loop"))
+    ok, failed = ok + sum(last.values()), failed + sum(not v for v in last.values())
     waiting = len(started)                 # a call that started and has not reported: not known to have happened
     if failed and not ok:
         return "failed"

@@ -454,7 +454,7 @@ async def run(text: str, *, device: str = "", session_id: str | None = None, tas
             with devices.request_device(device or "desktop", allow_phone=allow_phone):
                 return c.id, await execute(c.function.name, args, specs, seen)
         if control.stopped():                        # Stop was pressed while the model was thinking: act on nothing
-            return {"reply": "Stopped.", "tools": [], "steps": step, "halted": True}
+            return {"reply": "Stopped.", "tools": used, "steps": step, "halted": "stopped"}
         results = await asyncio.gather(*[one(c) for c in msg.tool_calls])
         bus.publish("agent.step", {"step": step, "calls": [{"tool": r["name"], "ok": r["ok"], "failure": r["failure"],
                                                           "ms": r["ms"]} for _, r in results]},

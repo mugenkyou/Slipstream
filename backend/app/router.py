@@ -411,7 +411,10 @@ def record_quick_task(text: str, reply: str, u: dict, device: str, *, session_id
          "result": {"spoken": reply, "details_markdown": reply, "agents": [], "artifacts": [], "follow_ups": [],
                     "routed": [{k: c[k] for k in ("intent", "route", "device")} for c in u["clauses"]]},
          "session_id": session_id or sessions.current_id(), "origin_device": device or None, "target_device": None}
-    t["result"]["outcome"] = timeline.outcome(t["id"], (u.get("halted") or ""))
+    if u.get("halted") == "stopped":               # Stop was pressed: never recorded as done
+        t["status"], t["result"]["outcome"] = "CANCELLED", "cancelled"
+    else:
+        t["result"]["outcome"] = timeline.outcome(t["id"], (u.get("halted") or ""))
     if task_id:
         t["created_at"] = (db.get("tasks", "id", task_id) or t)["created_at"]
         db.update("tasks", "id", task_id, {k: t[k] for k in ("language", "status", "plan", "result", "updated_at")})

@@ -385,7 +385,8 @@ class Supervisor:
                         job.cancel()
                         await asyncio.gather(job, return_exceptions=True)
                 if not done:                  # not retried: whatever it was doing may have partly happened
-                    return self._finish(run, "FAILED", error=f"Timed out after {limit:g}s")
+                    return self._finish(run, "FAILED", error=f"Timed out after {limit:g}s" + (
+                        "" if REGISTRY[run["role"]].repeatable else "; it may already have acted, so check first"))
                 output = job.result()
                 if not isinstance(output, dict) or not str(output.get("summary") or "").strip():
                     return self._finish(run, "FAILED", error="The agent returned no usable result")

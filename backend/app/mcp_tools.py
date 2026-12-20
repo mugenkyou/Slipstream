@@ -465,7 +465,7 @@ def remember(fact: str) -> str:
 def session_recap() -> str:
     """What has been said and done in this session so far, across phone and laptop."""
     s = sessions.current()
-    tasks = db.query("SELECT instruction, status, target_device FROM tasks WHERE session_id = ? AND status != 'RUNNING' ORDER BY created_at", [s["id"]])
+    tasks = db.query("SELECT instruction, status, target_device FROM tasks WHERE session_id = ? AND NOT (source = 'quick' AND status = 'RUNNING') ORDER BY created_at", [s["id"]])
     return _j({"devices_used": s["devices"], "conversation": sessions.transcript_text(s["id"], 20), "tasks": tasks})
 
 
