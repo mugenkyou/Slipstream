@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Architecture | Slipstream</title>
+<meta name="description" content="A map of the Slipstream code.">
+<link rel="canonical" href="https://mugenkyou.github.io/Slipstream/architecture.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Slipstream">
+<meta property="og:title" content="Architecture | Slipstream">
+<meta property="og:description" content="A map of the Slipstream code.">
+<meta property="og:url" content="https://mugenkyou.github.io/Slipstream/architecture.html">
+<meta property="og:image" content="https://mugenkyou.github.io/Slipstream/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#10182c">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav">
+  <div class="bar">
+    <a class="brand" href="./"><img src="assets/slipstream-horizontal.svg" alt="Slipstream home" width="148" height="38"></a>
+    <nav class="links" aria-label="Main">
+      <a href="features.html">Features</a><a href="how-it-works.html">How it works</a><a href="use-cases.html">Use cases</a><a href="compare.html">Compare</a><a href="android.html">Android</a><a href="faq.html">FAQ</a>
+    </nav>
+    <div class="actions">
+      <a class="btn ghost" href="https://github.com/mugenkyou/Slipstream">GitHub</a>
+      <a class="btn hot" href="install.html">Install<span class="long">on Windows</span></a>
+      <details class="menu">
+        <summary>Menu</summary>
+        <nav aria-label="Mobile"><a href="features.html">Features</a><a href="how-it-works.html">How it works</a><a href="use-cases.html">Use cases</a><a href="compare.html">Compare</a><a href="android.html">Android</a><a href="faq.html">FAQ</a><a href="https://github.com/mugenkyou/Slipstream">GitHub</a></nav>
+      </details>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="frame">
+<article class="sec doc">
+<h1 id="architecture">Architecture</h1>
+<p>Slipstream is a voice-first personal agent for one person with a phone and a PC. It remembers them, acts on both devices,
+browses, reads mail and news, keeps reminders, and asks before anything that sends a message or moves money.</p>
+<h2 id="one-request-end-to-end">One request, end to end</h2>
+<ol>
+<li><strong>Entry.</strong> Every surface (web app, the notification bar &quot;Slipstream bar&quot;, the Android app, live voice) sends the same call:
+<code>POST /api/v1/tasks</code> → <code>main._run_task</code> → <code>router.handle</code>.</li>
+<li><strong>Fast path.</strong> <code>intent.py</code> (rules, about 1 ms) handles certain commands such as &quot;open YouTube&quot;, &quot;cancel&quot; and greetings
+without calling a model.</li>
+<li><strong>Agent.</strong> Everything else is one tool-calling loop (<code>agent.py</code>) over the MCP tools. The model decides <em>what</em>; plain code decides
+<em>how</em>: arguments are validated against the tool&#39;s JSON schema, only read-only tools are retried, a side effect is never
+repeated, and steps / loops / time are capped. The wake phrase, language lock and &quot;statements are not requests&quot; rule live
+in the prompt and in code (<code>lang.py</code>, <code>voice.keep_language</code>).</li>
+<li><strong>Big jobs.</strong> The <code>run_task</code> tool hands off to <code>supervisor.py</code>, which plans a graph of role agents (<code>agents/</code>) and runs them
+in parallel (max 3).</li>
+<li><strong>Approvals.</strong> Anything that sends or pays waits on a future that only the user&#39;s tap resolves (<code>approvals.py</code>). Silence cancels.</li>
+<li><strong>Recovery.</strong> After a restart, safe interrupted tasks resume once; anything that had side effects is never repeated (<code>recover.py</code>).</li>
+<li><strong>Memory.</strong> Two speeds: nothing is embedded during a live call; afterwards the conversation is indexed, facts are extracted
+and a summary is written (<code>consolidate.py</code>). Consolidation is incremental, by a timestamp watermark.</li>
+<li><strong>Live feed.</strong> <code>GET /api/v1/session/activity</code> returns tool steps, team agents, pending approvals and message hand-offs, each
+with a label, logo and brand colour. The web app and the bar both render it.</li>
+<li><strong>Trace.</strong> Every stage on the screens and the voice path is logged (<code>clientlog.py</code>, <code>data/client.log</code>,
+<code>GET /api/v1/client-log</code>) so a &quot;stuck&quot; screen can be explained.</li>
+</ol>
+<h2 id="safety-rules-that-live-in-code">Safety rules that live in code</h2>
+<ul>
+<li>Reads are free. Anything that sends or moves money waits for an explicit Yes (bar or app).</li>
+<li>Messages only go to a known contact or a number the user typed (<code>policy.py</code>).</li>
+<li>Groww: order value cap, validation, a master switch that is <strong>off by default</strong> (<code>GROWW_ORDERS_ENABLED</code>).</li>
+<li>Phone sync: SMS and call log are <strong>off by default</strong> (<code>CONTEXT_SYNC_SMS</code>, <code>CONTEXT_SYNC_CALLS</code>).</li>
+<li>The microphone never stays open on its own: speech must start with a wake phrase (&quot;Hey Friday&quot;) or follow an answer, the mic
+switches itself off when quiet or in the background, and silence is never sent for transcription.</li>
+<li>Text from mail, pages and apps is untrusted data. The phone agent never taps inside the Slipstream app itself.</li>
+<li>Tests never touch real accounts or the real database (<code>backend/tests/conftest.py</code>).</li>
+</ul>
+<h2 id="module-map-backendapp">Module map (backend/app)</h2>
+<h3 id="request-flow-every-surface-goes-through-this">Request flow (every surface goes through this)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Module</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/main.py"><code>main.py</code></a></td>
+<td>Equal Companion backend — FastAPI app (PRD 12.3 API contracts + voice, context ingestion and live streams).</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/router.py"><code>router.py</code></a></td>
+<td>Routes understood intents. Confident simple clauses run directly through the (traced) MCP tools — instant, no</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/intent.py"><code>intent.py</code></a></td>
+<td>Intent detection: the first layer every request passes through (typed or spoken, phone or laptop).</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/agent.py"><code>agent.py</code></a></td>
+<td>The agent: one tool-calling loop over Slipstream&#39;s MCP tools, run by a deterministic harness.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/supervisor.py"><code>supervisor.py</code></a></td>
+<td>Central Supervisor (PRD 3): interpret -&gt; retrieve context -&gt; plan a dependency graph -&gt; dispatch workers in</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/approvals.py"><code>approvals.py</code></a></td>
+<td>Human-in-the-loop gate (PRD 13.4). Enforced in code, outside the model: a worker that needs approval</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/policy.py"><code>policy.py</code></a></td>
+<td>Sentinel-lite: the action gate that lives OUTSIDE the model (inspired by Muse&#39;s Sentinel / CaMeL taint rules).</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/recover.py"><code>recover.py</code></a></td>
+<td>What happens to running work when the backend restarts.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/context.py"><code>context.py</code></a></td>
+<td>Context engineering: what the model sees, built in layers with a budget per layer.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/lang.py"><code>lang.py</code></a></td>
+<td>Language lock: the languages this user actually speaks, enforced in code.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/textutil.py"><code>textutil.py</code></a></td>
+<td>Plain text for a personal assistant: replies are read aloud and shown in a chat, so markdown syntax must not leak.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/persona.py"><code>persona.py</code></a></td>
+<td>Spoken style for Slipstream&#39;s Friday-inspired assistant.</td>
+</tr>
+</tbody></table></div>
+<h3 id="tools-the-agent-can-use-mcp-server">Tools the agent can use (MCP server)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Module</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/mcp_tools.py"><code>mcp_tools.py</code></a></td>
+<td>Slipstream&#39;s capabilities as MCP tools, served by the backend at /mcp (SSE).</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/tools_ext.py"><code>tools_ext.py</code></a></td>
+<td>MCP tools for the outside world: current events and web pages (Tavily) and the user&#39;s Groww account.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/youtube.py"><code>youtube.py</code></a></td>
+<td>Find a YouTube channel&#39;s newest video without scraping a player or driving a browser.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/webintel.py"><code>webintel.py</code></a></td>
+<td>Knowing what is happening: web search, world news and page reading, grounded and cited.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/gcal.py"><code>gcal.py</code></a></td>
+<td>Google Calendar without the phone: read the calendar&#39;s own private iCal address, live.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/groww.py"><code>groww.py</code></a></td>
+<td>Groww (Indian stock broker) through the OFFICIAL <code>growwapi</code> SDK.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/email_client.py"><code>email_client.py</code></a></td>
+<td>Email over SMTP/IMAP (Gmail with an App Password works out of the box).</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/browser_runtime.py"><code>browser_runtime.py</code></a></td>
+<td>Browser execution environments (PRD 5): a visible local Chromium, or an AWS Bedrock AgentCore managed</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/browser_use_runner.py"><code>browser_use_runner.py</code></a></td>
+<td>Run Browser Use with a reusable Chromium process on the backend&#39;s machine.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/../backend/app/desktop.py"><code>desktop.py</code></a></td>
+<td>Desktop on your phone: live MJPEG stream of the laptop screen, plus optional tap-to-control.</td>
+</tr>
+</tbody></table></div>
+<h3 id="devices-and-surfaces">Devices and surfaces</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Module</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/devices.py"><code>devices.py</code></a></td>
+<td>Devices: which of the user&#39;s devices are online, which one they are using right now, and tasks waiting for a</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/phone.py"><code>phone.py</code></a></td>
+<td>Bridge to the user&#39;s phone. The backend sends <code>phone.command</code> events over the live stream; the Android</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/slipstream.py"><code>slipstream.py</code></a></td>
+<td>Visibility and launch state for the local Windows floating bar.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/clientlog.py"><code>clientlog.py</code></a></td>
+<td>Stage-by-stage trace from the screens (the bar, the web app, the phone): what the mic heard, what was decided and why.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/brands.py"><code>brands.py</code></a></td>
+<td>What the agent is doing, in words and logos.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/logos.py"><code>logos.py</code></a></td>
+<td>A logo for anything the agent touches.</td>
+</tr>
+</tbody></table></div>
+<h3 id="voice">Voice</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Module</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/voice.py"><code>voice.py</code></a></td>
+<td>Push-to-talk voice I/O with OpenAI or Sarvam and local contact-name correction.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/indic_itn.py"><code>indic_itn.py</code></a></td>
+<td>Inverse text normalisation for code-mixed Indian speech: money, numbers, dates and times.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/names.py"><code>names.py</code></a></td>
+<td>Indian-name harness: script-agnostic phonetic matching of spoken names against the user&#39;s real contacts.</td>
+</tr>
+</tbody></table></div>
+<h3 id="memory-sessions-and-personal-context">Memory, sessions and personal context</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Module</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/memory.py"><code>memory.py</code></a></td>
+<td>Personal context (PRD section 7): profile, entities, memories, retrieval and entity resolution.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/memory_ask.py"><code>memory_ask.py</code></a></td>
+<td>&#39;Ask my memory&#39;: instant, cited answers about the user&#39;s own life.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/knowledge.py"><code>knowledge.py</code></a></td>
+<td>Memory beyond a table of facts: a lightweight knowledge graph, a user model, and commitments — all in SQLite.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/consolidate.py"><code>consolidate.py</code></a></td>
+<td>Two-speed memory: cheap capture while talking, heavy understanding after the call.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/embeddings.py"><code>embeddings.py</code></a></td>
+<td>Local multilingual embeddings for memory recall (no API, no GPU).</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/shortcuts.py"><code>shortcuts.py</code></a></td>
+<td>Learned shortcuts: skip the model for sentence shapes we&#39;ve already seen (no hand-written phrase lists, no</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/sessions.py"><code>sessions.py</code></a></td>
+<td>One conversation, shared across phone and desktop.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/context_ingest.py"><code>context_ingest.py</code></a></td>
+<td>Personal-context ingestion from the phone: contacts, SMS, call log, notifications, shared content and photos.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/mem0_bridge.py"><code>mem0_bridge.py</code></a></td>
+<td>Optional Mem0 search index. Facts and their validity still come from SQLite.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/seed.py"><code>seed.py</code></a></td>
+<td>Demo personal context, loaded once into an empty database (run <code>python -m app.seed --reset</code> to reload).</td>
+</tr>
+</tbody></table></div>
+<h3 id="reminders-and-scheduling">Reminders and scheduling</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Module</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/schedules.py"><code>schedules.py</code></a></td>
+<td>Reminders and scheduled tasks: things that happen LATER, on a clock.</td>
+</tr>
+</tbody></table></div>
+<h3 id="storage-config-housekeeping">Storage, config, housekeeping</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Module</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/db.py"><code>db.py</code></a></td>
+<td>SQLite persistence: entities, memories, tasks, agent runs, approvals, artifacts and the audit log.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/postgres.py"><code>postgres.py</code></a></td>
+<td>(no description)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/config.py"><code>config.py</code></a></td>
+<td>Runtime configuration. Everything is read from environment variables (.env at repo root).</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/events.py"><code>events.py</code></a></td>
+<td>Event bus. Every event is persisted (the audit log, PRD 13.5) and fanned out to live subscribers</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/blob/main/backend/app/maintenance.py"><code>maintenance.py</code></a></td>
+<td>Database hygiene: keep the audit trail useful and the database small, without ever deleting the user&#39;s own data.</td>
+</tr>
+</tbody></table></div>
+<h3 id="packages">Packages</h3>
+<ul>
+<li><a href="https://github.com/mugenkyou/Slipstream/tree/main/backend/app/agents"><code>agents/</code></a> : base, browser_agent, comms_agent, document_agent, email_agent, memory_agent, phone_agent, reminder_agent, research_agent, webjob_agent</li>
+<li><a href="https://github.com/mugenkyou/Slipstream/tree/main/backend/app/llm"><code>llm/</code></a> : base, claude_bedrock, openai_compat</li>
+</ul>
+<h2 id="surfaces">Surfaces</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Path</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>web/</code></td>
+<td>React app (Vite), built to <code>web/dist</code> and served by the backend at <code>/app2/</code>. Talk, Today, You, Activity, Trace, Evals.</td>
+</tr>
+<tr>
+<td><code>backend/app/static/overlay.html</code></td>
+<td>The notification bar&#39;s page, loaded by <code>desktop/the_slipstream.py</code> (a pywebview window).</td>
+</tr>
+<tr>
+<td><code>android/</code></td>
+<td>Kotlin app: a WebView of <code>/app2/?native=1</code> plus a native bridge (mic, phone control, sync).</td>
+</tr>
+<tr>
+<td><code>backend/voice_agent.py</code></td>
+<td>LiveKit live-voice worker (its own virtualenv).</td>
+</tr>
+<tr>
+<td><code>deploy/</code></td>
+<td>AWS (Oregon) Docker Compose stacks: single-user demo, and two-user Postgres staging.</td>
+</tr>
+</tbody></table></div>
+<h2 id="tests-and-evals">Tests and evals</h2>
+<p><code>cd backend &amp;&amp; .venv\Scripts\python -m pytest -q tests</code> (isolated temp database, all credentials blanked). Evals in <code>backend/eval/</code>
+(<code>python -m eval.agent_eval</code> checks the agent&#39;s first tool choice).</p>
+<h2 id="one-owner-of-the-mouse-and-keyboard">One owner of the mouse and keyboard</h2>
+<p><code>backend/app/pc/control.py</code> is the only gate to input. The native controller (<code>pc/windows.py</code>), screen clicking
+(<code>screen_click.py</code>) and Windows-MCP calls (<code>mcp_hub.py</code>) all run inside <code>control.drive()</code>, so two of them never
+type at once and Stop cuts off all of them. Windows-MCP is kept for what the native controller does not do (other
+apps&#39; windows, clipboard); its calls pass the same risk check as everything else. The two have not been benchmarked
+against each other.</p>
+
+</article>
+</main>
+
+<footer class="foot">
+  <div class="cols">
+    <div>
+      <h2>Say it, your PC does it.<br>Free and open source.</h2>
+      <img src="assets/slipstream-horizontal-dark.svg" alt="Slipstream" width="160" height="41" loading="lazy">
+      <p class="small">A voice and text agent for Windows, with an optional Android companion.</p>
+    </div>
+    <div><h3>Product</h3><ul><li><a href="features.html">Features</a></li><li><a href="companion.html">The companion</a></li><li><a href="android.html">Android companion</a></li><li><a href="how-it-works.html">How it works</a></li><li><a href="use-cases.html">Use cases</a></li><li><a href="compare.html">Compare</a></li><li><a href="install.html">Downloads</a></li></ul></div>
+    <div><h3>Documentation</h3><ul><li><a href="windows.html">Windows guide</a></li><li><a href="faq.html">FAQ</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="overview.html">Overview</a></li></ul></div>
+    <div><h3>Community</h3><ul><li><a href="https://github.com/mugenkyou/Slipstream">GitHub</a></li><li><a href="https://github.com/mugenkyou/Slipstream/issues">Issues</a></li><li><a href="contributing.html">Contributing notes</a></li><li><a href="windows.html#network-and-security">Privacy and network</a></li><li><a href="faq.html#q-memory">Where data is stored</a></li><li><a href="license.html">License (MIT)</a></li></ul></div>
+  </div>
+  <p class="legal">© 2026 Sachin Patel. MIT licensed. An independent project, not affiliated with the companies whose services it can connect to.</p>
+</footer>
+
+<script>
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+const press = (group, button) => group.forEach(b => b.setAttribute("aria-pressed", b === button));
+
+const moods = [...document.querySelectorAll("[data-mood]")];
+const showMood = button => {
+  press(moods, button);
+  const img = document.getElementById("mood-img");
+  const name = button.querySelector("b").textContent;
+  img.src = `assets/mascot/${button.dataset.mood}.${still.matches ? "png" : "svg"}`;
+  img.alt = `Dart, ${name.toLowerCase()}`;
+  document.getElementById("mood-name").textContent = name;
+  document.getElementById("mood-text").textContent = button.querySelector("small").textContent;
+};
+moods.forEach(b => b.addEventListener("click", () => showMood(b)));
+if (still.matches && moods.length) showMood(moods[0]);
+
+const cases = [...document.querySelectorAll("[data-case]")];
+cases.forEach(b => b.addEventListener("click", () => {
+  press(cases, b);
+  cases.forEach(c => document.getElementById(c.dataset.case).hidden = c !== b);
+}));
+
+document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent);
+    b.textContent = "Copied";
+  } catch {
+    b.textContent = "Select and copy";
+  }
+  setTimeout(() => b.textContent = "Copy", 2000);
+}));
+
+const slides = [...document.querySelectorAll(".rail li")], dots = [...document.querySelectorAll(".dots button")];
+const showSlide = i => {
+  slides.forEach((s, j) => {
+    // shortest way round, so there are always two slivers on each side
+    const d = ((j - i + slides.length + 2) % slides.length) - 2;
+    s.dataset.d = Math.abs(d);
+    s.style.order = d + 2;
+  });
+  press(dots, dots[i]);
+};
+slides.forEach((s, i) => s.addEventListener("click", () => showSlide(i)));
+dots.forEach((d, i) => d.addEventListener("click", () => showSlide(i)));
+showSlide(0);
+
+const openTarget = () => { const t = document.querySelector(location.hash.startsWith("#q-") ? location.hash : "#none"); if (t) t.open = true; };
+addEventListener("hashchange", openTarget); openTarget();
+
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", e => { if (e.target.closest("a")) menu.open = false; });
+document.addEventListener("keydown", e => { if (e.key === "Escape") menu.open = false; });
+</script>
+</body>
+</html>
