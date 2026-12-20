@@ -57,7 +57,7 @@ cd Slipstream
 install.bat
 ```
 
-It builds the environments, creates your settings file, puts a **Slipstream** icon on your Desktop and starts it. A small bar appears at the top right of your screen (or a round orb, if you choose that in the app). Node.js 20+ is needed only for the full web app.
+It builds the environments, creates your settings file, puts a **Slipstream** icon on your Desktop and starts it. A small island appears at the top centre of your screen (or a round orb, if you choose that in the app). Node.js 20+ is needed only for the full web app.
 
 ## What to say
 

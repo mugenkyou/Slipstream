@@ -22,37 +22,105 @@ from urllib.parse import urlsplit
 import webview
 
 import brand
+import island
+from island import H_MAX, PILL_H, W
 
 BACKEND = os.getenv("SLIPSTREAM_URL", f"http://127.0.0.1:{os.getenv('PORT', '8080')}").rstrip("/")
 TOKEN = os.getenv("APP_TOKEN", "")
 HEADERS = {"X-Equal-Token": TOKEN} if TOKEN else {}
-W, PILL_H = 440, 46
-H_COLLAPSED, H_MAX = PILL_H, 470
-RADIUS = 12                      # corner radius in CSS px; overlay.html uses the same value
-RIGHT_GAP, TOP_GAP = 16, 12      # the bar opens in the top-right corner, clear of the screen edge
+H_COLLAPSED = PILL_H
+TOP_GAP = 8                      # the island hangs from the top centre of the screen
+BACKGROUND = "#0B0D12"           # the window behind the page: the island is always dark
 
 
-def _shape(win: "webview.Window", sections: list[tuple[int, int]]) -> None:
-    """Clip the window to the pill (and the drop-down panel) so nothing but the bar shows on screen."""
+def _hwnd(win: "webview.Window") -> int:
+    import ctypes
+    try:
+        return int(win.native.Handle.ToInt64())
+    except Exception:                                   # not on the UI thread, or another GUI backend
+        return ctypes.windll.user32.FindWindowW(None, win.title)
+
+
+def _shape(win: "webview.Window", size: tuple[int, int]) -> None:
+    """Clip the window to the island, so nothing else shows or takes clicks."""
     try:
         import ctypes
         from ctypes import wintypes
         user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
-        hwnd = int(win.native.Handle.ToInt64()) if hasattr(win.native, "Handle") else user32.FindWindowW(None, win.title)
+        hwnd = _hwnd(win)
         rect = wintypes.RECT()
         user32.GetWindowRect(hwnd, ctypes.byref(rect))
-        s = (rect.right - rect.left) / W            # DPI scale (physical px per CSS px)
-        w = rect.right - rect.left
-        R = int(2 * RADIUS * s)                                            # same corner radius as the page's CSS
-        pill = gdi32.CreateRoundRectRgn(0, 0, w + 1, int(PILL_H * s) + 1, R, R)
-        for top, bottom in sections:
-            panel = gdi32.CreateRoundRectRgn(0, int(top * s), w + 1, int(bottom * s) + 1, R, R)
-            gdi32.CombineRgn(pill, pill, panel, 2)  # RGN_OR
-            gdi32.DeleteObject(panel)
-        if not user32.SetWindowRgn(hwnd, pill, True):
-            gdi32.DeleteObject(pill)
+        left, top, right, bottom, corner = island.region(*size, (rect.right - rect.left) / W)   # physical px per CSS px
+        shape = gdi32.CreateRoundRectRgn(left, top, right, bottom, corner, corner)
+        if not user32.SetWindowRgn(hwnd, shape, True):
+            gdi32.DeleteObject(shape)
     except Exception as e:
         print("shape:", e)
+
+
+NOACTIVATE, TOOLWINDOW, APPWINDOW = 0x08000000, 0x80, 0x40000
+
+
+def _exstyle(win: "webview.Window", add: int = 0, remove: int = 0) -> None:
+    try:
+        import ctypes
+        user32, hwnd = ctypes.windll.user32, _hwnd(win)
+        user32.SetWindowLongW(hwnd, -20, (user32.GetWindowLongW(hwnd, -20) | add) & ~remove)
+    except Exception as e:
+        print("window style:", e)
+
+
+def _dress(win: "webview.Window") -> None:
+    """No taskbar button, and a click does not take the keyboard from the app you are working in."""
+    try:
+        import ctypes
+        user32, hwnd = ctypes.windll.user32, _hwnd(win)
+        shown = user32.IsWindowVisible(hwnd)
+        if shown:
+            user32.ShowWindow(hwnd, 0)                     # the taskbar only notices a style change across a hide
+        _exstyle(win, NOACTIVATE | TOOLWINDOW, APPWINDOW)
+        if shown:
+            user32.ShowWindow(hwnd, 4)                     # SW_SHOWNOACTIVATE
+    except Exception as e:
+        print("window style:", e)
+
+
+def _work_area(hwnd: int, nearest: bool = True):
+    """(left, top, right, bottom) of the monitor the window is on; None if it is on no monitor and nearest is False."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Info(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("flags", wintypes.DWORD)]
+
+    user32 = ctypes.windll.user32
+    user32.MonitorFromWindow.restype = ctypes.c_void_p
+    monitor = user32.MonitorFromWindow(hwnd, 2 if nearest else 0)
+    if not monitor:
+        return None
+    info = Info(cbSize=ctypes.sizeof(Info))
+    user32.GetMonitorInfoW(ctypes.c_void_p(monitor), ctypes.byref(info))
+    return info.rcWork.left, info.rcWork.top, info.rcWork.right, info.rcWork.bottom
+
+
+def create_bar(webview_module, url: str, api: "SlipstreamApi", **extra):
+    """The island window, the same for the standalone bar and the desktop app (shell.py)."""
+    win = webview_module.create_window("Slipstream bar", url, width=W, height=H_COLLAPSED,
+                                       x=max(0, (api.screen_w - W) // 2), y=TOP_GAP, frameless=True, on_top=True,
+                                       transparent=False, background_color=BACKGROUND,   # shape = SetWindowRgn
+                                       easy_drag=False, resizable=False, shadow=False, min_size=(W, H_COLLAPSED), **extra)
+    api.win = win
+    win.expose(api.move_by, api.set_island, api.set_typing, api.watch_outside, api.give_back, api.open_link, api.set_state)
+
+    def shown() -> None:
+        if not api.dressed:
+            api.dressed = True
+            _dress(win)
+            threading.Thread(target=api.watch_focus, daemon=True).start()
+        _shape(win, api.size)
+
+    win.events.shown += shown
+    return win
 
 
 DESKTOP_DIR = pathlib.Path(__file__).resolve().parent
@@ -86,7 +154,11 @@ class SlipstreamApi:
         self.win: webview.Window | None = None
         self.screen_w = 1920
         self.screen_h = 1080
-        self.sections: list[tuple[int, int]] = []
+        self.size = (island.COMPACT_W, PILL_H)
+        self.morph = 0                        # number of the newest shape animation; older ones stop
+        self.outside = 0                      # number of the newest "watch for a click elsewhere"
+        self.dressed = False
+        self.other = None                      # the last window you used that was not the island
         self.visible = True
         self.orb = None                       # the round look: the mascot in a circle (orb.py)
         self.style = "bar"
@@ -129,25 +201,109 @@ class SlipstreamApi:
                 ("Quit Slipstream bar", False, quit_bar)]
 
     def move_by(self, dx: float, dy: float = 0) -> None:
-        """Free drag anywhere on screen, kept fully visible."""
-        w = self.win
-        if not w:
+        """Free drag anywhere, across monitors, kept fully on one of them."""
+        if not self.win:
             return
-        height = self.sections[-1][1] if self.sections else H_COLLAPSED
-        x = max(0, min(int(w.x + dx), self.screen_w - W))
-        y = max(0, min(int(w.y + dy), self.screen_h - height))
-        w.move(x, y)
+        import ctypes
+        from ctypes import wintypes
+        user32, hwnd = ctypes.windll.user32, _hwnd(self.win)
+        rect = wintypes.RECT()
+        user32.GetWindowRect(hwnd, ctypes.byref(rect))
+        width, height = rect.right - rect.left, rect.bottom - rect.top
+        x, y = int(rect.left + dx * width / W), int(rect.top + dy * width / W)
+        user32.SetWindowPos(hwnd, 0, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010)      # NOSIZE | NOZORDER | NOACTIVATE
+        x, y = island.keep_inside(x, y, width, height, _work_area(hwnd))
+        user32.SetWindowPos(hwnd, 0, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010)
 
-    def resize_sections(self, sections: list[list[int]]) -> None:
-        measured = [(top, bottom) for top, bottom in sections if PILL_H <= top < bottom <= H_MAX]
-        if not self.win or measured == self.sections:
+    def ensure_on_screen(self) -> None:
+        """A monitor was unplugged or changed: bring the island back."""
+        try:
+            import ctypes
+            from ctypes import wintypes
+            user32, hwnd = ctypes.windll.user32, _hwnd(self.win)
+            if _work_area(hwnd, nearest=False) is None:
+                rect = wintypes.RECT()
+                user32.GetWindowRect(hwnd, ctypes.byref(rect))
+                left, top, right, _ = _work_area(hwnd)
+                user32.SetWindowPos(hwnd, 0, (left + right - (rect.right - rect.left)) // 2, top + TOP_GAP, 0, 0, 0x0015)
+        except Exception as e:
+            print("position:", e)
+
+    def set_island(self, width: float, height: float) -> None:
+        """The page changed size: spring the visible shape to it."""
+        target = island.size(width, height)
+        if not self.win or target == self.size:
             return
-        self.sections = measured
-        height = measured[-1][1] if measured else H_COLLAPSED
-        if self.win.y + height > self.screen_h:
-            self.win.move(self.win.x, max(0, self.screen_h - height))
-        self.win.resize(W, height)
-        _shape(self.win, measured)
+        self.morph += 1
+        threading.Thread(target=self._morph, args=(self.morph, target), daemon=True).start()
+
+    def _morph(self, number: int, target: tuple[int, int]) -> None:
+        start = self.size
+        if target[1] > start[1]:
+            self.win.resize(W, target[1])                  # make room first; the shape hides what is not reached yet
+        for frame in island.frames(start, target) if _animations() else [target]:
+            if number != self.morph:
+                return
+            self.size = frame
+            _shape(self.win, frame)
+            time.sleep(1 / 60)
+        if number == self.morph:
+            self.win.resize(W, target[1])
+            _shape(self.win, target)
+
+    def set_typing(self, on: bool) -> None:
+        """Only while you type does the island take the keyboard."""
+        if not self.win:
+            return
+        if on:
+            import ctypes
+            _exstyle(self.win, remove=NOACTIVATE)
+            ctypes.windll.user32.SetForegroundWindow(_hwnd(self.win))
+        else:
+            _exstyle(self.win, add=NOACTIVATE)
+
+    def watch_focus(self) -> None:
+        import ctypes
+        user32 = ctypes.windll.user32
+        while True:
+            front = user32.GetForegroundWindow()
+            if front and front != _hwnd(self.win):
+                self.other = front
+            time.sleep(0.2)
+
+    def give_back(self) -> None:
+        """The web view takes the keyboard when clicked: hand it back to the app you were in."""
+        if not self.win or not self.other:
+            return
+        import ctypes
+        if ctypes.windll.user32.GetForegroundWindow() == _hwnd(self.win):
+            ctypes.windll.user32.SetForegroundWindow(self.other)
+
+    def watch_outside(self, on: bool) -> None:
+        """While you have the island open: a click anywhere else closes it (the page never sees those clicks)."""
+        self.outside += 1
+        if on and self.win:
+            threading.Thread(target=self._outside, args=(self.outside,), daemon=True).start()
+
+    def _outside(self, number: int) -> None:
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        user32.WindowFromPoint.restype = wintypes.HWND
+        user32.GetAncestor.restype = wintypes.HWND
+        user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+        was_down = True                                    # the click that opened it does not count
+        while number == self.outside and self.visible:
+            down = bool(user32.GetAsyncKeyState(1) & 0x8000)
+            if down and not was_down:
+                point = wintypes.POINT()
+                user32.GetCursorPos(ctypes.byref(point))
+                hit = user32.WindowFromPoint(point)
+                if not hit or user32.GetAncestor(hit, 2) != _hwnd(self.win):     # GA_ROOT
+                    self.win.run_js("window.islandOutside?.()")
+                    return
+            was_down = down
+            time.sleep(0.03)
 
     def open_link(self, url: str) -> bool:
         link = urlsplit(url)
@@ -185,8 +341,12 @@ class SlipstreamApi:
         if not self.win or self.visible == visible:
             return
         if visible:
+            import ctypes
+            before = ctypes.windll.user32.GetForegroundWindow()
             self.win.show()
-            _shape(self.win, self.sections)
+            if before:
+                ctypes.windll.user32.SetForegroundWindow(before)       # appearing never steals your typing
+            _shape(self.win, self.size)
             self.win.run_js("void window.resumeSlipstream?.()")
         else:
             try:
@@ -195,6 +355,18 @@ class SlipstreamApi:
                 self.win.hide()
         self.visible = visible
         self._apply_head()
+
+
+def _animations() -> bool:
+    """Windows Settings > Accessibility > Animation effects."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        on = wintypes.BOOL(1)
+        ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(on), 0)      # SPI_GETCLIENTAREAANIMATION
+        return bool(on.value)
+    except Exception:
+        return True
 
 
 def _follow_visibility(api: SlipstreamApi) -> None:
@@ -220,21 +392,8 @@ def _follow_visibility(api: SlipstreamApi) -> None:
             pass
         if api.win and api.visible:
             _keep_on_top(api.win)
+            api.ensure_on_screen()
         time.sleep(1)
-
-
-def _background() -> str:
-    """The bar window's colour before its page paints, so dark mode never flashes white."""
-    try:
-        with urllib.request.urlopen(urllib.request.Request(f"{BACKEND}/api/v1/ui", headers=HEADERS), timeout=3) as r:
-            theme = json.load(r).get("theme", "system")
-        if theme == "system":
-            import winreg
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as key:
-                theme = "light" if winreg.QueryValueEx(key, "AppsUseLightTheme")[0] else "dark"
-    except (OSError, ValueError):
-        theme = "light"
-    return "#121735" if theme == "dark" else "#FFFFFF"
 
 
 def _presence() -> None:
@@ -330,13 +489,7 @@ def main() -> None:
     except Exception:
         pass
     url = f"{BACKEND}/overlay?v={int(time.time())}" + (f"&token={TOKEN}" if TOKEN else "")      # fresh each start: no stale bar
-    win = webview.create_window("Slipstream", url, width=W, height=H_COLLAPSED,
-                                x=max(0, api.screen_w - W - RIGHT_GAP), y=TOP_GAP, frameless=True,   # top-right corner
-                                on_top=True, transparent=False, background_color=_background(),   # shape = SetWindowRgn, never a black backdrop
-                                easy_drag=False, resizable=False, shadow=False, focus=True, min_size=(W, H_COLLAPSED))
-    api.win = win
-    win.expose(api.move_by, api.resize_sections, api.open_link, api.set_state)
-    win.events.shown += lambda: _shape(win, api.sections)
+    win = create_bar(webview, url, api)
     try:
         from orb import Orb
         api.orb = Orb(lambda: api.head_click(True), diameter=58)
@@ -344,7 +497,6 @@ def main() -> None:
         print("round look unavailable:", exc)
 
     def started() -> None:
-        _shape(win, api.sections)
         _start_brand(api)
         threading.Thread(target=_hotkey, args=(api,), daemon=True).start()
         threading.Thread(target=_presence, daemon=True).start()

@@ -192,14 +192,7 @@ class App:
         except Exception:
             pass
         token = f"&token={bar.TOKEN}" if bar.TOKEN else ""
-        win = self.webview.create_window("Slipstream bar", f"{bar.BACKEND}/overlay?v={int(time.time())}{token}",
-                                         width=bar.W, height=bar.H_COLLAPSED, x=max(0, api.screen_w - bar.W - bar.RIGHT_GAP),
-                                         y=bar.TOP_GAP, frameless=True, on_top=True, background_color="#FFFFFF",
-                                         easy_drag=False, resizable=False, shadow=False, hidden=True,
-                                         min_size=(bar.W, bar.H_COLLAPSED))
-        api.win = self.bar = win
-        win.expose(api.move_by, api.resize_sections, api.open_link, api.set_state)
-        win.events.shown += lambda: bar._shape(win, api.sections)
+        win = self.bar = bar.create_bar(self.webview, f"{bar.BACKEND}/overlay?v={int(time.time())}{token}", api, hidden=True)
         try:
             from orb import Orb
             api.orb = Orb(lambda: api.head_click(True), diameter=58)

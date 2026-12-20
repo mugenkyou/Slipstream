@@ -85,26 +85,69 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #pill:is([data-working="true"], [data-mood="thinking"]) { border-color: #3D6BFF; box-shadow: inset 0 0 12px #3D6BFF45; }
 #pill:is([data-working="true"], [data-mood="thinking"]) #status { color: #1D34C9; }
 
-/* dark theme (Settings > Appearance): same brand tokens as the app */
-:root[data-theme="dark"] { color-scheme: dark; color: #F4F8FF; }
-:root[data-theme="dark"], :root[data-theme="dark"] body { background: #121735; }
-:root[data-theme="dark"] :is(#pill, #keyboardForm, #ask, #answer, #work, #target, .icon, #ask button) { background: #121735; border-color: #2c3466; color: #F4F8FF; }
-:root[data-theme="dark"] :is(#ask, #pill[data-working="true"], #pill[data-mood="thinking"]) { border-color: #3D6BFF; }
-:root[data-theme="dark"] :is(.icon[aria-pressed="true"], .icon[aria-expanded="true"], #ask button.yes, .handoff) { background: #3D6BFF; border-color: #3D6BFF; color: #fff; }
-:root[data-theme="dark"] :is(#hideSlipstream, #answer .close) { border-color: transparent; background: transparent; }
-:root[data-theme="dark"] :is(#target:hover, #hideSlipstream:hover, #answer .close:hover) { background: #1b2146; }
-:root[data-theme="dark"] :is(.step + .step, #agentLoad, .work-item + .work-item, #stepRows:not(:empty) + #jobRows:not(:empty)) { border-color: #2c3466; }
-:root[data-theme="dark"] :is(.step em, .step.failed .step-label, .work-detail, #agentLoad, #agentLoad b) { color: #a7afd2; }
-:root[data-theme="dark"] #pill:is([data-working="true"], [data-mood="thinking"]) #status { color: #8fabff; }
-:root[data-theme="dark"] .logo { background: #fff; border-radius: 3px; }
+/* ---- the island (the PC bar; the phone panel keeps its own look). Always dark, numbers match desktop/island.py ---- */
+#island { display: contents; }
+#toggle { flex: none; padding: 0; border: 0; background: none; display: grid; }
+#dots { display: none; }
+.detail { display: block; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cancel { margin-top: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px; border: 1px solid #c9c9d0; background: transparent; }
+body.island { color-scheme: dark; color: #F2F4F8; background: #0B0D12; }
+html:has(body.island) { background: #0B0D12; }
+body.island #island { display: block; box-sizing: border-box; width: 440px; margin: 0 auto; border-radius: 23px; max-height: 600px; overflow: hidden auto; box-shadow: inset 0 0 0 1px #262B37; }
+body.island[data-size="compact"] #island { width: 200px; }
+body.island[data-size="live"] #island { width: 340px; }
+body.island #island:hover { box-shadow: inset 0 0 0 1px #3A4152; }
+body.island :is(#pill, #keyboardForm, #ask, #answer, #work) { margin: 0; border: 0; border-radius: 0; background: transparent; color: inherit; box-shadow: none; }
+body.island :is(#ask, #keyboardForm, #answer, #work) { border-top: 1px solid #222734; }
+body.island :is(#ask, #keyboardForm, #answer, #work):not([hidden]) { animation: reveal .22s ease both; }
+body.island #work.fold { animation: workup .3s cubic-bezier(.4,0,.6,1) both; }
+@keyframes reveal { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+body.island #pill { height: 46px; padding: 0 8px 0 10px; gap: 7px; }
+body.island :is(.icon, #target, #ask button, .cancel) { background: #171B25; border-color: #2A303F; color: #F2F4F8; }
+body.island :is(.icon:hover, #target:hover, #ask button:hover, .cancel:hover) { background: #222836; }
+body.island :is(.icon[aria-pressed="true"], .icon[aria-expanded="true"], #ask button.yes, .handoff) { background: #3D6BFF; border-color: #3D6BFF; color: #fff; }
+body.island :is(#hideSlipstream, #answer .close) { background: transparent; border-color: transparent; }
+body.island :is(button, input):focus-visible { outline: 2px solid #6F92FF; outline-offset: 1px; }
+body.island .icon { width: 30px; height: 30px; }
+body.island #mic[aria-pressed="true"] { box-shadow: 0 0 0 3px #3D6BFF33; }
+body.island #status { font-size: 13px; }
+body.island[data-size="compact"] :is(#target, #thread, #used, #keyboard, #stopAll, #hideSlipstream, #stepMark) { display: none; }
+body.island[data-size="compact"] #status { color: #9AA3B8; font-size: 12px; }
+body.island[data-size="live"] :is(#target, #used, #keyboard, #hideSlipstream) { display: none; }
+body.island:not([data-mood="listening"], [data-mood="speaking"]) #thread { display: none; }
+body.island #thread { width: 56px; }
+body.island:is([data-state="thinking"], [data-state="working"]) #dots { display: inline-flex; gap: 3px; flex: none; }
+#dots i { width: 5px; height: 5px; border-radius: 50%; background: #6F92FF; animation: blink 1.2s ease-in-out infinite; }
+#dots i:nth-child(2) { animation-delay: .2s; }
+#dots i:nth-child(3) { animation-delay: .4s; }
+body.island.folded :is(#answer, #work, #keyboardForm) { display: none; }
+body.island #ask { height: auto; padding: 12px 14px; flex-wrap: wrap; justify-content: flex-end; }
+body.island #ask .asktext { flex: 1 1 100%; max-height: 150px; overflow: auto; }
+body.island #ask strong { font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
+body.island #ask .detail { color: #9AA3B8; margin-top: 4px; }
+body.island #ask.error strong { color: #FF7A8C; }
+body.island #askInput { flex: 1 1 100%; color: #F2F4F8; border-bottom: 1px solid #2A303F; padding: 4px 0; }
+body.island :is(#message, #askInput)::placeholder { color: #6E778D; }
+body.island #answer { padding: 11px 36px 11px 16px; max-height: 200px; }
+body.island #work { padding: 6px 16px 10px; max-height: 270px; }
+body.island :is(.step + .step, #agentLoad, .work-item + .work-item, #stepRows:not(:empty) + #jobRows:not(:empty)) { border-color: #222734; }
+body.island :is(.step em, .step.failed .step-label, .work-detail, #agentLoad, #agentLoad b) { color: #9AA3B8; }
+body.island .logo { background: #fff; border-radius: 3px; }
+body.island #pill #status { color: #F2F4F8; }
+body.island[data-size="compact"] #pill #status { color: #9AA3B8; }
+body.island .light { box-shadow: 0 0 0 1px #ffffff55; }
+body.island ::-webkit-scrollbar { width: 0; }
+@media (prefers-reduced-motion: reduce) { body.island * { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
+<div id="island">
 <div id="pill" title="Drag to move">
-  <span id="face" aria-hidden="true"><img class="on" src="/brand/avatar-idle-transparent.svg" alt=""><img alt=""></span>
+  <button type="button" id="toggle" aria-label="Expand Slipstream" aria-expanded="false"><span id="face" aria-hidden="true"><img class="on" src="/brand/avatar-idle-transparent.svg" alt=""><img alt=""></span></button>
   <button type="button" id="target" title="Where Slipstream acts: click to switch between PC and Phone" aria-label="Act on PC or phone"><i class="tdot"></i><span id="targetName">PC</span></button>
   <canvas id="thread" width="156" height="56" aria-hidden="true"></canvas>
   <span id="stepMark" hidden><i class="light running"></i><img class="logo" alt="" hidden></span>
+  <span id="dots" aria-hidden="true"><i></i><i></i><i></i></span>
   <div id="status" role="status">Mic muted</div>
   <span id="used" hidden></span>
   <button type="button" class="icon" id="mic" aria-label="Unmute microphone" aria-pressed="false" title="Unmute microphone (Ctrl+Space)">
@@ -124,6 +167,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 </form>
 <section id="answer" aria-label="Answer" aria-live="polite" hidden></section>
 <section id="work" aria-label="Task progress" aria-live="polite" hidden><div id="agentLoad" hidden></div><div id="stepRows"></div><div id="jobRows"></div></section>
+</div>
 <script>
 "use strict";
 const $ = (selector) => document.querySelector(selector);
@@ -183,12 +227,14 @@ function post(path, data, extraHeaders, timeout) {
   return api(path, { method: "POST", headers: { "Content-Type": "application/json", ...extraHeaders }, body: JSON.stringify(data) }, timeout);
 }
 
-const th = { mood: "idle", level: 0, target: 0, t: 0 };
-function draw() {
+const th = { mood: "idle", level: 0, target: 0, t: 0, frame: 0 };
+function draw() {                                        // runs only while you or Slipstream are talking
+  th.frame = 0;
+  if (th.mood !== "listening" && th.mood !== "speaking") return;
   const c = $("#thread"), g = c.getContext("2d"), W = c.width, Hh = c.height;
   th.level += (th.target - th.level) * 0.25; th.t += 0.016;
   const sp = { idle: 1.4, listening: 3.2, thinking: 5.5, speaking: 3.4, needs: 2 }[th.mood] || 1.4;
-  const base = { idle: Hh * .03, listening: Hh * .05, thinking: Hh * .1, speaking: Hh * .05, needs: Hh * .08 }[th.mood] || Hh * .03;
+  const base = th.mood === "speaking" ? Hh * .05 : 0;            // listening: flat until the microphone really hears something
   g.clearRect(0, 0, W, Hh);
   const n = th.mood === "idle" ? 2 : 3;
   for (let i = 0; i < n; i++) {
@@ -197,9 +243,8 @@ function draw() {
       const y = Hh / 2 + A * env * Math.sin(u * (8 + i * 1.7) + th.t * (sp + i * .6) + i * 1.3); const x = 4 + u * (W - 8); k ? g.lineTo(x, y) : g.moveTo(x, y); }
     g.strokeStyle = `rgba(61,107,255,${.95 - i * .25})`; g.lineWidth = i ? 1.6 : 2.6; g.lineCap = "round"; g.stroke();
   }
-  requestAnimationFrame(draw);
+  th.frame = requestAnimationFrame(draw);
 }
-requestAnimationFrame(draw);
 // Where actions happen (PC or phone), the same choice as the web app and the phone: click to switch.
 const targetBtn = $("#target");
 let targetNow = "";
@@ -215,12 +260,6 @@ targetBtn.addEventListener("click", async () => {
   catch { /* keep the old choice */ }
 });
 loadTarget(); setInterval(loadTarget, 6000);
-const systemDark = matchMedia("(prefers-color-scheme: dark)");
-let themeChoice = "system";
-function showTheme() { document.documentElement.dataset.theme = themeChoice === "system" ? (systemDark.matches ? "dark" : "light") : themeChoice; }
-async function loadTheme() { try { themeChoice = (await (await api("/api/v1/ui")).json()).theme || "system"; showTheme(); } catch { /* offline */ } }
-systemDark.addEventListener("change", showTheme);
-loadTheme(); setInterval(loadTheme, 4000);
 let settleTimer = null;
 function showUsed(rows) {                                // the services behind the message, as small colored logos
   const box = $("#used");
@@ -235,15 +274,20 @@ function showUsed(rows) {                                // the services behind 
   box.hidden = !seen.size;
 }
 function status(text, mood) {
+  // an open error keeps saying so: the resting messages wait until you dismiss it
+  if (mood === "idle" && /^(Mic muted|Listening)$/.test(text) && !$("#ask").hidden && $("#ask").className === "error") return;
   clearTimeout(settleTimer);
   $("#status").textContent = text;
   if (mood === "thinking" || mood === "listening") showUsed([]);
-  if (mood === "idle" && text.length > 12) {            // an answer stays about 12 s, then the pill is ready again
+  if (mood === "idle" && text.length > 12 && !text.startsWith("⚠")) {     // errors stay until you act            // an answer stays about 12 s, then the pill is ready again
     settleTimer = setTimeout(() => { if (!busy && !playback && !asking) { showUsed([]); status(micOn ? "Listening" : "Mic muted", micOn ? "listening" : "idle"); } }, 12000);
   }
   if (mood) {
     th.mood = mood;
     $("#pill").dataset.mood = mood;
+    document.body.dataset.mood = mood;
+    if (!th.frame && (mood === "listening" || mood === "speaking")) th.frame = requestAnimationFrame(draw);
+    queueMicrotask(sizeBar);
   }
   headReport();
   brandReport();
@@ -272,6 +316,7 @@ function brandReport() {
   try { state = brandState(); } catch { return; }                // still loading
   if (state === brandReport.last) return;
   document.body.dataset.state = state;
+  queueMicrotask(sizeBar);
   showFace(state);
   if (native()?.set_state) { brandReport.last = state; native().set_state(state); }
 }
@@ -294,8 +339,14 @@ async function moveBar() {
   finally { dragPending = false; }
   if (dragX || dragY) requestAnimationFrame(moveBar);
 }
+let pressed = null;
 $("#pill").addEventListener("mousedown", (event) => {
-  if (!event.target.closest("button")) down = { x: event.screenX, y: event.screenY };
+  pressed = { x: event.screenX, y: event.screenY };
+  if (!event.target.closest("button")) down = pressed;
+});
+$("#pill").addEventListener("click", (event) => {             // a click (not a drag) opens or closes the island
+  if (event.target.closest("button") || !pressed || Math.abs(event.screenX - pressed.x) + Math.abs(event.screenY - pressed.y) > 3) return;
+  if (!interrupt()) setOpen(layout() !== "open");
 });
 addEventListener("mousemove", (event) => {
   if (!down) return;
@@ -311,7 +362,33 @@ addEventListener("mouseup", () => { down = null; });
 // ---- approvals right in the bar: the request, and the decision, without opening the app ----
 let asking = null;
 const clip = (text, n) => (text && text.length > n ? text.slice(0, n - 1) + "…" : text || "");
+const ISLAND = !IN_BUBBLE;
+document.body.classList.toggle("island", ISLAND);
+let opened = false;                                          // you opened it yourself
+function setOpen(open) {
+  opened = open;
+  document.body.classList.toggle("folded", !open);          // closing hides progress and answers, never a question
+  native()?.watch_outside?.(open);
+  if (!open && !$("#keyboardForm").hidden) setKeyboard(false);
+  sizeBar();
+}
+window.islandOutside = () => setOpen(false);
+function layout() {                                          // compact when resting, live while something happens, open for panels
+  const folded = document.body.classList.contains("folded");
+  const panels = !$("#ask").hidden || (!folded && ["#keyboardForm", "#answer", "#work"].some((id) => !$(id).hidden));
+  const state = document.body.dataset.state || "idle";
+  const size = opened || panels ? "open" : state !== "idle" || document.body.dataset.mood === "speaking" ? "live" : "compact";
+  document.body.dataset.size = size;
+  $("#toggle").setAttribute("aria-expanded", String(size === "open"));
+  return size;
+}
 function sizeBar() {
+  if (ISLAND) {
+    layout();
+    const box = $("#island");
+    native()?.set_island?.(box.offsetWidth, box.offsetHeight);
+    return;
+  }
   const sections = ["#ask", "#keyboardForm", "#answer", "#work"].map($).filter((el) => !el.hidden).map((el) => {
     const rect = el.getBoundingClientRect();
     return [Math.round(rect.top), Math.round(rect.bottom)];
@@ -322,7 +399,7 @@ function sizeBar() {
 const jobs = new Map();
 function trackJob(task, id = task.id) {
   if (!id) return;
-  jobs.set(id, { ...jobs.get(id), ...task });
+  jobs.set(id, { ...jobs.get(id), ...task, id });
   if (!active.has(task.status)) setTimeout(() => { if (jobs.delete(id)) renderJobs(); }, 20000);   // finished work folds away
   while (jobs.size > 5) {
     const finished = [...jobs].find(([, job]) => !active.has(job.status));
@@ -346,6 +423,16 @@ function renderJobs() {
       SYNTHESIZING: "Preparing the result…", COMPLETED: "Done", FAILED: "Couldn’t finish", CANCELLED: "Stopped",
     })[job.status] || job.status;
     row.append(title, detail);
+    if (active.has(job.status)) {
+      const stop = document.createElement("button");
+      stop.type = "button"; stop.className = "cancel"; stop.textContent = "Cancel";
+      stop.onclick = async () => {
+        stop.disabled = true;
+        try { await post(`/api/v1/tasks/${encodeURIComponent(job.id)}/cancel`, {}); trackJob({ ...job, status: "CANCELLED" }, job.id); }
+        catch (error) { detail.textContent = "Couldn’t cancel: " + error.message; stop.disabled = false; }
+      };
+      row.append(stop);
+    }
     panel.append(row);
   }
   $("#pill").dataset.working = String([...jobs.values()].some((job) => active.has(job.status)));
@@ -410,7 +497,7 @@ function feedRows(d) {
       sources: [...work.sources, ...st.sources].slice(-4), state: running.length ? "running" : st.state });
   }
   const agents = d.agents.map((a) => ({ state: !TERMINAL.has(a.status) ? (a.status === "QUEUED" ? "queued" : "running") : a.status === "COMPLETED" ? "done" : "failed",
-    label: `${a.role_label} agent`, color: a.color, logo: a.logo, detail: "" }));
+    label: `${a.role_label} agent` + (!TERMINAL.has(a.status) && a.operation ? ` · ${a.operation}` : a.status === "FAILED" ? " · failed" : a.status === "CANCELLED" ? " · stopped" : ""), color: a.color, logo: a.logo, detail: "" }));
   return [...steps, ...agents];
 }
 function renderSteps() {
@@ -431,7 +518,7 @@ function renderSteps() {
     (feed.seen ||= new Set()).add(key);
     const light = document.createElement("i");
     light.className = `light ${r.state}`;
-    light.style.setProperty("--brand", r.color || "#111");
+    light.style.setProperty("--brand", r.color || "#6F92FF");
     el.append(light);
     if (r.logo) { const img = new Image(); img.className = "logo"; img.alt = ""; img.src = logoSrc(r.logo); el.append(img); }
     const label = document.createElement("span");
@@ -449,7 +536,7 @@ function renderSteps() {
   const mark = $("#stepMark");
   mark.hidden = !now || !!asking;
   if (now && !asking) {                                   // the pill itself shows the step that is running right now
-    mark.querySelector(".light").style.setProperty("--brand", now.color || "#111");
+    mark.querySelector(".light").style.setProperty("--brand", now.color || "#6F92FF");
     const img = mark.querySelector("img");
     img.hidden = !now.logo;
     if (now.logo) img.src = logoSrc(now.logo);
@@ -492,34 +579,50 @@ async function usedNow() {                               // after the answer: lo
     showUsed(feedRows(d));
   } catch { /* the message alone is fine */ }
 }
+function askText(title, lines) {
+  const box = document.createElement("div"); box.className = "asktext";
+  const head = document.createElement("strong"); head.id = "askText"; head.textContent = title; box.append(head);
+  for (const line of lines) { const p = document.createElement("span"); p.className = "detail"; p.textContent = line; box.append(p); }
+  return box;
+}
+function askLines(a) {                                      // what exactly would happen, from the request itself
+  const fields = Object.entries(a.payload || {}).filter(([k, v]) => !/^(id|brand|color|logo)$|_id$/.test(k) && ["string", "number"].includes(typeof v) && String(v));
+  return [a.target && `To: ${a.target}`, ...fields.slice(0, 4).map(([k, v]) => `${k.replace(/_/g, " ")}: ${clip(String(v), 200)}`), a.risk && `Risk: ${a.risk}`].filter(Boolean);
+}
 function showAsk(a) {
   asking = a;
   const box = $("#ask");
   const options = (a.options || []).slice(0, 3);
   const free = a.kind === "clarification" && !(a.options || []).length;
-  box.innerHTML = "";
-  const label = document.createElement(free ? "input" : "span");
-  if (free) { label.id = "askInput"; label.placeholder = clip(a.title, 40); label.setAttribute("aria-label", a.title); }
-  else { label.id = "askText"; label.textContent = clip(a.title, 64); label.title = a.title; }
-  if (!options.length || free) box.append(label);          // with options the question is the status line: the row is for buttons
+  box.replaceChildren(askText(a.title, askLines(a)));
+  box.className = "";
+  const label = document.createElement("input");
+  if (free) { label.id = "askInput"; label.placeholder = "Type your answer"; label.setAttribute("aria-label", a.title); label.onpointerdown = () => native()?.set_typing?.(true); box.append(label); }
   const btn = (text, cls, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = text; if (cls) b.className = cls; b.onclick = fn; box.append(b); };
   if (options.length) { options.forEach((o, i) => btn(clip(o.label, options.length > 2 ? 14 : 22), i ? "" : "yes", () => decideAsk(true, o.id))); btn("Later", "", () => decideAsk(false)); }
   else if (free) { btn("Send", "yes", () => decideAsk(true, null, label.value.trim())); btn("Skip", "", () => decideAsk(false)); }
-  else { btn("Decline", "", () => decideAsk(false)); btn("Approve", "yes", () => decideAsk(true)); }
+  else { btn("Reject", "", () => decideAsk(false)); btn("Approve", "yes", () => decideAsk(true)); }
   if (a.logo) {                                             // whose approval it is: the service's logo and its light
     const mark = document.createElement("span"); mark.className = "askmark";
-    const light = document.createElement("i"); light.className = "light running"; light.style.setProperty("--brand", a.color || "#111");
+    const light = document.createElement("i"); light.className = "light running"; light.style.setProperty("--brand", a.color || "#6F92FF");
     const img = new Image(); img.className = "logo"; img.alt = ""; img.src = logoSrc(a.logo);
-    mark.append(light, img); box.prepend(mark);
+    mark.append(light, img, " "); box.querySelector("#askText").prepend(mark);
   }
   box.hidden = false;
+  status("Needs your OK", "needs");
   sizeBar();
-  status(options.length ? clip(a.title, 40) : "Needs your OK", "needs");
-  if (free) label.focus();
 }
 function hideAsk() {
   asking = null; $("#ask").hidden = true;
+  native()?.set_typing?.(false);
   sizeBar();
+}
+async function loadPending() {                            // a question raised while the island was hidden or offline
+  if (asking || paused) return;
+  try {
+    const rows = await (await api("/api/v1/approvals?status=pending")).json();
+    if (!asking && rows.length) showAsk(rows[rows.length - 1]);        // the oldest first
+  } catch { /* offline */ }
 }
 async function decideAsk(approved, choice, value) {
   const a = asking; if (!a) return;
@@ -527,15 +630,23 @@ async function decideAsk(approved, choice, value) {
   try {
     await post(`/api/v1/approvals/${a.id}/decision`, { approved, choice: choice || null, payload: value ? { value } : null });
     status(approved ? "Done, carrying on" : "Okay, not doing that", "idle");
-  } catch (error) { status(error.message, "idle"); }
+  } catch (error) { status("⚠ " + clip(error.message, 40), "idle"); }
+  void loadPending();
 }
 
 function setKeyboard(open) {
+  if (open) document.body.classList.remove("folded");
+  native()?.set_typing?.(open);
   $("#keyboardForm").hidden = !open;
   $("#keyboard").setAttribute("aria-expanded", String(open));
   sizeBar();
   if (open) $("#message").focus();
 }
+addEventListener("pointerup", () => setTimeout(() => {          // a click must not leave the keyboard here
+  if ($("#keyboardForm").hidden && document.activeElement?.tagName !== "INPUT") native()?.give_back?.();
+}, 60));
+$("#toggle").onclick = () => setOpen(layout() !== "open");
+if (ISLAND) { new ResizeObserver(() => sizeBar()).observe($("#island")); addEventListener("pywebviewready", () => sizeBar()); }
 $("#keyboard").onclick = () => setKeyboard($("#keyboardForm").hidden);
 $("#message").addEventListener("keydown", (event) => { if (event.key === "Escape") setKeyboard(false); });
 
@@ -691,8 +802,7 @@ function interrupt() {                                   // manual stop: click t
   if (micOn) status("Listening", "listening");
   return true;
 }
-$("#status").addEventListener("click", interrupt);
-addEventListener("keydown", (e) => { if (e.key === "Escape") interrupt(); });
+addEventListener("keydown", (e) => { if (e.key === "Escape" && !interrupt()) setOpen(false); });
 let hold = false, holdStarted = 0;
 function listen(samples) {
   if (!stream) return;
@@ -880,6 +990,8 @@ async function runTurn(input, spoken) {
   if (turnTask) oldTasks.add(turnTask);
   turnTask = null;
   showAnswer("");
+  document.body.classList.remove("folded");
+  if (!asking) $("#ask").hidden = true;                  // an old error makes way for the new request
   playback?.stop();                                      // a newer request cuts off the old answer
   if (asking) {                                          // a new request answers an old question with "not now"
     const old = asking; hideAsk();
@@ -1007,20 +1119,20 @@ function spokenShort(reply) {                             // speak one or two sh
   const m = r.match(/^[\s\S]{20,170}?[.!?।](?=\s|$)/);
   return m ? m[0] : r.slice(0, 160).replace(/\s+\S*$/, "") + ".";
 }
-function showError(message) {                             // one short line and a Retry button, never paragraphs
+function showError(message) {                             // stays until you dismiss it or ask something else
   tr("ui.error", { message: (message || "").slice(0, 160), retry: !!lastText });
-  status("⚠ " + clip(message || "Something went wrong", 26), "idle");
-  if (asking || !lastText) return;
+  status("⚠ " + clip(message || "Something went wrong", 40), "idle");
+  if (asking) return;
   const box = $("#ask");
-  box.replaceChildren();
-  const label = document.createElement("span"); label.id = "askText"; label.textContent = "Didn't work"; box.append(label);
-  const again = document.createElement("button"); again.type = "button"; again.className = "yes"; again.textContent = "Retry";
-  again.onclick = () => { tr("ui.retry", { text: lastText.slice(0, 80) }); box.hidden = true; sizeBar(); void runTurn(lastText, false); };
-  const close = document.createElement("button"); close.type = "button"; close.textContent = "×";
-  close.onclick = () => { box.hidden = true; sizeBar(); };
-  box.append(again, close);
+  const acted = feed.rows.some((r) => r.state === "done");       // something already happened: repeating it may not be safe
+  box.className = "error";
+  box.replaceChildren(askText(message || "Something went wrong", acted ? ["Some steps already ran, so check before asking again."] : []));
+  const btn = (text, cls, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = text; if (cls) b.className = cls; b.onclick = fn; box.append(b); };
+  const close = () => { box.hidden = true; status(micOn ? "Listening" : "Mic muted", micOn ? "listening" : "idle"); sizeBar(); };
+  btn("Dismiss", "", close);
+  btn("Details", "", () => native()?.open_link(location.origin + "/app2/#activity"));
+  if (lastText && !acted) btn("Retry", "yes", () => { tr("ui.retry", { text: lastText.slice(0, 80) }); close(); void runTurn(lastText, false); });
   box.hidden = false; sizeBar();
-  setTimeout(() => { if (!asking && !box.hidden && box.contains(again)) { box.hidden = true; sizeBar(); } }, 9000);
 }
 function noteMedia(task, asked) {                      // Slipstream just started a video or song: see addressed()
   const spoken = task?.result?.spoken || "";
@@ -1033,9 +1145,17 @@ async function showResult(result) {
   const reply = result.result?.spoken || result.error || (result.status === "WAITING_DEVICE" ? "Queued for the device" : "");
   tr("ui.finish", { status: result.status, failed, reply: (reply || "").slice(0, 120) });
   if (failed) showError(result.error || "Couldn't finish");
-  else status("✓ " + (shortLine(reply) || "Done"), "idle");   // a tick and a few words; the steps showed what happened
+  else {
+    status("✓ " + (shortLine(reply) || "Done"), "idle");     // a tick and a few words
+    if (reply && reply.length > 28) {                        // the full result, folding away unless you are reading it
+      showAnswer(reply);
+      const mine = turnNumber;
+      const fold = () => { if (mine !== turnNumber) return; if ($("#island").matches(":hover")) setTimeout(fold, 4000); else showAnswer(""); };
+      setTimeout(fold, 14000);
+    }
+    settleSoon(4000);
+  }
   void usedNow();
-  settleSoon(4000);
   // Slipstream always answers out loud (18 Dec: the user wants it to talk back after actions too, not only questions).
   const asked = /^\s*(?:hey\s+slip\s*stream[\s,]*)?(?:what|what's|whats|why|how|who|when|where|which|is|are|can|could|should|do|does|did|tell|explain|summari[sz]e|read|give me|any)\b|\?\s*$/i.test(lastText || "");
   tr("ui.speak", { asked, text: (lastText || "").slice(0, 60) });
@@ -1102,11 +1222,12 @@ async function speakReply(text, language) {
 window.pauseSlipstream = () => {
   paused = true;
   showAnswer("");
+  setOpen(false);
   muteSlipstream();
   playback?.stop();
   setKeyboard(false);
 };
-window.resumeSlipstream = () => { paused = false; sizeBar(); };
+window.resumeSlipstream = () => { paused = false; sizeBar(); void loadPending(); };
 $("#stopAll").onclick = async (event) => {
   event.stopPropagation();
   interrupt();                                              // silence the voice first, then stop the work
@@ -1135,6 +1256,7 @@ function connect() {
   const suffix = token ? "?token=" + encodeURIComponent(token) : "";
   const ws = new WebSocket((window.__API || location.origin).replace(/^http/, "ws") + "/api/v1/stream" + suffix);
   ws.onopen = async () => {
+    void loadPending();
     try {
       const tasks = await (await api("/api/v1/tasks?current_session=true&limit=12")).json();
       for (const task of [...tasks].reverse()) {
@@ -1150,7 +1272,11 @@ function connect() {
       feed.tail = true; feed.rows = []; feed.seen = new Set(); feed.since = (event.ts || Date.now() / 1000) - 0.5; pollFeed();
     }
     if (event.type === "approval.requested") showAsk(event.data);       // approvals always reach the user
-    else if (event.type === "approval.decided" && asking && event.data.id === asking.id) hideAsk();
+    else if (/^approval\.(decided|expired|orphaned)$/.test(event.type) && asking && event.data.id === asking.id) {
+      hideAsk();
+      if (event.type !== "approval.decided") status("That request expired · nothing was done", "idle");
+      void loadPending();
+    }
     else if (event.type === "task.status" && (jobs.has(event.task_id) ||
       (event.data.source === "background" && event.data.origin_device !== "phone"))) trackJob(event.data, event.task_id);
     else if (event.type === "agent.progress" && jobs.has(event.task_id)) trackJob(event.data, event.task_id);

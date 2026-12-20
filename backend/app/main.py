@@ -88,7 +88,7 @@ async def lifespan(app: FastAPI):
         mcp_hub.start()          # PC control (Windows-MCP) and any MCP servers in mcp_servers.json, in the background
         if not mcp_hub._under_tests() and slipstream.available() and slipstream.visible() and not slipstream.running():
             try:
-                slipstream.set_visible(True)   # open Slipstream bar in the top-right corner with the app (unless the user switched it off)
+                slipstream.set_visible(True)   # open Slipstream bar at the top of the screen with the app (unless the user switched it off)
             except OSError:
                 log.warning("Slipstream bar could not start")
     maintenance = [] if staging else [asyncio.create_task(consolidate.scheduler()),   # consolidates quiet conversations
