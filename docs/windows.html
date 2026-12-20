@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Windows guide | Slipstream</title>
+<meta name="description" content="Install, run, fix and remove Slipstream on Windows.">
+<link rel="canonical" href="https://mugenkyou.github.io/Slipstream/windows.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Slipstream">
+<meta property="og:title" content="Windows guide | Slipstream">
+<meta property="og:description" content="Install, run, fix and remove Slipstream on Windows.">
+<meta property="og:url" content="https://mugenkyou.github.io/Slipstream/windows.html">
+<meta property="og:image" content="https://mugenkyou.github.io/Slipstream/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#10182c">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav">
+  <div class="bar">
+    <a class="brand" href="./"><img src="assets/slipstream-horizontal.svg" alt="Slipstream home" width="148" height="38"></a>
+    <nav class="links" aria-label="Main">
+      <a href="features.html">Features</a><a href="how-it-works.html">How it works</a><a href="use-cases.html">Use cases</a><a href="compare.html">Compare</a><a href="android.html">Android</a><a href="faq.html">FAQ</a>
+    </nav>
+    <div class="actions">
+      <a class="btn ghost" href="https://github.com/mugenkyou/Slipstream">GitHub</a>
+      <a class="btn hot" href="install.html">Install<span class="long">on Windows</span></a>
+      <details class="menu">
+        <summary>Menu</summary>
+        <nav aria-label="Mobile"><a href="features.html">Features</a><a href="how-it-works.html">How it works</a><a href="use-cases.html">Use cases</a><a href="compare.html">Compare</a><a href="android.html">Android</a><a href="faq.html">FAQ</a><a href="https://github.com/mugenkyou/Slipstream">GitHub</a></nav>
+      </details>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="frame">
+<article class="sec doc">
+<h1 id="slipstream-on-windows-install-run-fix-remove">Slipstream on Windows: install, run, fix, remove</h1>
+<h2 id="requirements">Requirements</h2>
+<p>Windows 10 or 11, Python 3.11 or newer, Git. Node.js 20+ builds the web app. A microphone is needed only for voice.</p>
+<h2 id="install-upgrade-uninstall">Install, upgrade, uninstall</h2>
+<pre><code class="language-bat">powershell -ExecutionPolicy Bypass -File install.ps1            :: add -Voice for hands-free voice
+git pull &amp;&amp; powershell -ExecutionPolicy Bypass -File install.ps1 :: upgrade (quit Slipstream first)
+powershell -ExecutionPolicy Bypass -File uninstall.ps1          :: keeps .env, memory and data
+</code></pre>
+<p><code>-NoShortcut</code> and <code>-NoStart</code> skip the Desktop shortcut and the launch. <code>uninstall.ps1 -RemoveData</code> also deletes your
+keys, memory and voiceprint, after you type <code>DELETE</code>. To back up, copy <code>.env</code> and <code>backend\data</code>.</p>
+<h2 id="voice">Voice</h2>
+<p>Run <code>desktop\voice\.venv\Scripts\python desktop\voice\daemon.py</code> while Slipstream is running.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Want</th>
+<th>Do</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Speak a request</td>
+<td>&quot;Hey Slipstream, ...&quot;</td>
+</tr>
+<tr>
+<td>Interrupt a reply</td>
+<td>start with the name, or say &quot;stop&quot;</td>
+</tr>
+<tr>
+<td>Microphone off until you ask</td>
+<td><code>--push-to-talk</code></td>
+</tr>
+<tr>
+<td>Answer only your voice</td>
+<td><code>--enroll</code> once; <code>--forget-voice</code> removes it</td>
+</tr>
+<tr>
+<td>Natural voice</td>
+<td>set <code>VOICE_TTS=kokoro</code>. It is slow on a CPU: about 3 s for each second of speech</td>
+</tr>
+</tbody></table></div>
+<p>Speech is recognised on this PC. The speech and Voice ID models download on first use and are checked against a
+pinned SHA-256. Voice ID is a convenience filter, not a password: a recording of you can pass it, and it never
+approves anything. Hindi and Telugu (<code>VOICE_LANGUAGE=hi</code> or <code>te</code>) are untested.</p>
+<p><strong>Microphone problems:</strong> allow desktop apps under Settings &gt; Privacy &amp; security &gt; Microphone. If it misses quiet
+speech, lower <code>VOICE_THRESHOLD</code> (default 0.012); if noise triggers it, raise it.</p>
+<h2 id="desktop-control-and-safety">Desktop control and safety</h2>
+<p>Slipstream can work inside apps. One part of it owns the mouse and keyboard at a time.</p>
+<ul>
+<li><strong>Stop:</strong> the Stop button (web app, bar, phone notification), &quot;Hey Slipstream, stop&quot;, pressing Esc twice, or moving
+the mouse while it is about to click.</li>
+<li>Sending, buying and deleting wait for your tap. Silence means no.</li>
+<li>Screenshots stay on this PC unless you set <code>VISION_CLOUD=1</code>.</li>
+<li>It does not yet notice a message sent by pressing Send inside every chat app. Watch it in those.</li>
+</ul>
+<h2 id="local-models-optional">Local models (optional)</h2>
+<p>Install <a href="https://ollama.com">Ollama</a>, then set <code>OLLAMA_MODEL=&lt;name&gt;</code> and <code>LLM_PROVIDERS=ollama</code> in <code>.env</code>. Start it
+with a large context: <code>OLLAMA_CONTEXT_LENGTH=32768 ollama serve</code>. Reading the screen with a local model needs a strong
+GPU: on a 4 GB card a 0.8B model pointed at the wrong places and a 4B model did not answer within 5 minutes.</p>
+<h2 id="network-and-security">Network and security</h2>
+<p>The server listens on all network interfaces so your phone can reach it, and with no <code>APP_TOKEN</code> anyone on the same
+network can use it. On a shared network set <code>HOST=127.0.0.1</code> (no phone) or set <code>APP_TOKEN</code> to a long random value.
+Never expose port 8080 to the internet without <code>APP_ENV=production</code> and a token.</p>
+<h2 id="android">Android</h2>
+<p>Build with <code>cd android &amp;&amp; gradlew assembleDebug</code>, install the APK, and pair from the QR on the PC&#39;s home page. Same
+Wi-Fi, no VPN. Phone control needs the accessibility permission, which is always your choice.</p>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Port 8080 busy</td>
+<td>set <code>PORT</code> in <code>.env</code>, or close the other copy</td>
+</tr>
+<tr>
+<td>Phone shows offline</td>
+<td>same Wi-Fi, no VPN, app open; scan the QR again</td>
+</tr>
+<tr>
+<td>Old web app after an upgrade</td>
+<td>run <code>install.ps1</code> again (it rebuilds)</td>
+</tr>
+<tr>
+<td>&quot;No language model is connected&quot;</td>
+<td>add a key in You &gt; API keys, or set up a local model</td>
+</tr>
+<tr>
+<td>Voice daemon says another one owns the microphone</td>
+<td>close the other daemon window</td>
+</tr>
+<tr>
+<td>Uninstall says Slipstream is running</td>
+<td>close the bar, then end Slipstream&#39;s <code>pythonw</code> (the watchdog) and <code>python</code> in Task Manager</td>
+</tr>
+</tbody></table></div>
+<p>If the backend crashes, the desktop launcher restarts it up to three times, waiting longer each time.</p>
+
+</article>
+</main>
+
+<footer class="foot">
+  <div class="cols">
+    <div>
+      <h2>Say it, your PC does it.<br>Free and open source.</h2>
+      <img src="assets/slipstream-horizontal-dark.svg" alt="Slipstream" width="160" height="41" loading="lazy">
+      <p class="small">A voice and text agent for Windows, with an optional Android companion.</p>
+    </div>
+    <div><h3>Product</h3><ul><li><a href="features.html">Features</a></li><li><a href="companion.html">The companion</a></li><li><a href="android.html">Android companion</a></li><li><a href="how-it-works.html">How it works</a></li><li><a href="use-cases.html">Use cases</a></li><li><a href="compare.html">Compare</a></li><li><a href="install.html">Downloads</a></li></ul></div>
+    <div><h3>Documentation</h3><ul><li><a href="windows.html">Windows guide</a></li><li><a href="faq.html">FAQ</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="overview.html">Overview</a></li></ul></div>
+    <div><h3>Community</h3><ul><li><a href="https://github.com/mugenkyou/Slipstream">GitHub</a></li><li><a href="https://github.com/mugenkyou/Slipstream/issues">Issues</a></li><li><a href="contributing.html">Contributing notes</a></li><li><a href="windows.html#network-and-security">Privacy and network</a></li><li><a href="faq.html#q-memory">Where data is stored</a></li><li><a href="license.html">License (MIT)</a></li></ul></div>
+  </div>
+  <p class="legal">© 2026 Sachin Patel. MIT licensed. An independent project, not affiliated with the companies whose services it can connect to.</p>
+</footer>
+
+<script>
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+const press = (group, button) => group.forEach(b => b.setAttribute("aria-pressed", b === button));
+
+const moods = [...document.querySelectorAll("[data-mood]")];
+const showMood = button => {
+  press(moods, button);
+  const img = document.getElementById("mood-img");
+  const name = button.querySelector("b").textContent;
+  img.src = `assets/mascot/${button.dataset.mood}.${still.matches ? "png" : "svg"}`;
+  img.alt = `Dart, ${name.toLowerCase()}`;
+  document.getElementById("mood-name").textContent = name;
+  document.getElementById("mood-text").textContent = button.querySelector("small").textContent;
+};
+moods.forEach(b => b.addEventListener("click", () => showMood(b)));
+if (still.matches && moods.length) showMood(moods[0]);
+
+const cases = [...document.querySelectorAll("[data-case]")];
+cases.forEach(b => b.addEventListener("click", () => {
+  press(cases, b);
+  cases.forEach(c => document.getElementById(c.dataset.case).hidden = c !== b);
+}));
+
+document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent);
+    b.textContent = "Copied";
+  } catch {
+    b.textContent = "Select and copy";
+  }
+  setTimeout(() => b.textContent = "Copy", 2000);
+}));
+
+const slides = [...document.querySelectorAll(".rail li")], dots = [...document.querySelectorAll(".dots button")];
+const showSlide = i => {
+  slides.forEach((s, j) => {
+    // shortest way round, so there are always two slivers on each side
+    const d = ((j - i + slides.length + 2) % slides.length) - 2;
+    s.dataset.d = Math.abs(d);
+    s.style.order = d + 2;
+  });
+  press(dots, dots[i]);
+};
+slides.forEach((s, i) => s.addEventListener("click", () => showSlide(i)));
+dots.forEach((d, i) => d.addEventListener("click", () => showSlide(i)));
+showSlide(0);
+
+const openTarget = () => { const t = document.querySelector(location.hash.startsWith("#q-") ? location.hash : "#none"); if (t) t.open = true; };
+addEventListener("hashchange", openTarget); openTarget();
+
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", e => { if (e.target.closest("a")) menu.open = false; });
+document.addEventListener("keydown", e => { if (e.key === "Escape") menu.open = false; });
+</script>
+</body>
+</html>

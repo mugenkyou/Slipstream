@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overview | Slipstream</title>
+<meta name="description" content="What Slipstream is and how one request flows.">
+<link rel="canonical" href="https://mugenkyou.github.io/Slipstream/overview.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Slipstream">
+<meta property="og:title" content="Overview | Slipstream">
+<meta property="og:description" content="What Slipstream is and how one request flows.">
+<meta property="og:url" content="https://mugenkyou.github.io/Slipstream/overview.html">
+<meta property="og:image" content="https://mugenkyou.github.io/Slipstream/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#10182c">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav">
+  <div class="bar">
+    <a class="brand" href="./"><img src="assets/slipstream-horizontal.svg" alt="Slipstream home" width="148" height="38"></a>
+    <nav class="links" aria-label="Main">
+      <a href="features.html">Features</a><a href="how-it-works.html">How it works</a><a href="use-cases.html">Use cases</a><a href="compare.html">Compare</a><a href="android.html">Android</a><a href="faq.html">FAQ</a>
+    </nav>
+    <div class="actions">
+      <a class="btn ghost" href="https://github.com/mugenkyou/Slipstream">GitHub</a>
+      <a class="btn hot" href="install.html">Install<span class="long">on Windows</span></a>
+      <details class="menu">
+        <summary>Menu</summary>
+        <nav aria-label="Mobile"><a href="features.html">Features</a><a href="how-it-works.html">How it works</a><a href="use-cases.html">Use cases</a><a href="compare.html">Compare</a><a href="android.html">Android</a><a href="faq.html">FAQ</a><a href="https://github.com/mugenkyou/Slipstream">GitHub</a></nav>
+      </details>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="frame">
+<article class="sec doc">
+<h1 id="slipstream-a-peer-to-peer-agent-harness">Slipstream: a peer-to-peer agent harness</h1>
+<p><strong>One private agent whose peers are your own devices.</strong> Your phone, your PC and any laptop you add are equal peers of the same agent: each can ask
+it things, and it can act on each of them, because they are the devices you are already signed in on. Scan one QR and a new device joins the same agent
+and the same memory. Inside the harness a supervisor runs a team of role agents in parallel. It speaks Telugu, Hindi and English (mixed in one
+sentence), remembers you, reads mail and the news, keeps reminders, and <strong>asks before it sends anything or moves money.</strong></p>
+<p>Built by Sachin Patel.</p>
+<blockquote>
+<p>Architecture: <a href="architecture.html">docs/ARCHITECTURE.md</a></p>
+</blockquote>
+<h2 id="see-it">See it</h2>
+<p align="center">
+  <img src="images/01-one-voice-every-device.png" alt="A laptop playing a YouTube video and a phone showing a Zomato pizza search, side by side, with app icons around them" width="100%">
+</p>
+
+<p><strong>One sentence, every device.</strong> Say it once, in Telugu, Hindi or English: <em>&quot;play MrBeast on YouTube on my PC, and search pizza on Zomato on my phone.&quot;</em> YouTube plays on the laptop while Zomato opens on the phone, because both are devices you already own and are signed in on.</p>
+<div class="scroll"><table>
+  <tr>
+    <td width="50%"><img src="images/02-say-it-once.png" alt="The Slipstream bar opening on the PC with the spoken request"></td>
+    <td width="50%"><img src="images/03-every-step-visible.png" alt="The bar showing live steps and an answer while the phone searches Zomato"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>The bar opens where you are.</b> On the PC, a small always-on-top bar takes the request by voice or text.</td>
+    <td valign="top"><b>Every step is visible.</b> You see what it is doing, with sources, while the phone works at the same time.</td>
+  </tr>
+</table></div>
+
+<p align="center">
+  <img src="images/04-floating-bubble.png" alt="A phone with a purple floating head over a dark screen" width="75%">
+</p>
+
+<p><strong>On Android, a floating head stays over any app.</strong> Hold it to talk, tap to mute. Anything that sends a message or moves money still waits for your explicit Yes.</p>
+<h2 id="what-problem-it-solves">What problem it solves</h2>
+<p>Most &quot;computer-use&quot; agents rent you a cloud machine (a VM). Every site you want them to use needs a fresh login and logout inside that VM,
+your data sits on someone else&#39;s computer, and it is one more machine to pay for and trust.</p>
+<p>Slipstream does the opposite: <strong>the agent works on the devices you already own</strong>, where you are already signed in. Your phone is controlled
+through an Android accessibility service, your PC through your own browser. Nothing has to be logged in again, and your data stays on
+your devices and your server. Anything risky waits for your tap.</p>
+<h2 id="what-it-does">What it does</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Voice, in your language</strong></td>
+<td>Sarvam speech-to-text and text-to-speech. A language lock keeps Telugu from drifting into another language. Say &quot;Hey Friday&quot; so it only acts on speech meant for it.</td>
+</tr>
+<tr>
+<td><strong>Notification bar</strong></td>
+<td>On the PC, &quot;Slipstream bar&quot; is a small always-on-top bar. On the phone, a floating head stays over every app: <strong>hold it 3 seconds</strong> and it buzzes, glows purple, says hello and listens; <strong>tap</strong> to mute or unmute.</td>
+</tr>
+<tr>
+<td><strong>Live steps</strong></td>
+<td>Every step the agent takes shows up with the site&#39;s own logo, so you can see what it is doing.</td>
+</tr>
+<tr>
+<td><strong>Memory</strong></td>
+<td>Facts you tell it, your calendar and conversation summaries. It updates by itself after you stop talking, on demand, or every night. Ask it in the You page or by voice.</td>
+</tr>
+<tr>
+<td><strong>Tools over MCP</strong></td>
+<td>49 tools: mail, web and news, Groww, calendar, reminders, phone and PC. The model decides <em>what</em>; plain code decides <em>how</em> (validated arguments, safe retries, limits).</td>
+</tr>
+<tr>
+<td><strong>Approvals in code</strong></td>
+<td>Sending a message or placing a Groww order waits for an explicit Yes. Silence cancels. This is enforced in code, not in a prompt.</td>
+</tr>
+<tr>
+<td><strong>Reminders and scheduled tasks</strong></td>
+<td>&quot;Remind me at 6&quot;, &quot;move it to 6:15&quot;, &quot;every morning summarize my mail&quot;. Tasks are run by the agent at the time.</td>
+</tr>
+<tr>
+<td><strong>One link, many devices</strong></td>
+<td>The home page shows a QR code. Scan it from any phone or laptop and it joins the same agent and the same memory.</td>
+</tr>
+<tr>
+<td><strong>Your choice of engine</strong></td>
+<td>Each part (language model, speech, memory, browser) can run on an API or on your own server. See <a href="#providers-and-what-is-honest">Providers</a>.</td>
+</tr>
+</tbody></table></div>
+<h2 id="how-one-request-flows">How one request flows</h2>
+<pre><code>voice or text  -&gt;  speech to text  -&gt;  router (rules, ~1 ms, no model)  --certain command--&gt;  done
+                                            |
+                                            v
+                                  agent loop (one tool-calling loop over the MCP tools)
+                                            |
+                       reads run freely (in parallel)   |   sends and payments -&gt; approval card -&gt; your tap
+                                            |
+                                  answer spoken + steps shown on every surface
+</code></pre>
+<ol>
+<li>Every surface (web, PC bar, phone, voice) sends the same request to one harness.</li>
+<li>A rule-based router handles certain commands (&quot;open YouTube&quot;, &quot;cancel&quot;) with no model.</li>
+<li>Everything else is one tool-calling loop. Big jobs go to a supervisor that plans a small team of role agents.</li>
+<li>Memory is two-speed: nothing is embedded during a live call; after the call it is indexed, summarised and acted on.</li>
+<li>If the server restarts, safe interrupted tasks resume once; anything that had side effects is never repeated.</li>
+</ol>
+<p>One measured request took about 8 seconds (model 1.8 s, two tools in parallel 3.0 s, answer 3.0 s). Live voice takes roughly 7 to 8 seconds from end of speech to first audio.</p>
+<h2 id="connect-a-phone-or-another-computer">Connect a phone or another computer</h2>
+<p>Open the home page of your Slipstream server (for example <code>http://&lt;pc-ip&gt;:8080/</code>). It shows a QR code. Scan it:</p>
+<ul>
+<li>the phone page opens <strong>Slipstream in the browser</strong> right away, or</li>
+<li>install the Android app and tap <strong>connect</strong>, which saves the server address in the app (<code>slipstream://pair?server=...</code>).</li>
+</ul>
+<p>A second phone or laptop scans the same code. All devices share one agent and one memory.</p>
+<h2 id="safety-rules">Safety rules</h2>
+<ul>
+<li>Reads are free. Anything that sends a message or moves money waits for your explicit Yes.</li>
+<li>Groww orders are <strong>off by default</strong> (<code>GROWW_ORDERS_ENABLED=0</code>), capped per order, and still need your tap.</li>
+<li>Privacy defaults: SMS and call-log sync are off. Text found in mail or web pages is treated as untrusted and cannot become an instruction.</li>
+<li>Tests never touch real accounts or the real database: every credential is blanked and the data folder is temporary.</li>
+<li>Keys live only in your <code>.env</code> (gitignored). Never commit it.</li>
+</ul>
+<h2 id="providers-and-what-is-honest">Providers, and what is honest</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Runs today</th>
+<th>Can also run on</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Language model</td>
+<td>OpenAI (<code>gpt-6-luna</code>)</td>
+<td>AWS Bedrock; any OpenAI-compatible server such as vLLM (<code>COMPAT_BASE_URL</code>)</td>
+</tr>
+<tr>
+<td>Speech</td>
+<td>Sarvam (<code>saaras:v4</code>, <code>bulbul:v4-flash</code>)</td>
+<td>OpenAI; self-hosted speech is <strong>planned, not built</strong></td>
+</tr>
+<tr>
+<td>Memory</td>
+<td>Local SQLite with full-text and on-device embeddings</td>
+<td>Postgres (staging only), optional Mem0 index</td>
+</tr>
+<tr>
+<td>Browser</td>
+<td>Your PC&#39;s Chromium</td>
+<td>AWS AgentCore (managed)</td>
+</tr>
+<tr>
+<td>Phone and PC control</td>
+<td>Android accessibility service; on Windows, Windows-MCP (open apps, read and click any window)</td>
+<td>on your own devices only; PC changes (files, registry, PowerShell) ask first</td>
+</tr>
+</tbody></table></div>
+<p>There is no GPU in the project&#39;s cloud account yet, so self-hosted models are the layer&#39;s design, not something running today.</p>
+<h2 id="run-it-windows">Run it (Windows)</h2>
+<pre><code class="language-bat">:: backend  (http://127.0.0.1:8080)
+cd backend
+python -m venv .venv &amp;&amp; .venv\Scripts\pip install -r requirements.txt
+copy ..\.env.example ..\.env            :: then add your own keys; never commit .env
+.venv\Scripts\python -m app.main
+
+:: web app (served by the backend after a build)
+cd web &amp;&amp; npm install &amp;&amp; npm run build
+
+:: everything at once: LiveKit, backend, voice agent, the PC bar
+start_slipstream.bat
+</code></pre>
+<p>Settings come from the repo-root <code>.env</code>. Keys: OpenAI (language model), Sarvam (speech), Tavily (search), a Gmail app password, and optionally
+Groww and a Google Calendar iCal address. See <a href="https://github.com/mugenkyou/Slipstream/blob/main/.env.example">.env.example</a>. Check a Groww connection (read-only) with <code>backend\groww_check.py</code>.</p>
+<p><strong>Android:</strong> <code>android/</code> builds a debug APK (<code>gradlew assembleDebug</code>); the server also serves it at <code>/download/slipstream.apk</code>.</p>
+<p><strong>Cloud demo:</strong> <code>deploy/publish.py --host &lt;ip&gt;</code> uploads and starts the Docker stack on an EC2 VM (the event account allows Oregon only).</p>
+<h2 id="tests">Tests</h2>
+<pre><code class="language-bat">cd backend
+.venv\Scripts\python -m pytest -q tests
+</code></pre>
+<p>153 tests, on a temporary database with every credential blanked. Evals for memory, red-team prompts, intent routing and agent decisions live in <a href="https://github.com/mugenkyou/Slipstream/tree/main/backend/eval">backend/eval/</a>.</p>
+<h2 id="tech-stack">Tech stack</h2>
+<p>Python 3.11, FastAPI and asyncio &middot; MCP tools &middot; SQLite (FTS5) &middot; React and Vite &middot; Kotlin (Android, WebView and a native bridge) &middot;
+pywebview (PC bar) &middot; LiveKit (live voice) &middot; OpenAI, Sarvam, Tavily, Groww API, Gmail, Google Calendar (iCal).</p>
+<h2 id="layout">Layout</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Path</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/tree/main/backend">backend/</a></td>
+<td>FastAPI backend: agent, tools (MCP), memory, voice, devices, scheduling, home page and QR pairing</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/tree/main/web">web/</a></td>
+<td>React app served at <code>/app2/</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/tree/main/desktop">desktop/</a></td>
+<td>&quot;Slipstream bar&quot;, the always-on-top PC notification bar</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/tree/main/android">android/</a></td>
+<td>Kotlin app: WebView, native bridge, floating head, phone hands</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/tree/main/deploy">deploy/</a></td>
+<td>AWS Docker stacks</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mugenkyou/Slipstream/tree/main/docs">docs/</a></td>
+<td><a href="architecture.html">Architecture and module map</a>, pitch deck</td>
+</tr>
+</tbody></table></div>
+<p>Read <a href="contributing.html">AGENTS.md</a> for the working notes (run commands, gotchas, what is verified and what is not).</p>
+<h2 id="status">Status</h2>
+<p>Working and tested: the agent harness, live steps and logos, language lock, reminders and scheduled tasks, memory updates, Groww reads, Tavily news,
+Gmail, restart recovery, QR pairing, the phone&#39;s floating head. Not done yet: a PC access token (anyone on your network can open the PC app),
+per-user accounts, self-hosted speech and models, and calendar editing for Google Calendar (it is read-only).</p>
+
+</article>
+</main>
+
+<footer class="foot">
+  <div class="cols">
+    <div>
+      <h2>Say it, your PC does it.<br>Free and open source.</h2>
+      <img src="assets/slipstream-horizontal-dark.svg" alt="Slipstream" width="160" height="41" loading="lazy">
+      <p class="small">A voice and text agent for Windows, with an optional Android companion.</p>
+    </div>
+    <div><h3>Product</h3><ul><li><a href="features.html">Features</a></li><li><a href="companion.html">The companion</a></li><li><a href="android.html">Android companion</a></li><li><a href="how-it-works.html">How it works</a></li><li><a href="use-cases.html">Use cases</a></li><li><a href="compare.html">Compare</a></li><li><a href="install.html">Downloads</a></li></ul></div>
+    <div><h3>Documentation</h3><ul><li><a href="windows.html">Windows guide</a></li><li><a href="faq.html">FAQ</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="overview.html">Overview</a></li></ul></div>
+    <div><h3>Community</h3><ul><li><a href="https://github.com/mugenkyou/Slipstream">GitHub</a></li><li><a href="https://github.com/mugenkyou/Slipstream/issues">Issues</a></li><li><a href="contributing.html">Contributing notes</a></li><li><a href="windows.html#network-and-security">Privacy and network</a></li><li><a href="faq.html#q-memory">Where data is stored</a></li><li><a href="license.html">License (MIT)</a></li></ul></div>
+  </div>
+  <p class="legal">© 2026 Sachin Patel. MIT licensed. An independent project, not affiliated with the companies whose services it can connect to.</p>
+</footer>
+
+<script>
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+const press = (group, button) => group.forEach(b => b.setAttribute("aria-pressed", b === button));
+
+const moods = [...document.querySelectorAll("[data-mood]")];
+const showMood = button => {
+  press(moods, button);
+  const img = document.getElementById("mood-img");
+  const name = button.querySelector("b").textContent;
+  img.src = `assets/mascot/${button.dataset.mood}.${still.matches ? "png" : "svg"}`;
+  img.alt = `Dart, ${name.toLowerCase()}`;
+  document.getElementById("mood-name").textContent = name;
+  document.getElementById("mood-text").textContent = button.querySelector("small").textContent;
+};
+moods.forEach(b => b.addEventListener("click", () => showMood(b)));
+if (still.matches && moods.length) showMood(moods[0]);
+
+const cases = [...document.querySelectorAll("[data-case]")];
+cases.forEach(b => b.addEventListener("click", () => {
+  press(cases, b);
+  cases.forEach(c => document.getElementById(c.dataset.case).hidden = c !== b);
+}));
+
+document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent);
+    b.textContent = "Copied";
+  } catch {
+    b.textContent = "Select and copy";
+  }
+  setTimeout(() => b.textContent = "Copy", 2000);
+}));
+
+const slides = [...document.querySelectorAll(".rail li")], dots = [...document.querySelectorAll(".dots button")];
+const showSlide = i => {
+  slides.forEach((s, j) => {
+    // shortest way round, so there are always two slivers on each side
+    const d = ((j - i + slides.length + 2) % slides.length) - 2;
+    s.dataset.d = Math.abs(d);
+    s.style.order = d + 2;
+  });
+  press(dots, dots[i]);
+};
+slides.forEach((s, i) => s.addEventListener("click", () => showSlide(i)));
+dots.forEach((d, i) => d.addEventListener("click", () => showSlide(i)));
+showSlide(0);
+
+const openTarget = () => { const t = document.querySelector(location.hash.startsWith("#q-") ? location.hash : "#none"); if (t) t.open = true; };
+addEventListener("hashchange", openTarget); openTarget();
+
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", e => { if (e.target.closest("a")) menu.open = false; });
+document.addEventListener("keydown", e => { if (e.key === "Escape") menu.open = false; });
+</script>
+</body>
+</html>

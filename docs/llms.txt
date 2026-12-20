@@ -8,5 +8,5 @@
 
 ## Links
 - Source: https://github.com/mugenkyou/Slipstream
-- Windows guide: https://github.com/mugenkyou/Slipstream/blob/main/docs/WINDOWS.md
-- Architecture: https://github.com/mugenkyou/Slipstream/blob/main/docs/ARCHITECTURE.md
+- Windows guide: https://mugenkyou.github.io/Slipstream/windows.html
+- Architecture: https://mugenkyou.github.io/Slipstream/architecture.html
