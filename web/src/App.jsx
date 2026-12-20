@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { NATIVE, api } from "./api.js";
+import { BASE, NATIVE, api, headers } from "./api.js";
 import { stopSpeaking } from "./voice.js";
 import Talk from "./pages/Talk.jsx";
 import Today from "./pages/Today.jsx";
@@ -62,6 +62,14 @@ export default function App() {
   const Page = PAGES[view];
   const nav = ([v, l, cls = ""]) => (
     <button key={v} className={`nav ${cls} ${view === v ? "on" : ""}`} aria-current={view === v ? "page" : undefined} onClick={() => go(v)}>{icon(ICONS[v])}<span>{l}</span></button>
+  );
+
+  const [locked, setLocked] = useState(false);
+  useEffect(() => { fetch(`${BASE}/api/v1/config`, { headers: headers() }).then((r) => setLocked(r.status === 401)).catch(() => {}); }, []);
+  if (locked) return (
+    <main className="scroll"><section className="page"><h1>Sign in to Slipstream</h1>
+      <p className="sub">This browser does not have the access code yet. Open Slipstream from its desktop icon, scan the code in Settings &gt; Desktop and devices with your phone, or run <code>python -m app.authkey</code> in the backend folder.</p>
+    </section></main>
   );
 
   return (

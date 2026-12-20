@@ -50,6 +50,6 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install pip-audit
-      # reporting only until the known pillow/certifi findings are fixed (pillow is pinned by browser-use)
+      # reporting only while growwapi pins certifi below the fixed release (PYSEC-2026-4320)
       - run: pip-audit -r backend/requirements.txt
         continue-on-error: true

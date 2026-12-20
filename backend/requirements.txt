@@ -13,8 +13,8 @@ beautifulsoup4>=4.12
 bedrock-agentcore>=0.1
 ddgs>=9.0
 indic-transliteration>=2.3
-pillow>=10.0
-browser-use==1.0.7
+pillow>=13.0
+browser-use==1.0.12
 mcp==2.3.0
 livekit-api>=1.0
 numpy>=1.26

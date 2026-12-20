@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 
+from . import safehttp
 from . import groww, webintel
 from .mcp_tools import _j, tool
 
@@ -218,11 +219,11 @@ async def open_site(site: str, device: str = "") -> str:
         slug = re.sub(r"[^a-z0-9]", "", s)
         if slug:
             try:
-                async with httpx.AsyncClient(timeout=3, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0"}) as c:
-                    r = await c.get(f"https://www.{slug}.com")
+                async with safehttp.client(timeout=3, headers={"User-Agent": "Mozilla/5.0"}) as c:
+                    r = await safehttp.get(c, f"https://www.{slug}.com", limit=1000)
                 if r.status_code < 400 or r.status_code in (401, 403, 429):     # 403 = a real site that refuses bots (Bloomberg)
                     url = _origin(str(r.url))                                    # its home page, never a bot-check or deep link
-            except httpx.HTTPError:
+            except (httpx.HTTPError, ValueError, TimeoutError):
                 pass
         if not url:                                        # not a plain .com: ask the web for the official site
             hits = (await webintel.search(f"{site} official website", max_results=3)).get("results", [])

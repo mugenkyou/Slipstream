@@ -38,6 +38,7 @@ def test_no_token_configured_keeps_the_open_behaviour(monkeypatch):
 
 
 def test_relay_sends_pc_links_to_slipstream_on_a_server_without_a_desktop(monkeypatch):
+    monkeypatch.setattr("app.windows_layout.existing_window", lambda *a, **k: 0)   # not whatever is on this screen
     from app import slipstream
     monkeypatch.setattr(slipstream, "available", lambda: False)             # a hosted server
     monkeypatch.setattr(slipstream, "running", lambda: True)                # and Slipstream bar is checking in

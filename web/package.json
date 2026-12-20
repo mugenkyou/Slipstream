@@ -8,16 +8,13 @@
     "build": "vite build"
   },
   "dependencies": {
-    "@hono/node-server": "^1.13.5",
     "@humation/assets-humation-1": "^1.0.3",
     "@humation/core": "^1.0.3",
-    "hono": "^4.11.4",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "zod": "^3.25.0"
+    "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",
-    "vite": "^5.4.11"
+    "vite": "^6.4.6"
   }
 }

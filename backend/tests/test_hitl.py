@@ -131,20 +131,15 @@ def test_cancel_stops_the_task_only_when_it_is_a_bare_stop():
 
 
 def test_open_site_opens_the_home_page_even_when_the_site_refuses_bots(monkeypatch):
-    import httpx
     opened = []
 
     class _Resp:
         status_code = 403
         url = "https://www.bloomberg.com/tosv2.html?bot-check=1"
 
-    class _Client:
-        def __init__(self, *a, **k): pass
-        async def __aenter__(self): return self
-        async def __aexit__(self, *a): return False
-        async def get(self, url): return _Resp()
+    async def answer(client, url, **kw): return _Resp()
 
-    monkeypatch.setattr(httpx, "AsyncClient", _Client)
+    monkeypatch.setattr(tools_ext.safehttp, "get", answer)
     monkeypatch.setattr("app.slipstream.open_url", lambda u: opened.append(u) or True)
     out = json.loads(_run(tools_ext.open_site("bloomberg", device="desktop")))
     assert opened == ["https://www.bloomberg.com/"] and out["status"] == "opened"

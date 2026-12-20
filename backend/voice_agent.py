@@ -29,13 +29,15 @@ try:
 except ImportError:      # optional
     aws = None
 
+from app import authkey
+from app.config import settings
 from app.persona import SPOKEN_STYLE, STT_PROMPT, TOOL_RULES, TTS_STYLE
 
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 log = logging.getLogger("slipstream.voice")
 
 BACKEND = os.getenv("BACKEND_URL", f"http://127.0.0.1:{os.getenv('PORT', '8080')}").rstrip("/")
-TOKEN = os.getenv("APP_TOKEN", "").strip()
+TOKEN = os.getenv("APP_TOKEN", "").strip() or authkey.read(settings.data_dir)
 HEADERS = {"X-Equal-Token": TOKEN} if TOKEN else {}
 
 from app import lang as _lang  # noqa: E402

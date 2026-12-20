@@ -16,8 +16,10 @@ import argparse
 import os
 import queue
 import socket
+import sys
 import threading
 import time
+from pathlib import Path
 
 import core
 import speech
@@ -45,7 +47,10 @@ def transcriber():
 class Backend:
     def __init__(self) -> None:
         import httpx
-        token = os.getenv("APP_TOKEN", "")
+        root = Path(__file__).resolve().parents[2]
+        sys.path.append(str(root / "desktop"))
+        import service
+        token = os.getenv("APP_TOKEN", "") or service.saved_token(root, root / "backend" / os.getenv("DATA_DIR", "data"))
         self.http = httpx.Client(base_url=os.getenv("SLIPSTREAM_URL", "http://127.0.0.1:8080"), timeout=150,
                                  headers={"X-Equal-Token": token} if token else {})
 

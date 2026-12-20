@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from . import slipstream
 from .config import REPO_DIR, settings
+from .origin_guard import token_ok
 
 VERSION = "1.1.0"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -131,7 +132,7 @@ def guard(request: Request) -> None:
     origin = request.headers.get("origin")
     if not local or (origin and origin != str(request.base_url).rstrip("/")):
         raise HTTPException(403, "Only the Slipstream app on this computer can do that.")
-    if settings.app_token and (request.headers.get("x-equal-token") or request.query_params.get("token")) != settings.app_token:
+    if settings.app_token and not token_ok(request.headers.get("x-equal-token") or request.query_params.get("token")):
         raise HTTPException(401, "invalid or missing device token")
 
 

@@ -13,6 +13,7 @@ import httpx
 from bs4 import BeautifulSoup
 from pydantic import BaseModel, Field
 
+from .. import safehttp
 from ..config import settings
 from ..llm import llm
 from .base import WorkerContext, WorkerError
@@ -87,9 +88,8 @@ async def search(client: httpx.AsyncClient, q: str) -> list[dict]:
 
 
 async def fetch_text(client: httpx.AsyncClient, url: str, limit: int = 5000) -> str:
-    from ..webintel import PUBLIC_ONLY          # search results are untrusted links: public addresses only, redirects too
-    async with httpx.AsyncClient(timeout=12, follow_redirects=True, event_hooks=PUBLIC_ONLY) as page:
-        r = await page.get(url, headers={"User-Agent": UA})
+    async with safehttp.client(timeout=12) as page:          # search results are untrusted links
+        r = await safehttp.get(page, url, headers={"User-Agent": UA})
     r.raise_for_status()
     if "html" not in r.headers.get("content-type", "html"):
         return ""

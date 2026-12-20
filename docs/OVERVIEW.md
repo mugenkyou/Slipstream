@@ -54,7 +54,7 @@ your devices and your server. Anything risky waits for your tap.
 | **Tools over MCP** | 49 tools: mail, web and news, Groww, calendar, reminders, phone and PC. The model decides *what*; plain code decides *how* (validated arguments, safe retries, limits). |
 | **Approvals in code** | Sending a message or placing a Groww order waits for an explicit Yes. Silence cancels. This is enforced in code, not in a prompt. |
 | **Reminders and scheduled tasks** | "Remind me at 6", "move it to 6:15", "every morning summarize my mail". Tasks are run by the agent at the time. |
-| **One link, many devices** | The home page shows a QR code. Scan it from any phone or laptop and it joins the same agent and the same memory. |
+| **One link, many devices** | Slipstream shows a QR code under Settings > Desktop and devices. Scan it from any phone or laptop and it joins the same agent and the same memory. |
 | **Your choice of engine** | Each part (language model, speech, memory, browser) can run on an API or on your own server. See [Providers](#providers-and-what-is-honest). |
 
 ## How one request flows
@@ -80,7 +80,7 @@ One measured request took about 8 seconds (model 1.8 s, two tools in parallel 3.
 
 ## Connect a phone or another computer
 
-Open the home page of your Slipstream server (for example `http://<pc-ip>:8080/`). It shows a QR code. Scan it:
+In Slipstream on the PC, open Settings > Desktop and devices. It shows a QR code that carries your access token. Scan it:
 
 - the phone page opens **Slipstream in the browser** right away, or
 - install the Android app and tap **connect**, which saves the server address in the app (`slipstream://pair?server=...`).

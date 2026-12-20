@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import ApiKeys from "../ApiKeys.jsx";
 import { DesktopCard, useDesktop } from "../Desktop.jsx";
-import { BASE, NATIVE, TOKEN, api } from "../api.js";
+import { BASE, NATIVE, TOKEN, api, signed } from "../api.js";
 import { Devices, Providers } from "../Providers.jsx";
 import { savePrefs, usePrefs } from "../theme.js";
 import { Card, Page, REPO, useApi } from "../ui.jsx";
@@ -156,7 +156,7 @@ function FloatingBubble() {
 export function Pairing() {
   return (
     <div className="pairing">
-      <img src={`${BASE}/api/v1/pair/qr.svg`} width="150" height="150" alt="QR code to connect a phone" />
+      <img src={signed("/api/v1/pair/qr.svg")} width="150" height="150" alt="QR code to connect a phone" />
       <p className="muted">Scan with your phone’s camera (same Wi-Fi, VPN off), then tap “Open Slipstream”. It joins the same agent and memory.</p>
     </div>
   );

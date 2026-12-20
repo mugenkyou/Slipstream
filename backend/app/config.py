@@ -37,6 +37,7 @@ class Settings:
     port = _int("PORT", 8080)
     # Shared secret the Android app sends as `X-Equal-Token` (device pairing). Empty = open (dev only).
     app_token = _env("APP_TOKEN")
+    token_generated = False      # set when this PC made the token itself
     public_base_url = _env("PUBLIC_BASE_URL")  # e.g. https://equal.example.com, used in artifact links
     slipstream_remote_enabled = _bool("SLIPSTREAM_REMOTE_ENABLED", False)
     mem0_url = _env("MEM0_URL").rstrip("/")

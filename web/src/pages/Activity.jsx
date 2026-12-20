@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api } from "../api.js";
+import { api, signed } from "../api.js";
 import { Empty, Page, ago, fmtClock, useApi } from "../ui.jsx";
 
 const LIVE = new Set(["CREATED", "PLANNING", "RUNNING", "SYNTHESIZING"]);
@@ -36,7 +36,7 @@ function Detail({ id }) {
         <div className={`mini ${a.status}`} key={a.id}><i /><div><b>{a.role}</b> {a.title}<small>{a.error || (a.output && a.output.summary) || a.current_operation || ""}</small></div></div>
       ))}
       {r.details_markdown && r.details_markdown !== r.spoken && <p className="long">{r.details_markdown}</p>}
-      {(data.artifacts || []).map((f) => <a className="chip" key={f.id || f.url} href={f.url} target="_blank" rel="noreferrer">{f.name || "file"}</a>)}
+      {(data.artifacts || []).map((f) => <a className="chip" key={f.id || f.url} href={signed(f.url)} target="_blank" rel="noreferrer">{f.name || "file"}</a>)}
       {data.error && <p className="muted">{data.error}</p>}
       <Timeline id={id} />
     </div>

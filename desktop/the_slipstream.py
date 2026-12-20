@@ -23,10 +23,12 @@ import webview
 
 import brand
 import island
+import service
 from island import H_MAX, PILL_H, W
 
 BACKEND = os.getenv("SLIPSTREAM_URL", f"http://127.0.0.1:{os.getenv('PORT', '8080')}").rstrip("/")
-TOKEN = os.getenv("APP_TOKEN", "")
+_ROOT = pathlib.Path(__file__).resolve().parent.parent
+TOKEN = os.getenv("APP_TOKEN", "") or service.saved_token(_ROOT, _ROOT / "backend" / os.getenv("DATA_DIR", "data"))
 HEADERS = {"X-Equal-Token": TOKEN} if TOKEN else {}
 H_COLLAPSED = PILL_H
 TOP_GAP = 8                      # the island hangs from the top centre of the screen
@@ -313,6 +315,9 @@ class SlipstreamApi:
         link = urlsplit(url)
         if link.scheme not in {"http", "https"} or not link.hostname or link.username or link.password:
             return False
+        own = urlsplit(BACKEND)
+        if TOKEN and (link.netloc, link.path) == (own.netloc, "/app2/"):      # our own app, opened signed in
+            url = link._replace(query=f"token={TOKEN}").geturl()
         return webbrowser.open(url, new=2)
 
     def _apply_head(self) -> None:

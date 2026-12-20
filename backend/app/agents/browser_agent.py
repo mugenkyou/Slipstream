@@ -48,6 +48,10 @@ SNAPSHOT_JS = r"""
 """
 
 
+def web_address(url: str) -> bool:
+    return url.strip().lower().startswith(("http://", "https://"))
+
+
 class BrowserAction(BaseModel):
     thought: str = Field(description="One short sentence: what you see and why this action")
     action: Literal["goto", "click", "type", "press", "scroll", "back", "note", "done", "fail"]
@@ -155,6 +159,9 @@ async def run(ctx: WorkerContext) -> dict:
                     ctx.tool("browser.extract", snap["url"], act.text or "")
                     continue
                 if act.action == "goto" and act.url:
+                    if not web_address(act.url):          # file:, chrome: and the like would read this PC
+                        notes.append("Refused to open an address that is not a web page.")
+                        continue
                     if redact.looks_secret(act.url):
                         notes.append("Refused to open an address that contains a key or password.")
                         continue

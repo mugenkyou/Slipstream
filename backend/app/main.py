@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 from .origin_guard import OriginGuard, HideToken, token_ok
 from . import desktop_app
 from . import approvals, browser_runtime, browser_use_runner, context_ingest, db, keystore, slipstream, memory, seed, voice
+from . import authkey
 from .config import REPO_DIR, settings
 from .events import bus, task_events
 from .llm import llm
@@ -42,11 +43,23 @@ log = logging.getLogger("equal")
 STATIC = Path(__file__).resolve().parent / "static"
 
 
+def secure_token() -> None:
+    """With no APP_TOKEN, use the one saved on this PC (made on first start). Child processes inherit it."""
+    if not settings.app_token:
+        settings.app_token = authkey.ensure(settings.data_dir)
+    # Compared, not remembered: a restarted service inherits the token in its environment and it is still ours.
+    settings.token_generated = settings.app_token == authkey.read(settings.data_dir)
+    os.environ["APP_TOKEN"] = settings.app_token
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if settings.app_env == "production" and (len(settings.app_token) < 24 or settings.app_token.startswith("replace-with-")):
         raise RuntimeError("A random APP_TOKEN of at least 24 characters is required in production")
     keystore.load()                 # keys pasted on the Setup page win over .env
+    from . import mcp_hub
+    if not mcp_hub._under_tests():
+        secure_token()              # never serve open: before anything that needs the token is started
     if os.getenv("SLIPSTREAM_SERVING") == "1":            # the real server only, never inside tests
         threading.Thread(target=_loop_watchdog, args=(asyncio.get_running_loop(),), daemon=True, name="loop-watchdog").start()
     supervisor.start()
@@ -1275,7 +1288,8 @@ def keys_guard(request: Request) -> None:
     allowed = {str(request.base_url).rstrip("/"), settings.public_base_url.rstrip("/")} - {""}
     if origin and origin not in allowed:
         raise HTTPException(403, "Keys can only be changed from your own Slipstream pages.")
-    if not settings.app_token and not slipstream_local(request):
+    owner_token = settings.app_token and not settings.token_generated      # one the owner set up for remote use
+    if not owner_token and not slipstream_local(request):
         raise HTTPException(403, "Keys can only be changed on the computer that runs Slipstream.")
 
 
@@ -1350,10 +1364,10 @@ app.include_router(desktop_app.router)
 
 
 @app.get("/setup", include_in_schema=False)
-def setup_redirect():
+def setup_redirect(request: Request):
     """Old address: the keys live in the app (Settings > AI and models)."""
     from fastapi.responses import RedirectResponse
-    return RedirectResponse("/app2/#you")
+    return RedirectResponse(f"/app2/{'?' + request.url.query if request.url.query else ''}#you")
 
 
 @app.get("/overlay", response_class=HTMLResponse)

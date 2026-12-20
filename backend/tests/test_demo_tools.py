@@ -20,6 +20,7 @@ def test_same_name():
 
 
 def test_play_latest_video_opens_desktop_link(monkeypatch):
+    monkeypatch.setattr("app.windows_layout.existing_window", lambda *a, **k: 0)   # not whatever is on this screen
     async def fake_latest(name, count=1):
         return {"channel": "MrBeast", "videos": [{"title": "T", "url": "https://www.youtube.com/watch?v=abcdefghijk", "published": "2026-11-20"}]}
     opened = []

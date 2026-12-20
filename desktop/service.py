@@ -5,6 +5,7 @@ that proves (same data folder) to be this Slipstream. It never looks for process
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import pathlib
@@ -81,16 +82,30 @@ def port_free(port: int, host: str) -> bool:
             return False
 
 
+def saved_token(root: pathlib.Path, data_dir: pathlib.Path) -> str:
+    """Read with the backend's own (standard library only) module, loaded by path: this Python has no backend packages."""
+    spec = importlib.util.spec_from_file_location("slipstream_authkey", root / "backend" / "app" / "authkey.py")
+    if not spec or not pathlib.Path(spec.origin).is_file():
+        return ""
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.read(data_dir)
+
+
 class Backend:
     def __init__(self, layout: Layout, *, command: list[str] | None = None) -> None:
         self.layout = layout
         self.command = command or [str(layout.python), "-m", "app.main"]
-        self.token = layout.env.get("APP_TOKEN", "")
         self.proc: subprocess.Popen | None = None
         self.pid: int | None = None
         self.stopping = False
         self.lock = threading.RLock()
         self.port = self._preferred()
+
+    @property
+    def token(self) -> str:
+        """APP_TOKEN if the owner set one, else the one the service made on its first start."""
+        return self.layout.env.get("APP_TOKEN", "") or saved_token(self.layout.root, self.layout.data_dir)
 
     def _preferred(self) -> int:
         for value in (self.layout.env.get("PORT"), self.layout.prefs().get("port")):

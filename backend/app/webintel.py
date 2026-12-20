@@ -9,15 +9,14 @@ Everything returned is untrusted web text: it is truncated, never executed, and 
 from __future__ import annotations
 
 import asyncio
-import ipaddress
 import logging
 import re
-import socket
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 import httpx
 
+from . import safehttp
 from .config import settings
 
 log = logging.getLogger("equal.webintel")
@@ -120,27 +119,11 @@ async def news(topic: str = "", period: str = "day", max_results: int = 8) -> di
 
 # ---- reading a page ---------------------------------------------------------------------------------------------
 def safe_url(url: str) -> str:
-    """http(s) only, and never an address inside the user's own machine or network (SSRF)."""
-    u = urlsplit(url.strip())
-    if u.scheme not in {"http", "https"} or not u.hostname or u.username or u.password:
-        raise ValueError("Only normal http(s) links can be read.")
-    try:
-        infos = socket.getaddrinfo(u.hostname, None)
-    except socket.gaierror as e:
-        raise ValueError("That address doesn't resolve.") from e
-    for info in infos:
-        ip = ipaddress.ip_address(info[4][0])
-        if not ip.is_global or ip.is_multicast:      # private, loopback, link-local, carrier NAT, reserved
-            raise ValueError("That link points inside your own network, so I won't open it.")
-    return u.geturl()
-
-
-async def check_hop(request: httpx.Request) -> None:
-    """An httpx request hook: it runs for every redirect too, so a public page cannot bounce us into the local network."""
-    await asyncio.to_thread(safe_url, str(request.url))
-
-
-PUBLIC_ONLY = {"request": [check_hop]}
+    """http(s) only, and never an address inside the user's own machine or network. An early, readable refusal: the
+    fetch itself is pinned to a validated address by safehttp."""
+    url = safehttp.check_url(url)
+    safehttp.resolve(httpx.URL(url).host)
+    return url
 
 
 async def read(url: str) -> dict:
@@ -159,13 +142,12 @@ async def read(url: str) -> dict:
         except httpx.HTTPError as e:
             log.warning("Tavily extract failed: %s", type(e).__name__)
     try:                                           # fallback: fetch it ourselves and strip the markup
-        async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 SlipstreamReader"},
-                                     event_hooks=PUBLIC_ONLY) as c:
-            r = await c.get(url)
+        async with safehttp.client(timeout=20, headers={"User-Agent": "Mozilla/5.0 SlipstreamReader"}) as c:
+            r = await safehttp.get(c, url)
         r.raise_for_status()
         html = re.sub(r"(?is)<(script|style|noscript|svg).*?</\1>", " ", r.text)
         text = re.sub(r"(?s)<[^>]+>", " ", html)
         return {"provider": "fallback", "url": url, "source": _domain(url), "text": _clip(text, PAGE_CHARS)}
-    except (httpx.HTTPError, ValueError) as e:
+    except (httpx.HTTPError, ValueError, TimeoutError) as e:
         return {"provider": "none", "url": url, "source": _domain(url), "text": "",
                 "error": f"Couldn't open that page ({type(e).__name__})."}

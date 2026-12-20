@@ -9,7 +9,7 @@ Goal: Slipstream running on this Windows PC, with the **Slipstream** icon on the
 1. Check: `python --version` is 3.11 or newer (if not, tell the user to install it from python.org and re-run); `git --version` works. Node.js 20+ is optional (only for the full web app).
 2. Get the code: `git clone https://github.com/mugenkyou/Slipstream` then `cd Slipstream` (the repo may be private: use `gh repo clone mugenkyou/Slipstream` if the user is signed in to GitHub).
 3. Run `powershell -ExecutionPolicy Bypass -File install.ps1` (about 3 minutes). It creates `backend/.venv` and `desktop/.venv`, installs the requirements, copies `.env.example` to `.env`, builds `web/dist` if Node exists, makes the Desktop shortcut and starts Slipstream.
-4. Verify: `curl http://localhost:8080/health` returns `{"ok":true,...}`; then `curl -X POST http://localhost:8080/api/v1/tasks -H "content-type: application/json" -d "{\"instruction\":\"open the calculator and search 30 plus 44\",\"source\":\"text\"}"` answers with 74 and the Calculator shows 74.
+4. Verify: `curl http://localhost:8080/health` returns `{"ok":true,...}`; then, in the Slipstream window, type `open the calculator and search 30 plus 44` (the API needs the access token, so do not call it by hand): it answers with 74 and the Calculator shows 74.
 5. Keys: do NOT ask the user to paste keys to you. Send them to **Settings > AI and models** inside the Slipstream window (the setup screens include it; the window needs Node.js for the source install, or use the packaged installer in docs/WINDOWS.md): they pick the type from the drop-down, paste the key and press Save & test; Slipstream checks it and applies it with no restart. (Only if the user insists on files: `OPENAI_API_KEY`, `SARVAM_API_KEY`, `TAVILY_API_KEY` in `.env`, then restart.) Keys are optional; PC commands work without any.
 6. Tell the user: the bar is a small island at the top centre of the screen; say or type "Hey Slipstream, open YouTube, GitHub and Maps". Common fixes: port 8080 busy (set `PORT` in `.env`), phone offline (turn on **Let my Android phone connect** in Settings > Desktop and devices; same Wi-Fi, no VPN, app open), code changes need a backend restart.
 
@@ -117,8 +117,8 @@ Do these in order. Each step says what you should see.
 | 4. Start the backend | `python -m app.main` (Windows: `.venv\Scripts\python -m app.main`) | the log says it is listening on port 8080 |
 | 5. Check it | open `http://localhost:8080/health` | `{"ok":true,...}` |
 | 6. Build the web app (once) | in a second terminal: `cd web`, `npm install`, `npm run build` | a `web/dist` folder; no backend restart needed |
-| 7. Open the app | `http://localhost:8080/app2/` | first-run setup, then Talk, Today, Activity, Insights, Memory |
-| 8. Add the phone | in the desktop app turn on **Let my Android phone connect** first (Settings > Desktop and devices); then on the home page `http://localhost:8080/` scan the QR with the phone (same Wi-Fi, VPN off), tap "Open Slipstream" | **Settings > Desktop and devices > Devices with access** lists the phone |
+| 7. Open the app | the Desktop icon, or `python -m app.authkey` in `backend/` (opens `/app2/` signed in) | first-run setup, then Talk, Today, Activity, Insights, Memory |
+| 8. Add the phone | in the desktop app turn on **Let my Android phone connect** first (Settings > Desktop and devices); then scan the QR in the Slipstream app under Settings > Desktop and devices with the phone (same Wi-Fi, VPN off), tap "Open Slipstream" | **Settings > Desktop and devices > Devices with access** lists the phone |
 | 9. Pick where it acts | the **Act on** switch at the top of Talk: PC, Phone or Both | the dot is green for each device that is online |
 | 10. PC bar (optional) | Windows: run `start_slipstream.bat`. Any OS: open `http://localhost:8080/overlay?device=desktop` | a narrow bar; type or talk to it |
 | 10b. Slipstream as a desktop app (Windows) | create `desktop\.venv` (`pip install -r desktop/requirements.txt`), then `powershell -ExecutionPolicy Bypass -File desktop\install_shortcuts.ps1` | a **Slipstream** icon (the pointer with a face) on the Desktop and in Start; opening it starts the backend with no console and shows Slipstream bar in the top centre of the screen |
@@ -146,9 +146,9 @@ Common problems:
 There are **no usernames or passwords**. The product is one person with several devices.
 | User type | How to be one |
 |---|---|
-| Local owner | run the backend locally; with `APP_TOKEN` empty there is nothing to log in to, and the server is open to your whole network (see section 3). |
+| Local owner | run the backend locally; the desktop app signs itself in, a browser is opened signed in with `python -m app.authkey`, a phone by scanning the QR shown inside the app. |
 | Hosted owner / tester | a hosted copy is protected by an access token carried in the link: `https://<host>/?token=<token>`. Each tester gets a private copy with its own empty data and its own token. |
-| A new peer device | scan the QR on the home page, or open `/pair`; it joins the same agent. |
+| A new peer device | scan the QR in the Slipstream app under Settings > Desktop and devices; it joins the same agent. |
 | First visit | a skippable setup (profile, AI provider, voice, devices, privacy); run it again from Settings > About. |
 
 To try every feature yourself, run it locally with your own `OPENAI_API_KEY` (section 1); without a key it runs in the mock mode described below.
@@ -166,7 +166,7 @@ The backend **starts and serves the UI with every key blank** (mock/offline mode
 | `EMAIL_ADDRESS`, `EMAIL_APP_PASSWORD` | read mail (and send with approval) through Gmail IMAP/SMTP | optional |
 | `GROWW_API_KEY`, `GROWW_API_SECRET`, `GROWW_ORDERS_ENABLED=0` | Groww portfolio and market (orders stay off) | optional |
 | `CALENDAR_ICS_URL` | read-only Google Calendar through its private iCal address | optional |
-| `APP_TOKEN` | protects a hosted server (sent as `X-Equal-Token` or `?token=`) | empty = no token: **anyone on the same network can read data, run tasks and answer approval cards** (other websites are blocked). On a network you do not trust, set `HOST=127.0.0.1` (the phone then cannot connect) |
+| `APP_TOKEN` | the access token every request needs (sent as `X-Equal-Token` or `?token=`) | empty = one is made on the first start and kept in `DATA_DIR/token` (encrypted for your Windows user). The desktop app and bar use it by themselves; open a signed-in browser with `python -m app.authkey` from `backend/` |
 | `PORT`, `DATA_DIR`, `PUBLIC_BASE_URL`, `SEED_DEMO` | server port, data folder, public address, demo data | `8080`, `backend/data` |
 
 **Mock / offline mode (no keys):** the UI, welcome and profile, reminders and scheduled tasks, the Activity and Today pages, device pairing and the QR,
@@ -175,12 +175,12 @@ plain message "No language model is connected ... Add OPENAI_API_KEY". `cd backe
 
 ## 4. Step-by-step journeys (try these end to end)
 
-Open the app at `/app2/` on your local server. Journeys 1, 2, 5, 6 and 7 work with no keys; 3, 4 and 8 need the model key.
+Open the app signed in (`python -m app.authkey` in `backend/`). Journeys 1, 2, 5, 6 and 7 work with no keys; 3, 4 and 8 need the model key.
 1. **Profile:** the first time, setup appears: press Get started, type a name and what to call you, press Save and continue (every step can be skipped). The bottom-left profile row shows your name and picture and opens **Profile**. Ask "who am I" (needs a key): it answers with your profile.
 2. **Reminders:** type `remind me in 2 minutes to stretch`, open **Activity** and see it under Scheduled; type `move the stretch reminder to 10 minutes from now`. (With no key, add it from Activity > Scheduled by hand.)
 3. **It asks instead of guessing:** type `play a kotlin video on youtube`. A card lists the top results as bars; pick one or press "Not now" (nothing plays without your choice). Type `what are the nearest restaurants`: it asks which area, because Slipstream never stores or detects your location.
 4. **Languages and numbers:** type `aidu vandalu rupayalu ante entha dollars` (a Telugu reply with 500) and `mujhe paanch sau rupaye ka hisaab batao` (a Hindi reply). Type `how is the stock market today` to see live steps with the Groww logo and named sources.
-5. **Peers:** open `/` on the computer; scan the QR with a phone (or open `/pair` in a second browser). Tap "Open Slipstream". In **Settings > Desktop and devices > Devices with access** both devices are listed. Use the **Act on PC | Phone** switch at the top of Talk to choose where actions happen.
+5. **Peers:** scan the QR in the Slipstream app under Settings > Desktop and devices with a phone. Tap "Open Slipstream". In **Settings > Desktop and devices > Devices with access** both devices are listed. Use the **Act on PC | Phone** switch at the top of Talk to choose where actions happen.
 6. **Memory:** type `remember that my codeword is mango`, then `what is my codeword`; open **Memory** to see the fact. Use **Memory > Memory updates > Update now**.
 7. **Settings and engines:** **Settings > AI and models > Engines** shows each part (model, speech, memory, browser), what runs on an API, what is self-hosted only, and what is planned.
 8. **The bar:** open `/overlay?device=desktop` in a narrow window, type `how is the stock market today`, and watch the steps and the answer drop down. On Windows, `start_slipstream.bat` runs it as the always-on-top bar.
@@ -276,7 +276,7 @@ It reads and answers, sets reminders, finds things, and acts on the phone or PC,
 - **Jobs and asking:** `run_task` (a team of role agents), `browse_in_background`, `do_pending_tasks`, `task_status`, `answer_approval`, `ask_user` (2 to 3 options or one short question)
 
 ### Verify without a browser (API journeys)
-Add `-H "X-Equal-Token: <token>"` only for a hosted copy. Replies are JSON.
+Every `/api/` call needs `-H "X-Equal-Token: <token>"` (only `/health` is open). For scripted checks, set your own `APP_TOKEN` in `.env` and use that. Replies are JSON.
 ```bash
 curl localhost:8080/health                                   # {"ok":true,"llm":[...],"voice":...}  (llm is [] with no key)
 curl -X PUT localhost:8080/api/v1/profile -H 'content-type: application/json' -d '{"name":"Ada","call_me":"Ada"}'   # returns the saved profile

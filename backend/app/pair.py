@@ -15,6 +15,7 @@ from fastapi import Request
 from fastapi.responses import HTMLResponse, Response
 
 from .config import settings
+from .origin_guard import token_ok
 
 
 def _lan_ip() -> str:
@@ -43,7 +44,7 @@ def authed(request: Request) -> bool:
     if not settings.app_token:
         return True
     given = request.headers.get("x-equal-token") or request.query_params.get("token") or ""
-    return given == settings.app_token
+    return token_ok(given)
 
 
 def pair_url(request: Request) -> str:
@@ -150,5 +151,5 @@ p{{color:var(--muted);line-height:1.5}}.step{{border:1px solid var(--line);borde
 
 def pair_page(request: Request) -> HTMLResponse:
     t = request.query_params.get("t") or ""
-    token = settings.app_token if (settings.app_token and t == settings.app_token) else ""      # only a correct code carries the token on
+    token = settings.app_token if (settings.app_token and token_ok(t)) else ""      # only a correct code carries the token on
     return HTMLResponse(pair_html(request, token), headers={"Cache-Control": "no-store"})

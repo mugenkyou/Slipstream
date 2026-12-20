@@ -15,6 +15,7 @@ import time
 
 import httpx
 
+from .authkey import dpapi as _dpapi
 from .config import settings
 
 log = logging.getLogger("equal.keys")
@@ -64,27 +65,6 @@ if not hasattr(settings, "custom_keys"):
 
 def _file():
     return settings.data_dir / "keys.json"
-
-
-def _dpapi(data: bytes, protect: bool) -> bytes:
-    """Windows Data Protection: only this Windows user, on this PC, can read the result back."""
-    import ctypes
-    from ctypes import wintypes
-
-    class Blob(ctypes.Structure):
-        _fields_ = [("size", wintypes.DWORD), ("data", ctypes.POINTER(ctypes.c_char))]
-
-    crypt32 = ctypes.windll.crypt32
-    call = crypt32.CryptProtectData if protect else crypt32.CryptUnprotectData
-    buf = ctypes.create_string_buffer(data, len(data))
-    source, out = Blob(len(data), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char))), Blob()
-    if not call(ctypes.byref(source), None, None, None, None, 0x1, ctypes.byref(out)):      # no UI
-        raise ctypes.WinError()
-    try:
-        return ctypes.string_at(out.data, out.size)
-    finally:
-        ctypes.windll.kernel32.LocalFree.argtypes = [ctypes.c_void_p]
-        ctypes.windll.kernel32.LocalFree(out.data)
 
 
 def _read_file() -> dict:
