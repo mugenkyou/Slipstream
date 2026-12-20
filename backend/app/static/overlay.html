@@ -94,8 +94,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 body.island { color-scheme: dark; color: #F2F4F8; background: #0B0D12; }
 html:has(body.island) { background: #0B0D12; }
 body.island #island { display: block; box-sizing: border-box; width: 440px; margin: 0 auto; border-radius: 23px; max-height: 600px; overflow: hidden auto; box-shadow: inset 0 0 0 1px #262B37; }
-body.island[data-size="compact"] #island { width: 200px; }
-body.island[data-size="live"] #island { width: 340px; }
 body.island #island:hover { box-shadow: inset 0 0 0 1px #3A4152; }
 body.island :is(#pill, #keyboardForm, #ask, #answer, #work) { margin: 0; border: 0; border-radius: 0; background: transparent; color: inherit; box-shadow: none; }
 body.island :is(#ask, #keyboardForm, #answer, #work) { border-top: 1px solid #222734; }
@@ -111,9 +109,6 @@ body.island :is(button, input):focus-visible { outline: 2px solid #6F92FF; outli
 body.island .icon { width: 30px; height: 30px; }
 body.island #mic[aria-pressed="true"] { box-shadow: 0 0 0 3px #3D6BFF33; }
 body.island #status { font-size: 13px; }
-body.island[data-size="compact"] :is(#target, #thread, #used, #keyboard, #stopAll, #hideSlipstream, #stepMark) { display: none; }
-body.island[data-size="compact"] #status { color: #9AA3B8; font-size: 12px; }
-body.island[data-size="live"] :is(#target, #used, #keyboard, #hideSlipstream) { display: none; }
 body.island:not([data-mood="listening"], [data-mood="speaking"]) #thread { display: none; }
 body.island #thread { width: 56px; }
 body.island:is([data-state="thinking"], [data-state="working"]) #dots { display: inline-flex; gap: 3px; flex: none; }
@@ -134,7 +129,6 @@ body.island :is(.step + .step, #agentLoad, .work-item + .work-item, #stepRows:no
 body.island :is(.step em, .step.failed .step-label, .work-detail, #agentLoad, #agentLoad b) { color: #9AA3B8; }
 body.island .logo { background: #fff; border-radius: 3px; }
 body.island #pill #status { color: #F2F4F8; }
-body.island[data-size="compact"] #pill #status { color: #9AA3B8; }
 body.island .light { box-shadow: 0 0 0 1px #ffffff55; }
 body.island ::-webkit-scrollbar { width: 0; }
 @media (prefers-reduced-motion: reduce) { body.island * { animation: none !important; transition: none !important; } }
@@ -646,7 +640,7 @@ addEventListener("pointerup", () => setTimeout(() => {          // a click must 
   if ($("#keyboardForm").hidden && document.activeElement?.tagName !== "INPUT") native()?.give_back?.();
 }, 60));
 $("#toggle").onclick = () => setOpen(layout() !== "open");
-if (ISLAND) { new ResizeObserver(() => sizeBar()).observe($("#island")); addEventListener("pywebviewready", () => sizeBar()); }
+if (ISLAND) { new ResizeObserver(() => requestAnimationFrame(sizeBar)).observe($("#island")); addEventListener("pywebviewready", () => sizeBar()); }
 $("#keyboard").onclick = () => setKeyboard($("#keyboardForm").hidden);
 $("#message").addEventListener("keydown", (event) => { if (event.key === "Escape") setKeyboard(false); });
 
@@ -1256,6 +1250,7 @@ function connect() {
   const suffix = token ? "?token=" + encodeURIComponent(token) : "";
   const ws = new WebSocket((window.__API || location.origin).replace(/^http/, "ws") + "/api/v1/stream" + suffix);
   ws.onopen = async () => {
+    if (connect.lost && !IN_BUBBLE) { location.reload(); return; }
     void loadPending();
     try {
       const tasks = await (await api("/api/v1/tasks?current_session=true&limit=12")).json();
@@ -1291,7 +1286,7 @@ function connect() {
     else if (event.type === "plan.created") status(`${(event.data.steps || []).length} agents working…`, "thinking");
     else if (event.type === "task.completed" && event.data.spoken) status(clip(event.data.spoken, 34), "idle");   // asked from the phone or the web app: the answer drops down here too
   };
-  ws.onclose = () => setTimeout(connect, 2500);
+  ws.onclose = () => { connect.lost = true; setTimeout(connect, 2500); };
 }
 connect();
 </script>

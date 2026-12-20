@@ -78,6 +78,10 @@ def _dress(win: "webview.Window") -> None:
         shown = user32.IsWindowVisible(hwnd)
         if shown:
             user32.ShowWindow(hwnd, 0)                     # the taskbar only notices a style change across a hide
+        # Windows otherwise paints its own grey frame around the shape: no DWM frame, rounding, border or backdrop
+        for attribute, value in ((2, 1), (33, 1), (34, 0xFFFFFFFE), (38, 1)):
+            number = ctypes.c_uint(value)
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attribute, ctypes.byref(number), 4)
         _exstyle(win, NOACTIVATE | TOOLWINDOW, APPWINDOW)
         if shown:
             user32.ShowWindow(hwnd, 4)                     # SW_SHOWNOACTIVATE
@@ -154,7 +158,7 @@ class SlipstreamApi:
         self.win: webview.Window | None = None
         self.screen_w = 1920
         self.screen_h = 1080
-        self.size = (island.COMPACT_W, PILL_H)
+        self.size = (W, PILL_H)
         self.morph = 0                        # number of the newest shape animation; older ones stop
         self.outside = 0                      # number of the newest "watch for a click elsewhere"
         self.dressed = False

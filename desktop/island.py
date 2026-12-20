@@ -1,11 +1,11 @@
-"""The island's shape: the window keeps one width, and what you see of it is a centred rounded rectangle that springs
-between sizes. Plain maths, so it can be tested without a screen; the_slipstream.py applies it to the window."""
+"""The island's shape: a rounded rectangle as wide as the window, which springs open and closed.
+The maths only. Plain maths, so it can be tested without a screen; the_slipstream.py applies it to the window."""
 from __future__ import annotations
 
 import math
 
 W, PILL_H, H_MAX = 440, 46, 600      # CSS px: window width, collapsed height, tallest the island may grow
-COMPACT_W, RADIUS = 200, 23          # overlay.html uses the same numbers
+RADIUS = 23                          # overlay.html uses the same number
 
 
 def _clamp(v: float, low: float, high: float) -> float:
