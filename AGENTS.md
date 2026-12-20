@@ -10,7 +10,7 @@ Goal: Slipstream running on this Windows PC, with the **Slipstream** icon on the
 2. Get the code: `git clone https://github.com/mugenkyou/Slipstream` then `cd Slipstream` (the repo may be private: use `gh repo clone mugenkyou/Slipstream` if the user is signed in to GitHub).
 3. Run `powershell -ExecutionPolicy Bypass -File install.ps1` (about 3 minutes). It creates `backend/.venv` and `desktop/.venv`, installs the requirements, copies `.env.example` to `.env`, builds `web/dist` if Node exists, makes the Desktop shortcut and starts Slipstream.
 4. Verify: `curl http://localhost:8080/health` returns `{"ok":true,...}`; then `curl -X POST http://localhost:8080/api/v1/tasks -H "content-type: application/json" -d "{\"instruction\":\"open the calculator and search 30 plus 44\",\"source\":\"text\"}"` answers with 74 and the Calculator shows 74.
-5. Keys: do NOT ask the user to paste keys to you. Send them to **You > API keys** inside Slipstream (`http://localhost:8080/app2/#you`, the installer opens it): they pick the type from the drop-down, paste the key and press Save & test; Slipstream checks it and applies it with no restart. (Only if the user insists on files: `OPENAI_API_KEY`, `SARVAM_API_KEY`, `TAVILY_API_KEY` in `.env`, then restart.) Keys are optional; PC commands work without any.
+5. Keys: do NOT ask the user to paste keys to you. Send them to **Settings > AI and models** inside Slipstream (`http://localhost:8080/app2/#you`, the installer opens it): they pick the type from the drop-down, paste the key and press Save & test; Slipstream checks it and applies it with no restart. (Only if the user insists on files: `OPENAI_API_KEY`, `SARVAM_API_KEY`, `TAVILY_API_KEY` in `.env`, then restart.) Keys are optional; PC commands work without any.
 6. Tell the user: the bar is at the top right; say or type "Hey Slipstream, open YouTube, GitHub and Maps". Common fixes: port 8080 busy (set `PORT` in `.env`), phone offline (same Wi-Fi, no VPN, app open), code changes need a backend restart.
 
 ### Key files
@@ -69,7 +69,7 @@ COMPAT_API_KEY=local
 COMPAT_SMART_MODEL=Qwen/Qwen2.5-7B-Instruct
 COMPAT_FAST_MODEL=Qwen/Qwen2.5-7B-Instruct
 ```
-Restart the backend; the **You > Engines** card shows the model as connected. The whole stack (backend, LiveKit, memory service, HTTPS) also runs on your own server with `deploy/publish.py`.
+Restart the backend; the **Settings > AI and models > Engines** card shows the model as connected. The whole stack (backend, LiveKit, memory service, HTTPS) also runs on your own server with `deploy/publish.py`.
 
 ## 1. Quick start (a reviewer's path, about 10 minutes)
 
@@ -117,8 +117,8 @@ Do these in order. Each step says what you should see.
 | 4. Start the backend | `python -m app.main` (Windows: `.venv\Scripts\python -m app.main`) | the log says it is listening on port 8080 |
 | 5. Check it | open `http://localhost:8080/health` | `{"ok":true,...}` |
 | 6. Build the web app (once) | in a second terminal: `cd web`, `npm install`, `npm run build` | a `web/dist` folder; no backend restart needed |
-| 7. Open the app | `http://localhost:8080/app2/` | the Welcome sheet, then Talk, Today, You, Activity |
-| 8. Add the phone | on the home page `http://localhost:8080/` scan the QR with the phone (same Wi-Fi, VPN off), tap "Open Slipstream" | **You > Devices with access** lists the phone |
+| 7. Open the app | `http://localhost:8080/app2/` | first-run setup, then Talk, Today, Activity, Insights, Memory |
+| 8. Add the phone | on the home page `http://localhost:8080/` scan the QR with the phone (same Wi-Fi, VPN off), tap "Open Slipstream" | **Settings > Desktop and devices > Devices with access** lists the phone |
 | 9. Pick where it acts | the **Act on** switch at the top of Talk: PC, Phone or Both | the dot is green for each device that is online |
 | 10. PC bar (optional) | Windows: run `start_slipstream.bat`. Any OS: open `http://localhost:8080/overlay?device=desktop` | a narrow bar; type or talk to it |
 | 10b. Slipstream as a desktop app (Windows) | create `desktop\.venv` (`pip install -r desktop/requirements.txt`), then `powershell -ExecutionPolicy Bypass -File desktop\install_shortcuts.ps1` | a **Slipstream** icon (the pointer with a face) on the Desktop and in Start; opening it starts the backend with no console and shows Slipstream bar in the top-right corner |
@@ -149,7 +149,7 @@ There are **no usernames or passwords**. The product is one person with several 
 | Local owner | run the backend locally; with `APP_TOKEN` empty there is nothing to log in to, and the server is open to your whole network (see section 3). |
 | Hosted owner / tester | a hosted copy is protected by an access token carried in the link: `https://<host>/?token=<token>`. Each tester gets a private copy with its own empty data and its own token. |
 | A new peer device | scan the QR on the home page, or open `/pair`; it joins the same agent. |
-| First visit | a welcome sheet asks 2 to 3 light questions (name, what to call you, what you will use it for); it is saved as the profile. |
+| First visit | a skippable setup (profile, AI provider, voice, devices, privacy); run it again from Settings > About. |
 
 To try every feature yourself, run it locally with your own `OPENAI_API_KEY` (section 1); without a key it runs in the mock mode described below.
 
@@ -176,15 +176,15 @@ plain message "No language model is connected ... Add OPENAI_API_KEY". `cd backe
 ## 4. Step-by-step journeys (try these end to end)
 
 Open the app at `/app2/` on your local server. Journeys 1, 2, 5, 6 and 7 work with no keys; 3, 4 and 8 need the model key.
-1. **Profile:** the first time, the Welcome sheet appears: type a name and what to call you, press Continue. The bottom-left profile row now shows your name; open it to edit. Ask "who am I" (needs a key): it answers with your profile.
+1. **Profile:** the first time, setup appears: press Get started, type a name and what to call you, press Save and continue (every step can be skipped). The bottom-left profile row shows your name and picture and opens **Profile**. Ask "who am I" (needs a key): it answers with your profile.
 2. **Reminders:** type `remind me in 2 minutes to stretch`, open **Activity** and see it under Scheduled; type `move the stretch reminder to 10 minutes from now`. (With no key, add it from Activity > Scheduled by hand.)
 3. **It asks instead of guessing:** type `play a kotlin video on youtube`. A card lists the top results as bars; pick one or press "Not now" (nothing plays without your choice). Type `what are the nearest restaurants`: it asks which area, because Slipstream never stores or detects your location.
 4. **Languages and numbers:** type `aidu vandalu rupayalu ante entha dollars` (a Telugu reply with 500) and `mujhe paanch sau rupaye ka hisaab batao` (a Hindi reply). Type `how is the stock market today` to see live steps with the Groww logo and named sources.
-5. **Peers:** open `/` on the computer; scan the QR with a phone (or open `/pair` in a second browser). Tap "Open Slipstream". In **You > Devices with access** both devices are listed. Use the **Act on PC | Phone** switch at the top of Talk to choose where actions happen.
-6. **Memory:** type `remember that my codeword is mango`, then `what is my codeword`; open **You** to see the fact. Use **You > Memory updates > Update now**.
-7. **Settings and engines:** **You > Engines** shows each part (model, speech, memory, browser), what runs on an API, what is self-hosted only, and what is planned.
+5. **Peers:** open `/` on the computer; scan the QR with a phone (or open `/pair` in a second browser). Tap "Open Slipstream". In **Settings > Desktop and devices > Devices with access** both devices are listed. Use the **Act on PC | Phone** switch at the top of Talk to choose where actions happen.
+6. **Memory:** type `remember that my codeword is mango`, then `what is my codeword`; open **Memory** to see the fact. Use **Memory > Memory updates > Update now**.
+7. **Settings and engines:** **Settings > AI and models > Engines** shows each part (model, speech, memory, browser), what runs on an API, what is self-hosted only, and what is planned.
 8. **The bar:** open `/overlay?device=desktop` in a narrow window, type `how is the stock market today`, and watch the steps and the answer drop down. On Windows, `start_slipstream.bat` runs it as the always-on-top bar.
-9. **Android (optional):** build `android/` (`gradlew assembleDebug`), install it, set the server address in Settings (or open `slipstream://pair?server=http://<pc-ip>:8080`). Turn on the floating head in You > This phone; hold it 3 seconds to talk, tap to mute.
+9. **Android (optional):** build `android/` (`gradlew assembleDebug`), install it, set the server address in Settings (or open `slipstream://pair?server=http://<pc-ip>:8080`). Turn on the floating head in Settings > Desktop and devices > This phone; hold it 3 seconds to talk, tap to mute.
 
 ## 5. What is simulated, mocked or not finished
 
@@ -261,7 +261,7 @@ It reads and answers, sets reminders, finds things, and acts on the phone or PC,
 |---|---|---|
 | Home page | `/` | public landing page with the pairing QR |
 | Phone pairing | `/pair` | what the QR opens: "Open Slipstream" in the browser, or connect the Android app |
-| Web app | `/app2/` | **Talk** (chat, mic, Act on switch, pick-one cards), **Today** (agenda and what needs you), **You** (profile, memory facts, memory updates, devices with access, engines), **Activity** (live steps, scheduled reminders and tasks, approvals); **Trace** and **Evals** are developer pages |
+| Web app | `/app2/` | **Talk** (chat, mic, Act on switch, pick-one cards), **Today** (agenda and what needs you), **Insights** (charts from recorded activity), **Memory** (facts, memory updates), **Profile**, **Settings** (appearance, AI and models, voice, desktop and devices, privacy, about), **Activity** (live steps, scheduled reminders and tasks, approvals); **Trace** and **Evals** are developer pages |
 | PC bar | `/overlay?device=desktop` | compact bar: type or talk, see steps and the answer drop down, approve or decline |
 | Android app | `android/` | the same web app in a WebView plus native microphone, phone hands (accessibility), notifications, the floating head |
 | Live voice | LiveKit (optional) | a spoken call with the agent |

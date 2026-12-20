@@ -1,6 +1,8 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import Thread from "../Thread.jsx";
 import { ApprovalCards, Progress, usePendingApprovals, useSuggestions } from "../Cards.jsx";
+import { useProfile } from "../AboutYou.jsx";
+import { Mascot } from "../ui.jsx";
 import { activityBegin, activityEnd, useActivity } from "../activity.js";
 import { api, NATIVE } from "../api.js";
 import Chats from "../Chats.jsx";
@@ -11,7 +13,11 @@ import { isSpeaking, speak, startConversation, startRecording, stopSpeaking, tra
 
 const ACTIVE_TASKS = new Set(["CREATED", "PLANNING", "RUNNING", "SYNTHESIZING"]);
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const greeting = () => { const h = new Date().getHours(); return h < 5 ? "Still up?" : h < 12 ? "Good morning." : h < 17 ? "Good afternoon." : h < 21 ? "Good evening." : "Good night."; };
+const greeting = () => { const h = new Date().getHours(); return h < 5 ? "Still up" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : h < 21 ? "Good evening" : "Good night"; };
+const MASCOT = { idle: "idle", listening: "listening", thinking: "thinking", speaking: "listening", needs: "paused", done: "done" };
+// Each one is a real request sent through the same path as typing it.
+const IDEAS = [["Work with my PC", "Open the calculator"], ["Research", "What is in the news today?"], ["Manage my day", "What's due this week?"],
+  ["Ask my memory", "What do you know about me?"], ["Work with my phone", "Open YouTube on my phone"]];
 
 // Web app | Slipstream bar: where voice and typing happen. The other surface mirrors the same session.
 function ModeSwitch({ onMode }) {
@@ -32,13 +38,6 @@ function ModeSwitch({ onMode }) {
     const i = setInterval(refresh, 5000);
     return () => clearInterval(i);
   }, [refresh]);
-  const save = async (change) => {
-    setError("");
-    try {
-      const r = await api("/api/v1/slipstream", { method: "PUT", body: JSON.stringify(change) });
-      setS((p) => ({ ...p, ...r }));
-    } catch (err) { setError(err.message); }
-  };
   if (!s.available || NATIVE) return null;        // Slipstream bar lives on the laptop; the phone app has no such switch
   const locked = s.locked;
   const flip = async () => {
@@ -55,32 +54,14 @@ function ModeSwitch({ onMode }) {
     }
   };
   return (
-    <div>
+    <>
     <button className="mode" role="switch" aria-checked={s.visible} aria-pressed={s.visible} disabled={s.busy || locked} onClick={flip}
       title={locked ? "Finish the current call or recording first" : "Choose where you talk to Slipstream"}>
       <span className="web">Web app</span>
       <span className="slipstream">Slipstream bar</span>
     </button>
-    <div className="slipstream-style" role="radiogroup" aria-label="How Slipstream looks on the desktop">
-      {[["bar", "Bar"], ["round", "Round"]].map(([v, label]) => (
-        <button key={v} role="radio" aria-checked={(s.style || "bar") === v} className={(s.style || "bar") === v ? "on" : ""}
-          title={v === "round" ? "A small circle in the corner that opens into the bar" : "The notification bar in the corner"}
-          onClick={async () => {
-            try {
-              const r = await api("/api/v1/slipstream", { method: "PUT", body: JSON.stringify({ style: v }) });
-              setS((p) => ({ ...p, ...r }));
-            } catch (err) { setError(err.message); }
-          }}>{label}</button>
-      ))}
-    </div>
-    <fieldset className="slipstream-brand">
-      {[["cursor_everywhere", "Use Slipstream cursor everywhere"], ["companion", "Floating companion"]].map(([key, label]) => (
-        <label key={key}><input type="checkbox" checked={Boolean(s[key])} onChange={(e) => save({ [key]: e.target.checked })} /> {label}</label>
-      ))}
-      <button type="button" onClick={() => save({ install_cursor_scheme: true })}>Install Slipstream cursor scheme</button>
-    </fieldset>
     {error && <p role="alert">{error}</p>}
-    </div>
+    </>
   );
 }
 
@@ -88,8 +69,10 @@ export default function Talk({ visible }) {
   const [state, setState] = useState({});
   const [shown, setShown] = useState([]);
   const suggestions = useSuggestions();
+  const [profile] = useProfile();
+  const name = (profile?.call_me || profile?.name || "").trim();
   const [mood, setMood] = useState("idle");
-  const [status, setStatus] = useState("Tap the line to talk");
+  const [status, setStatus] = useState("Ready");
   const [text, setText] = useState("");
   const [rec, setRec] = useState(null);
   const level = useRef(0);
@@ -333,10 +316,12 @@ export default function Talk({ visible }) {
        <div className="convo-in" ref={innerRef}>
         {!shown.length && (
           <div className="welcome">
-            <h2>{greeting()}</h2>
-            <p>Type below, tap the mic to talk, or try:</p>
-            <div className="chips">
-              {suggestions.map((q) => <button key={q} className="chip" onClick={() => send(q)}>{q}</button>)}
+            <Mascot state={MASCOT[mood]} size={124} />
+            <h2>{greeting()}{name ? `, ${name}` : ""}.</h2>
+            <p>Type below, tap the mic to talk, or pick one:</p>
+            {suggestions.some((q) => q.startsWith("Do")) && <div className="chips">{suggestions.filter((q) => q.startsWith("Do")).map((q) => <button key={q} className="chip" onClick={() => send(q)}>{q}</button>)}</div>}
+            <div className="suggest">
+              {IDEAS.map(([kind, q]) => <button key={q} type="button" onClick={() => send(q)}><b>{kind}</b><span>{q}</span></button>)}
             </div>
           </div>
         )}
@@ -354,6 +339,13 @@ export default function Talk({ visible }) {
         <div ref={endRef} />
        </div>
       </div>
+      <div className="dock">
+      {!rec && shown.length > 0 && (
+        <div className="assist" role="status">
+          <Mascot state={MASCOT[mood]} size={28} /><span>{status}</span>
+          {working && <button type="button" onClick={() => { stopSpeaking(); api("/api/v1/stop", { method: "POST" }).catch((e) => setStatus("Couldn't stop: " + e.message)); }}>■ Stop</button>}
+        </div>
+      )}
       {rec ? (
         <section className="voicesheet" aria-label="Voice mode" aria-live="polite">
           <Thread mood={mood} levelRef={level} />
@@ -365,7 +357,7 @@ export default function Talk({ visible }) {
       ) : null}
       <form className={`composer ${rec ? "hidden" : ""}`} onSubmit={(e) => { e.preventDefault(); send(); }}>
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask Slipstream anything…" aria-label="Message" />
-        <button type="submit" className="go" aria-label="Send">→</button>
+        <button type="submit" className="go" aria-label="Send" disabled={!text.trim()}>→</button>
         <button type="button" className="mic" onClick={toggleMic} aria-label="Microphone"
           aria-pressed={Boolean(rec)} disabled={slipstreamMode}>
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -375,6 +367,7 @@ export default function Talk({ visible }) {
           </svg>
         </button>
       </form>
+      </div>
     </main>
   );
 }

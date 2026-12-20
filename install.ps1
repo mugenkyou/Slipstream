@@ -42,7 +42,7 @@ if ($args -contains '-Voice') {
 }
 
 Step 'Settings file'
-if (-not (Test-Path '.env')) { Copy-Item '.env.example' '.env'; Write-Host 'Created .env. You will paste your keys inside the app (You > API keys); nothing to edit by hand.' }
+if (-not (Test-Path '.env')) { Copy-Item '.env.example' '.env'; Write-Host 'Created .env. You will paste your keys inside the app (Settings > AI and models); nothing to edit by hand.' }
 else { Write-Host '.env already exists, left as it is.' }
 
 Step 'Web app'
@@ -64,7 +64,7 @@ Step 'Starting Slipstream'
 Start-Process -FilePath 'desktop\.venv\Scripts\pythonw.exe' -ArgumentList ('"' + (Join-Path $root 'desktop\launch_slipstream.pyw') + '"') -WorkingDirectory $root
 Write-Host 'Waiting for Slipstream to start...'
 for ($i = 0; $i -lt 30; $i++) { try { Invoke-WebRequest http://127.0.0.1:8080/health -UseBasicParsing -TimeoutSec 2 | Out-Null; break } catch { Start-Sleep 1 } }
-Start-Process 'http://localhost:8080/app2/#you'     # You > API keys: where you paste your keys (all optional)
+Start-Process 'http://localhost:8080/app2/#you'     # Settings > AI and models: where you paste your keys (all optional)
 Write-Host "`nSlipstream is starting. Look for the bar at the top right of your screen, then say or type:" -ForegroundColor Green
 Write-Host '    Hey Slipstream, open YouTube, GitHub and Maps, and open the calculator' -ForegroundColor Green
 Write-Host 'Next time, double-click "Slipstream" on your Desktop.'

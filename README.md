@@ -108,7 +108,7 @@ All are off until you turn them on.
 
 ## Add your keys
 
-Slipstream starts without any key. To let it think and talk, open **You → API keys** (`http://localhost:8080/app2/#you`), pick the type, paste the key and press **Save & test**. It is checked, saved on this computer only (`backend/data/keys.json`, never committed) and used at once.
+Slipstream starts without any key. To let it think and talk, open **Settings → AI and models** (`http://localhost:8080/app2/#settings/ai`), pick the type, paste the key and press **Save & test**. It is checked, saved on this computer only (`backend/data/keys.json`, never committed) and used at once.
 
 | Type | Gives you | Get it |
 |---|---|---|

@@ -1,0 +1,234 @@
+import { useEffect, useRef, useState } from "react";
+import ApiKeys from "../ApiKeys.jsx";
+import { BASE, NATIVE, TOKEN, api } from "../api.js";
+import { Devices, Providers } from "../Providers.jsx";
+import { savePrefs, usePrefs } from "../theme.js";
+import { Card, Page, REPO, useApi } from "../ui.jsx";
+import { speak, stopSpeaking } from "../voice.js";
+import pkg from "../../package.json";
+
+export const SECTIONS = [["appearance", "Appearance"], ["ai", "AI and models"], ["voice", "Voice and audio"],
+  ["devices", "Desktop and devices"], ["privacy", "Privacy and data"], ["about", "About"]];
+
+const Choice = ({ name, value, options, onPick }) => (
+  <div className="setting">
+    <span>{name}</span>
+    <div className="seg" role="radiogroup" aria-label={name}>
+      {options.map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={value === v} className={value === v ? "on" : ""} onClick={() => onPick(v)}>{l}</button>)}
+    </div>
+  </div>
+);
+
+function Appearance() {
+  const [prefs] = usePrefs();
+  const [error, setError] = useState("");
+  const set = (key) => (v) => savePrefs({ [key]: v }).then(() => setError(""), (e) => setError(e.message));
+  return (
+    <Card title="Appearance">
+      <Choice name="Theme" value={prefs.theme} onPick={set("theme")} options={[["light", "Light"], ["dark", "Dark"], ["system", "System"]]} />
+      <Choice name="Density" value={prefs.density} onPick={set("density")} options={[["comfortable", "Comfortable"], ["compact", "Compact"]]} />
+      <Choice name="Motion" value={prefs.motion} onPick={set("motion")} options={[["auto", "Follow system"], ["reduced", "Reduced"]]} />
+      {error && <p className="err" role="alert">Couldn’t save: {error}</p>}
+    </Card>
+  );
+}
+
+// Records nothing: shows the level while you speak, then lets the microphone go.
+export function MicTest() {
+  const [level, setLevel] = useState(0);
+  const [note, setNote] = useState("");
+  const [on, setOn] = useState(false);
+  const stop = useRef(null);
+  useEffect(() => () => stop.current?.(), []);
+  const toggle = async () => {
+    if (stop.current) { stop.current(); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const ctx = new AudioContext(), analyser = ctx.createAnalyser();
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      const data = new Uint8Array(analyser.fftSize);
+      let heard = false;
+      const timer = setInterval(() => {
+        analyser.getByteTimeDomainData(data);
+        const peak = Math.max(...data.map((v) => Math.abs(v - 128))) / 128;
+        if (peak > 0.05 && !heard) { heard = true; setNote("I can hear you."); }
+        setLevel(peak);
+      }, 80);
+      stop.current = () => {
+        clearInterval(timer); stream.getTracks().forEach((t) => t.stop()); ctx.close();
+        stop.current = null; setOn(false); setLevel(0);
+      };
+      setOn(true); setNote("Say something…");
+    } catch { setNote("The microphone is blocked or missing. Allow it in the browser or in Windows privacy settings."); }
+  };
+  return (
+    <div className="mictest">
+      <button type="button" className="chip" onClick={toggle}>{on ? "Stop test" : "Test microphone"}</button>
+      <div className="meter" aria-hidden="true"><i style={{ width: `${Math.min(100, level * 160)}%` }} /></div>
+      {note && <small role="status">{note}</small>}
+    </div>
+  );
+}
+
+function Voice() {
+  const { data } = useApi("/api/v1/config");
+  const [note, setNote] = useState("");
+  useEffect(() => () => stopSpeaking(), []);
+  const say = async () => {
+    setNote("Speaking…");
+    const ok = await new Promise((resolve) => speak("Hello, this is Slipstream.", () => {}, resolve, "en-IN"));
+    setNote(ok === false ? "No audio came back. Check the speech provider." : "");
+  };
+  return (
+    <Card title="Voice and audio">
+      <div className="health"><i className={data?.voice_stt ? "up" : ""} /><span>Speech recognition</span><small>{data ? (data.voice_stt ? `ready (${data.voice_provider})` : "not connected: add a speech key under AI and models") : "…"}</small></div>
+      <div className="health"><i className={data?.voice_tts ? "up" : ""} /><span>Text to speech</span><small>{data ? (data.voice_tts ? "ready" : "not connected") : "…"}</small></div>
+      <MicTest />
+      <div className="memrow"><button type="button" className="chip" onClick={say}>Play a test sentence</button>{note && <small role="status">{note}</small>}</div>
+      <p className="muted">Hands-free: tap the microphone on Talk and start with “Hey Friday”. It mutes itself after two quiet minutes.</p>
+    </Card>
+  );
+}
+
+function Desktop() {
+  const [s, setS] = useState(null);
+  const [auto, setAuto] = useState(null);
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    api("/api/v1/slipstream").then(setS).catch((e) => setNote(e.message));
+    api("/api/v1/autostart").then(setAuto).catch(() => {});
+  }, []);
+  const put = async (path, change, set) => {
+    setNote("");
+    try { const r = await api(path, { method: "PUT", body: JSON.stringify(change) }); set((p) => ({ ...p, ...r })); }
+    catch (e) { setNote(e.message); }
+  };
+  const save = (change) => put("/api/v1/slipstream", change, setS);
+  return (
+    <Card title="This computer">
+      {!s?.available ? <p className="muted">{s ? "The desktop bar isn’t available here. It needs Windows with desktop/.venv set up, opened on that computer." : "Checking…"}</p> : <>
+        <div className="health"><i className={s.running ? "up" : ""} /><span>Slipstream bar</span><small>{s.running ? "running" : "not running"}</small></div>
+        <Choice name="Desktop look" value={s.style || "bar"} onPick={(style) => save({ style })} options={[["bar", "Bar"], ["round", "Round"]]} />
+        {[["cursor_everywhere", "Slipstream pointer while Slipstream is working", "At rest you keep your own Windows pointer."],
+          ["companion", "Floating companion", "The mascot follows your mouse."]].map(([key, name, hint]) => (
+          <label className="switch" key={key}><input type="checkbox" checked={Boolean(s[key])} onChange={(e) => save({ [key]: e.target.checked })} /><span>{name}<small>{hint}</small></span></label>
+        ))}
+        {auto?.available && <label className="switch"><input type="checkbox" checked={auto.on} onChange={(e) => put("/api/v1/autostart", { on: e.target.checked }, setAuto)} /><span>Start when I sign in to Windows<small>Also listed in Task Manager under Startup apps.</small></span></label>}
+        <div className="memrow"><button type="button" className="chip" onClick={() => save({ install_cursor_scheme: true })}>Install the Slipstream cursor scheme…</button></div>
+        <small>The scheme is a Windows-wide pointer set: if you pick it, the arrow stays Slipstream even at rest.</small>
+      </>}
+      {note && <p className="err" role="alert">{note}</p>}
+    </Card>
+  );
+}
+
+// "Sync now": says what it is doing and what it found (the phone reports back through window.__native.syncDone).
+function SyncNow() {
+  const [note, setNote] = useState("");
+  useEffect(() => { window.__native = { ...(window.__native || {}), syncDone: (m) => setNote(String(m || "Done")) }; }, []);
+  return (
+    <>
+      <button className="chip" onClick={() => { setNote("Syncing…"); NATIVE.syncNow(); }}>Sync now</button>
+      {note && <small className="muted" role="status" style={{ flexBasis: "100%" }}>{note}</small>}
+    </>
+  );
+}
+
+// Messenger-style floating head over other apps (Android app only). Turning it on needs "Display over other apps",
+// which only you can grant; the toggle takes you to that screen and picks up the change when you come back.
+function FloatingBubble() {
+  const read = () => { try { return JSON.parse(NATIVE.bubbleState()); } catch { return null; } };
+  const [st, setSt] = useState(read);
+  useEffect(() => { const t = setInterval(() => setSt(read()), 1500); return () => clearInterval(t); }, []);
+  if (!st || typeof NATIVE.setBubble !== "function") return null;
+  const on = st.enabled && st.permission;
+  const flip = () => { NATIVE.setBubble(!on); setTimeout(() => setSt(read()), 600); };
+  return (
+    <div className="bubblerow">
+      <div>
+        <strong>Floating bubble</strong>
+        <small>{on ? (st.running ? "On: a round button stays over your apps. Hold it 3 seconds to talk hands-free, tap it to mute, drag it to the × to turn it off." : "On, starting…")
+          : st.enabled && !st.permission ? "Allow “Display over other apps” for Slipstream, then come back." : "A small round button that stays over other apps and shows what Slipstream is doing."}</small>
+      </div>
+      <button className={`chip ${on ? "" : "primary"}`} onClick={flip}>{on ? "Turn off" : st.enabled && !st.permission ? "Open settings" : "Turn on"}</button>
+    </div>
+  );
+}
+
+export function Pairing() {
+  return (
+    <div className="pairing">
+      <img src={`${BASE}/api/v1/pair/qr.svg`} width="150" height="150" alt="QR code to connect a phone" />
+      <p className="muted">Scan with your phone’s camera (same Wi-Fi, VPN off), then tap “Open Slipstream”. It joins the same agent and memory.</p>
+    </div>
+  );
+}
+
+function DeviceSection() {
+  return (
+    <>
+      {NATIVE ? (
+        <Card title="This phone">
+          <div className="actions">
+            <button className="chip" onClick={() => NATIVE.openAccessibility()}>Phone hands</button>
+            <button className="chip" onClick={() => NATIVE.openNotificationAccess()}>Notifications</button>
+            <SyncNow />
+            <button className="chip" onClick={() => NATIVE.openSettings()}>Server</button>
+          </div>
+          <FloatingBubble />
+        </Card>
+      ) : <><Desktop /><Card title="Connect a phone"><Pairing /></Card></>}
+      <Devices />
+    </>
+  );
+}
+
+function Privacy({ go }) {
+  return (
+    <>
+      <Card title="Where your data lives">
+        <p>Memory, settings, chats and keys saved in the app stay on the computer that runs Slipstream, in its data folder (<code>backend/data</code> unless you set <code>DATA_DIR</code>). Keys can also come from <code>.env</code>.</p>
+        <p className="muted">When a model, speech or search provider is connected, the text or audio it needs is sent to that provider. Your location is never detected or stored.</p>
+        <div className="memrow">
+          <a className="chip" href={`${BASE}/api/v1/knowledge/export.md${TOKEN ? `?token=${encodeURIComponent(TOKEN)}` : ""}`} target="_blank" rel="noreferrer">Export what Slipstream knows</a>
+          <button type="button" className="chip" onClick={() => go("memory")}>Review or remove facts</button>
+        </div>
+      </Card>
+      <p className="muted">There is no automatic data expiry: facts stay until you remove them.</p>
+    </>
+  );
+}
+
+function About() {
+  const { data } = useApi("/api/v1/build");
+  return (
+    <Card title="About Slipstream">
+      <p>Version {pkg.version}{data?.build ? ` · built ${new Date(data.build * 1000).toLocaleDateString()}` : ""}</p>
+      <div className="memrow">
+        <a className="chip" href={REPO} target="_blank" rel="noreferrer">★ Star on GitHub</a>
+        <a className="chip" href={`${REPO}/tree/main`} target="_blank" rel="noreferrer">View source</a>
+        <a className="chip" href={`${REPO}#readme`} target="_blank" rel="noreferrer">Documentation</a>
+        <a className="chip" href={`${REPO}/blob/main/LICENSE`} target="_blank" rel="noreferrer">License</a>
+      </div>
+      <div className="memrow"><button type="button" className="chip" onClick={() => window.dispatchEvent(new Event("slipstream:onboard"))}>Run setup again</button></div>
+    </Card>
+  );
+}
+
+export default function Settings({ sub, go }) {
+  const section = SECTIONS.some(([id]) => id === sub) ? sub : "appearance";
+  return (
+    <Page title="Settings">
+      <nav className="tabs" aria-label="Settings sections">
+        {SECTIONS.map(([id, l]) => <button key={id} type="button" className={section === id ? "on" : ""} aria-current={section === id} onClick={() => go(`settings/${id}`)}>{l}</button>)}
+      </nav>
+      <div className="memrow phoneonly"><button className="chip" onClick={() => go("profile")}>Your profile</button><button className="chip" onClick={() => go("insights")}>Insights</button></div>
+      {section === "appearance" && <Appearance />}
+      {section === "ai" && <><ApiKeys /><Providers /></>}
+      {section === "voice" && <Voice />}
+      {section === "devices" && <DeviceSection />}
+      {section === "privacy" && <Privacy go={go} />}
+      {section === "about" && <About />}
+    </Page>
+  );
+}

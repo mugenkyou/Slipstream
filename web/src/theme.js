@@ -1,0 +1,45 @@
+import { useEffect, useState } from "react";
+import { api } from "./api.js";
+
+// Appearance and picture settings live on the server (the desktop WebView forgets localStorage); the local copy only
+// paints the first frame in the right colours (see index.html).
+const KEY = "slipstream.ui";
+const DEFAULTS = { theme: "system", density: "comfortable", motion: "auto", onboarded: false, avatar_seed: "", avatar_image: "" };
+const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
+const dark = matchMedia("(prefers-color-scheme: dark)");
+const listeners = new Set();
+let prefs = { ...DEFAULTS, ...read() };
+let loaded = false;
+
+export const resolved = (theme) => (theme === "system" ? (dark.matches ? "dark" : "light") : theme);
+function apply() {
+  const d = document.documentElement.dataset;
+  d.theme = resolved(prefs.theme);
+  d.density = prefs.density;
+  d.motion = prefs.motion;
+  try { localStorage.setItem(KEY, JSON.stringify({ theme: prefs.theme, density: prefs.density, motion: prefs.motion })); } catch { /* private mode */ }
+  listeners.forEach((f) => f());
+}
+dark.addEventListener("change", apply);
+apply();
+
+export async function loadPrefs() {
+  try { prefs = await api("/api/v1/ui"); loaded = true; apply(); } catch { /* offline: keep what we have */ }
+}
+export async function savePrefs(values) {
+  const before = prefs;
+  prefs = { ...prefs, ...values };
+  apply();
+  try { prefs = await api("/api/v1/ui", { method: "PUT", body: JSON.stringify(values) }); apply(); }
+  catch (e) { prefs = before; apply(); throw e; }
+}
+export function usePrefs() {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const f = () => tick((n) => n + 1);
+    listeners.add(f);
+    if (!loaded) loadPrefs(); else f();
+    return () => listeners.delete(f);
+  }, []);
+  return [prefs, savePrefs, loaded];
+}

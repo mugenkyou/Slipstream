@@ -1,19 +1,16 @@
-"""Slipstream's round look, drawn natively: a see-through window (per-pixel alpha) with a smooth white circle, the Slipstream logo
-and a soft coloured glow that breathes around it. No web page, no rectangle behind it.
+"""Slipstream's round look, drawn natively: the mascot on a midnight disc in a see-through window (per-pixel alpha). No web page.
 
 It stays above every window, can be dragged anywhere, and a click (without a drag) calls `on_click`.
-Frames are drawn once with Pillow at start and played with a timer, so it costs almost nothing while it runs.
+One picture per assistant state is loaded once at start, so it costs almost nothing while it runs.
 """
 from __future__ import annotations
 
 import ctypes
-import math
 import threading
 from ctypes import wintypes
+from PIL import Image, ImageChops, ImageDraw
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
-
-from make_logo import mark
+from brand import ASSETS, STATES
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
@@ -69,46 +66,16 @@ gdi32.SelectObject.restype = wintypes.HGDIOBJ
 gdi32.CreateCompatibleDC.argtypes = [wintypes.HDC]
 gdi32.CreateCompatibleDC.restype = wintypes.HDC
 
-GLOW = [(122, 162, 255), (157, 124, 255), (255, 140, 200), (255, 196, 130), (120, 220, 205)]   # blue, violet, pink, peach, mint
-
-
-def _frames(px: int, circle: int, n: int, strength: float) -> list[Image.Image]:
-    """RGBA frames: a slowly turning, breathing ring of colour around a white disc with the logo."""
-    big = px * 2
-    c = big / 2
-    r = circle                                 # the disc's radius in the 2x canvas (its diameter is `circle` after scaling)
-    logo = mark(int(circle * 1.4), bg=None, scale=0.92, weight=0.05)
-    frames = []
-    for i in range(n):
-        t = i / n
-        colour = Image.new("RGB", (big, big))
-        d = ImageDraw.Draw(colour)
-        steps = 90
-        for k in range(steps):                 # a conic band of colours, rotating (drawn edge to edge: no dark fringe)
-            a0 = 360 * k / steps + 360 * t
-            col = GLOW[int((k / steps) * len(GLOW)) % len(GLOW)]
-            nxt = GLOW[(int((k / steps) * len(GLOW)) + 1) % len(GLOW)]
-            f = (k / steps * len(GLOW)) % 1
-            rgb = tuple(int(col[j] * (1 - f) + nxt[j] * f) for j in range(3))
-            d.pieslice([c - big, c - big, c + big, c + big], a0, a0 + 360 / steps + 1, fill=rgb)
-        colour = colour.filter(ImageFilter.GaussianBlur(radius=r * 0.15))
-        breathe = 0.75 + 0.25 * math.sin(2 * math.pi * t)
-        mask = Image.new("L", (big, big), 0)
-        ImageDraw.Draw(mask).ellipse([c - r * 1.38, c - r * 1.38, c + r * 1.38, c + r * 1.38], fill=int(255 * strength * breathe))
-        mask = mask.filter(ImageFilter.GaussianBlur(radius=r * 0.26))
-        ring = colour.convert("RGBA")
-        ring.putalpha(mask)
-        disc = Image.new("RGBA", (big, big), (0, 0, 0, 0))
-        dd = ImageDraw.Draw(disc)
-        dd.ellipse([c - r, c - r, c + r, c + r], fill=(255, 255, 255, 255))
-        shade = Image.new("RGBA", (big, big), (0, 0, 0, 0))          # a faint ring on the disc edge so it reads on white pages
-        ImageDraw.Draw(shade).ellipse([c - r, c - r, c + r, c + r], outline=(150, 140, 220, 90), width=max(2, big // 60))
-        img = Image.alpha_composite(ring, disc)
-        img = Image.alpha_composite(img, shade)
-        lg = logo
-        img.alpha_composite(lg, (int(c - lg.width / 2), int(c - lg.height / 2)))
-        frames.append(img.resize((px, px), Image.LANCZOS))
-    return frames
+def _icon(state: str, px: int) -> Image.Image:
+    """The mascot (same artwork as the companion) on a midnight disc, so it reads on light and dark screens."""
+    art = Image.open(ASSETS / "avatar" / f"avatar-{state}-256.png").convert("RGBA")
+    icon = Image.new("RGBA", art.size, (0, 0, 0, 0))
+    ImageDraw.Draw(icon).ellipse([0, 0, 255, 255], fill=(10, 14, 36, 255))
+    icon.alpha_composite(art.crop((30, 34, 234, 238)).resize(art.size, Image.LANCZOS))      # crop the art's padding
+    disc = Image.new("L", (1024, 1024), 0)
+    ImageDraw.Draw(disc).ellipse([0, 0, 1023, 1023], fill=255)
+    icon.putalpha(disc.resize(art.size, Image.LANCZOS))
+    return icon.resize((px, px), Image.LANCZOS)
 
 
 def _premultiplied_bgra(img: Image.Image) -> bytes:
@@ -123,9 +90,8 @@ class Orb:
         self.diameter = diameter
         self.hwnd = None
         self.visible = False
-        self.working = False
+        self.state = "idle"
         self._ready = threading.Event()
-        self._frame = 0
         self._down = None
         self._moved = False
         self._pos = None
@@ -138,8 +104,8 @@ class Orb:
             self.visible = visible
             user32.PostMessageW(self.hwnd, WM_APP_SHOW, 1 if visible else 0, 0)
 
-    def set_working(self, working: bool) -> None:
-        self.working = working
+    def set_state(self, state: str) -> None:              # painted by the orb's own timer
+        self.state = state
 
     # ---- the orb's own thread ----
     def _run(self) -> None:
@@ -149,10 +115,8 @@ class Orb:
             pass
         dpi = user32.GetDpiForSystem() or 96
         scale = dpi / 96
-        circle = round(self.diameter * scale)
-        self.px = round(circle * 2.1)                                  # room for the glow around the disc
-        self._idle = [_premultiplied_bgra(f) for f in _frames(self.px, circle, 48, 0.8)]
-        self._busy = [_premultiplied_bgra(f) for f in _frames(self.px, circle, 24, 1.0)]
+        self.px = round(self.diameter * scale)
+        self._frames = {s: _premultiplied_bgra(_icon(s, self.px)) for s in STATES}
 
         self._proc = WNDPROC(self._wndproc)
         hinst = kernel32.GetModuleHandleW(None)
@@ -162,7 +126,7 @@ class Orb:
         work = wintypes.RECT()
         user32.SystemParametersInfoW(0x30, 0, ctypes.byref(work), 0)                     # SPI_GETWORKAREA
         gap = round(14 * scale)
-        x = work.right - self.px + round(self.px * 0.2) - gap                          # the disc's edge sits `gap` from the corner
+        x = work.right - self.px - gap
         y = work.top + round(58 * scale)                                              # just under title bars: never over the close button
         self._pos = [x, y]
         self.hwnd = user32.CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, "SlipstreamOrb", "Slipstream orb",
@@ -181,8 +145,7 @@ class Orb:
             user32.DispatchMessageW(ctypes.byref(msg))
 
     def _paint(self) -> None:
-        frames = self._busy if self.working else self._idle
-        data = frames[self._frame % len(frames)]
+        data = self._frames[self.state]
         ctypes.memmove(self._bits, data, len(data))
         size = wintypes.SIZE(self.px, self.px)
         src = wintypes.POINT(0, 0)
@@ -194,7 +157,6 @@ class Orb:
     def _wndproc(self, hwnd, msg, wparam, lparam):
         if msg == WM_TIMER:
             if self.visible:
-                self._frame += 1
                 self._paint()
                 if not (user32.GetWindowLongW(hwnd, -20) & WS_EX_TOPMOST):
                     user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, 0x3 | SWP_NOACTIVATE)

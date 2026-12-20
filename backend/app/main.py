@@ -228,10 +228,59 @@ async def slipstream_visibility(request: Request, body: SlipstreamVisibility):
     return {"available": True, "visible": body.visible, "style": slipstream.style()}
 
 
+class UiPrefs(BaseModel):
+    theme: str | None = None
+    density: str | None = None
+    motion: str | None = None
+    onboarded: bool | None = None
+    avatar_seed: str | None = None
+    avatar_image: str | None = None
+
+
+@app.get(f"{API}/ui", dependencies=[Depends(auth)])
+def ui_get():
+    from . import ui_prefs
+    return ui_prefs.get()
+
+
+@app.put(f"{API}/ui", dependencies=[Depends(auth)])
+def ui_put(body: UiPrefs):
+    from . import ui_prefs
+    try:
+        return ui_prefs.save(body.model_dump(exclude_none=True))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.get(f"{API}/insights", dependencies=[Depends(auth)])
+def insights_get(days: int = 30):
+    from . import insights
+    return insights.build(days)
+
+
+class Autostart(BaseModel):
+    on: bool
+
+
+@app.get(f"{API}/autostart", dependencies=[Depends(auth)])
+def autostart_get(request: Request):
+    available = slipstream_local(request) and slipstream.available()
+    return {"available": available, "on": available and slipstream.autostart()}
+
+
+@app.put(f"{API}/autostart", dependencies=[Depends(auth)])
+def autostart_put(request: Request, body: Autostart):
+    origin = request.headers.get("origin")
+    if not (slipstream_local(request) and slipstream.available()) or (origin and origin != str(request.base_url).rstrip("/")):
+        raise HTTPException(403, "Change this from Slipstream on the computer itself.")
+    slipstream.set_autostart(body.on)
+    return {"available": True, "on": slipstream.autostart()}
+
+
 @app.get(f"{API}/agents/load", dependencies=[Depends(auth)])
 def agents_load():
     """Agents working now (out of the limit) and memory: shown under the Slipstream bar."""
-    return {**supervisor.load(), **_memory()}
+    return {**supervisor.load(), **_memory(), "pc_busy": control.busy()}
 
 
 def _memory() -> dict:

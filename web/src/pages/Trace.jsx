@@ -84,7 +84,7 @@ function rows(tr) {
 // one of your "Rules for me", which the agent reads on every request, so the next decision follows it.
 function Flag({ request, decision }) {
   const [open, setOpen] = useState(false), [text, setText] = useState(""), [done, setDone] = useState(false);
-  if (done) return <small className="d" style={{ color: "#2b7a4b" }}>Saved as a rule. Slipstream will follow it next time.</small>;
+  if (done) return <small className="d" style={{ color: "var(--ok)" }}>Saved as a rule. Slipstream will follow it next time.</small>;
   if (!open) return <button className="chip" style={{ marginLeft: 8, fontSize: 12, padding: "2px 10px" }} onClick={() => setOpen(true)}>Flag · correct this</button>;
   const save = async (e) => {
     e.preventDefault(); if (!text.trim()) return;
@@ -95,7 +95,7 @@ function Flag({ request, decision }) {
   return (
     <form onSubmit={save} style={{ display: "flex", gap: 8, marginTop: 8 }}>
       <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="What should it have done?" aria-label="Correction"
-        style={{ flex: 1, padding: "7px 12px", border: "1px solid #DEDEE4", borderRadius: 10, font: "inherit", fontSize: 13 }} />
+        style={{ flex: 1, padding: "7px 12px", border: "1px solid var(--line)", background: "var(--surface)", borderRadius: 10, font: "inherit", fontSize: 13 }} />
       <button className="chip on" type="submit" style={{ fontSize: 12 }}>Save as a rule</button>
     </form>
   );

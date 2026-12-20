@@ -9,11 +9,9 @@
 #face { position: relative; width: 32px; height: 32px; flex: none; margin-left: -4px; }
 #face img { position: absolute; inset: 0; width: 32px; height: 32px; opacity: 0; transition: opacity .15s; -webkit-user-drag: none; }
 #face img.on { opacity: 1; }
-/* the brand pointer inside the bar, per assistant state (.ani can't be a CSS cursor: thinking and working use the normal one) */
-body, #pill { cursor: url(/brand/slipstream-normal.cur), auto; }
+/* the brand pointer only while Slipstream is busy with you; at rest the user's own arrow (.ani can't be a CSS cursor) */
 body[data-state="listening"], body[data-state="listening"] #pill { cursor: url(/brand/slipstream-listening.cur), auto; }
-body[data-state="paused"], body[data-state="paused"] #pill { cursor: url(/brand/slipstream-paused.cur), auto; }
-body[data-state="error"], body[data-state="error"] #pill { cursor: url(/brand/slipstream-unavailable.cur), auto; }
+body[data-state="thinking"], body[data-state="thinking"] #pill, body[data-state="working"], body[data-state="working"] #pill { cursor: url(/brand/slipstream-normal.cur), auto; }
 body[data-state="done"], body[data-state="done"] #pill { cursor: url(/brand/slipstream-done.cur), auto; }
 [hidden] { display: none !important; }
 html, body { margin: 0; overflow: hidden; background: #fff; }
@@ -86,6 +84,19 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @keyframes blink { 50% { opacity: .35; } }
 #pill:is([data-working="true"], [data-mood="thinking"]) { border-color: #3D6BFF; box-shadow: inset 0 0 12px #3D6BFF45; }
 #pill:is([data-working="true"], [data-mood="thinking"]) #status { color: #1D34C9; }
+
+/* dark theme (Settings > Appearance): same brand tokens as the app */
+:root[data-theme="dark"] { color-scheme: dark; color: #F4F8FF; }
+:root[data-theme="dark"], :root[data-theme="dark"] body { background: #121735; }
+:root[data-theme="dark"] :is(#pill, #keyboardForm, #ask, #answer, #work, #target, .icon, #ask button) { background: #121735; border-color: #2c3466; color: #F4F8FF; }
+:root[data-theme="dark"] :is(#ask, #pill[data-working="true"], #pill[data-mood="thinking"]) { border-color: #3D6BFF; }
+:root[data-theme="dark"] :is(.icon[aria-pressed="true"], .icon[aria-expanded="true"], #ask button.yes, .handoff) { background: #3D6BFF; border-color: #3D6BFF; color: #fff; }
+:root[data-theme="dark"] :is(#hideSlipstream, #answer .close) { border-color: transparent; background: transparent; }
+:root[data-theme="dark"] :is(#target:hover, #hideSlipstream:hover, #answer .close:hover) { background: #1b2146; }
+:root[data-theme="dark"] :is(.step + .step, #agentLoad, .work-item + .work-item, #stepRows:not(:empty) + #jobRows:not(:empty)) { border-color: #2c3466; }
+:root[data-theme="dark"] :is(.step em, .step.failed .step-label, .work-detail, #agentLoad, #agentLoad b) { color: #a7afd2; }
+:root[data-theme="dark"] #pill:is([data-working="true"], [data-mood="thinking"]) #status { color: #8fabff; }
+:root[data-theme="dark"] .logo { background: #fff; border-radius: 3px; }
 </style>
 </head>
 <body>
@@ -184,7 +195,7 @@ function draw() {
     const A = (base + Hh * .42 * th.level) * (1 - i * .25); g.beginPath();
     for (let k = 0; k <= 120; k++) { const u = k / 120, env = Math.pow(1 - Math.pow(2 * u - 1, 2), 2);
       const y = Hh / 2 + A * env * Math.sin(u * (8 + i * 1.7) + th.t * (sp + i * .6) + i * 1.3); const x = 4 + u * (W - 8); k ? g.lineTo(x, y) : g.moveTo(x, y); }
-    g.strokeStyle = `rgba(10,10,10,${.92 - i * .25})`; g.lineWidth = i ? 1.6 : 2.6; g.lineCap = "round"; g.stroke();
+    g.strokeStyle = `rgba(61,107,255,${.95 - i * .25})`; g.lineWidth = i ? 1.6 : 2.6; g.lineCap = "round"; g.stroke();
   }
   requestAnimationFrame(draw);
 }
@@ -204,6 +215,12 @@ targetBtn.addEventListener("click", async () => {
   catch { /* keep the old choice */ }
 });
 loadTarget(); setInterval(loadTarget, 6000);
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+let themeChoice = "system";
+function showTheme() { document.documentElement.dataset.theme = themeChoice === "system" ? (systemDark.matches ? "dark" : "light") : themeChoice; }
+async function loadTheme() { try { themeChoice = (await (await api("/api/v1/ui")).json()).theme || "system"; showTheme(); } catch { /* offline */ } }
+systemDark.addEventListener("change", showTheme);
+loadTheme(); setInterval(loadTheme, 4000);
 let settleTimer = null;
 function showUsed(rows) {                                // the services behind the message, as small colored logos
   const box = $("#used");

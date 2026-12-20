@@ -88,12 +88,13 @@ class SlipstreamApi:
         self.screen_h = 1080
         self.sections: list[tuple[int, int]] = []
         self.visible = True
-        self.orb = None                       # the round look: a native glowing circle (orb.py)
+        self.orb = None                       # the round look: the mascot in a circle (orb.py)
         self.style = "bar"
         self.head_shown = False
         self.tray = None
         self.companion = None
         self.cursor = brand.SystemCursor()
+        self.load = brand.LoadFollower(brand.assistant)
 
     def set_state(self, state: str) -> bool:             # called by the bar's page whenever what it is doing changes
         return brand.set_assistant_state(str(state))
@@ -208,14 +209,27 @@ def _follow_visibility(api: SlipstreamApi) -> None:
             api.apply_settings(body)
             api._sync_visibility(visible)
             api.set_style(body.get("style") or "bar")
-            if api.orb and api.head_shown:            # brighter, faster glow while agents work
-                with urllib.request.urlopen(urllib.request.Request(f"{BACKEND}/api/v1/agents/load", headers=HEADERS), timeout=3) as r:
-                    api.orb.set_working(json.load(r).get("active", 0) > 0)
+            with urllib.request.urlopen(urllib.request.Request(f"{BACKEND}/api/v1/agents/load", headers=HEADERS), timeout=3) as r:
+                api.load.follow(json.load(r))
         except (OSError, ValueError, KeyError):
             pass
         if api.win and api.visible:
             _keep_on_top(api.win)
         time.sleep(1)
+
+
+def _background() -> str:
+    """The bar window's colour before its page paints, so dark mode never flashes white."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"{BACKEND}/api/v1/ui", headers=HEADERS), timeout=3) as r:
+            theme = json.load(r).get("theme", "system")
+        if theme == "system":
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as key:
+                theme = "light" if winreg.QueryValueEx(key, "AppsUseLightTheme")[0] else "dark"
+    except (OSError, ValueError):
+        theme = "light"
+    return "#121735" if theme == "dark" else "#FFFFFF"
 
 
 def _presence() -> None:
@@ -262,6 +276,8 @@ def _start_brand(api: SlipstreamApi) -> None:
         api.tray = Tray(api.tray_menu)
         api.companion = Companion()
         brand.assistant.listeners += [api.tray.set_state, api.companion.set_state, api.cursor.apply]
+        if api.orb:
+            brand.assistant.listeners.append(api.orb.set_state)
     except Exception as exc:                      # the bar works without them
         print("tray/companion unavailable:", exc)
 
@@ -311,7 +327,7 @@ def main() -> None:
     url = f"{BACKEND}/overlay?v={int(time.time())}" + (f"&token={TOKEN}" if TOKEN else "")      # fresh each start: no stale bar
     win = webview.create_window("Slipstream", url, width=W, height=H_COLLAPSED,
                                 x=max(0, api.screen_w - W - RIGHT_GAP), y=TOP_GAP, frameless=True,   # top-right corner
-                                on_top=True, transparent=False, background_color="#FFFFFF",   # shape = SetWindowRgn, never a black backdrop
+                                on_top=True, transparent=False, background_color=_background(),   # shape = SetWindowRgn, never a black backdrop
                                 easy_drag=False, resizable=False, shadow=False, focus=True, min_size=(W, H_COLLAPSED))
     api.win = win
     win.expose(api.move_by, api.resize_sections, api.open_link, api.set_state)

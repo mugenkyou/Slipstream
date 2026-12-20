@@ -53,14 +53,14 @@ export default function Thread({ mood, levelRef }) {
             k ? g.lineTo(x, y) : g.moveTo(x, y);
           }
         }
-        g.strokeStyle = `rgba(10,10,10,${0.92 - i * 0.2})`;
+        g.strokeStyle = `rgba(61,107,255,${0.95 - i * 0.2})`;
         g.lineWidth = (i ? 1.4 : 2.6) * (W / 900) * (ring ? 2.2 : 1);
         g.lineCap = "round";
         g.stroke();
       }
       if (mood === "needs") {                        // a small marker asks for attention
         const r = (5 + 2 * Math.sin(t * 4)) * (W / 900) * (ring ? 2.2 : 1);
-        g.fillStyle = "#0a0a0a";
+        g.fillStyle = "#27C2FF";
         g.beginPath();
         g.arc(W / 2, ring ? H / 2 : H / 2 - H * 0.32, r, 0, Math.PI * 2);
         g.fill();

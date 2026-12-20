@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "./api.js";
+import { BASE, api } from "./api.js";
 
 // Poll an API path; refresh on demand. Returns {data, error, reload}.
 export function useApi(path, { every = 0, initial = null } = {}) {
@@ -67,4 +67,11 @@ export function until(ts) {
   if (m < 60) return `in ${m} min`;
   if (m < 1440) return `in ${Math.round(m / 60)} h`;
   return `in ${Math.round(m / 1440)} d`;
+}
+
+export const REPO = "https://github.com/mugenkyou/Slipstream";
+
+// The one mascot (docs/brand): only its mood changes. Served by the backend with the bar's artwork.
+export function Mascot({ state = "idle", size = 96 }) {
+  return <img className="mascot" src={`${BASE}/brand/avatar-${state}-transparent.svg`} width={size} height={size} alt={`Slipstream, ${state}`} />;
 }

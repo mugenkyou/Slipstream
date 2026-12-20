@@ -24,6 +24,7 @@ CURSORS = {"idle": "slipstream-normal.cur", "listening": "slipstream-listening.c
            "working": "slipstream-working.ani", "paused": "slipstream-paused.cur",
            "error": "slipstream-unavailable.cur", "done": "slipstream-done.cur"}
 DONE_SECONDS = 1.5
+USING = ("listening", "thinking", "working", "done")      # any other state: the user's own arrow
 
 
 class AssistantState:
@@ -53,6 +54,23 @@ class AssistantState:
         return True
 
 
+class LoadFollower:
+    """Work started anywhere (web app, phone, a schedule) shows on this PC too, while the bar's page sleeps."""
+
+    def __init__(self, hub: AssistantState) -> None:
+        self.hub, self.auto = hub, False              # auto: "working" was set by us, not by the bar's page
+
+    def follow(self, load: dict) -> None:
+        busy = bool(load.get("pc_busy")) or load.get("active", 0) > 0
+        if busy and self.hub.state in ("idle", "done"):
+            self.auto = True
+            self.hub.set("working")
+        elif not busy and self.auto:
+            self.auto = False
+            if self.hub.state == "working":
+                self.hub.set("idle")
+
+
 assistant = AssistantState()
 set_assistant_state = assistant.set
 
@@ -79,10 +97,14 @@ def _data() -> pathlib.Path:
     return path
 
 
-def restore_system_cursors() -> None:
-    """Put back the cursors of the user's own Windows scheme."""
+def _reload_scheme() -> None:
     import ctypes
     ctypes.windll.user32.SystemParametersInfoW(SPI_SETCURSORS, 0, None, 0)
+
+
+def restore_system_cursors() -> None:
+    """Put back the cursors of the user's own Windows scheme."""
+    _reload_scheme()
     (_data() / "cursor-on").unlink(missing_ok=True)
 
 
@@ -148,6 +170,9 @@ class SystemCursor:
     def apply(self, state: str) -> None:
         with self._lock:
             if not self.on:
+                return
+            _reload_scheme()                   # also drops the last state's arrow and busy ring
+            if state not in USING:
                 return
             _set(CURSORS[state], OCR_NORMAL)
             if state == "working":

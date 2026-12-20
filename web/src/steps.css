@@ -3,9 +3,9 @@
 
 /* Progress dropdown: logos (monochrome marks) + lights in each service's own color. */
 .progress { border: 1px solid var(--line); border-radius: 14px; animation: rise .25s ease both; overflow: hidden; background: var(--surface); }
-.progress.live { border-color: #d9d9dd; }
+.progress.live { border-color: var(--faint); }
 .progress .summary { width: 100%; display: flex; align-items: center; gap: 10px; padding: 12px 16px; text-align: left; }
-.progress .summary:not(:disabled):hover { background: #fafafa; }
+.progress .summary:not(:disabled):hover { background: var(--hover); }
 .progress .headline { flex: 1; font-size: 14px; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .progress .headline small { display: inline; color: var(--muted); }
 .progress.settled .headline { color: var(--muted); }
@@ -20,21 +20,21 @@
 .logo { flex: none; display: block; object-fit: contain; }
 .logo.generic { color: var(--ink); }
 
-.light { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--brand, #0a0a0a); display: inline-block; }
+.light { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--brand, var(--ink)); display: inline-block; }
 .light.queued { background: transparent; box-shadow: inset 0 0 0 1.5px var(--faint); }
-.light.done { background: var(--brand, #0a0a0a); box-shadow: none; }
+.light.done { background: var(--brand, var(--ink)); box-shadow: none; }
 .light.failed { background: transparent; box-shadow: inset 0 0 0 1.5px var(--faint); position: relative; }
 .light.failed::after { content: ""; position: absolute; left: 1px; right: 1px; top: 50%; height: 1.5px; background: var(--faint); transform: rotate(-45deg); }
 .light.running { animation: glow 1.15s ease-in-out infinite; }
 @keyframes glow {
-  0%   { opacity: 1;   box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand, #0a0a0a) 60%, transparent); }
-  55%  { opacity: .55; box-shadow: 0 0 0 7px color-mix(in srgb, var(--brand, #0a0a0a) 0%, transparent); }
-  100% { opacity: 1;   box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand, #0a0a0a) 0%, transparent); }
+  0%   { opacity: 1;   box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand, var(--ink)) 60%, transparent); }
+  55%  { opacity: .55; box-shadow: 0 0 0 7px color-mix(in srgb, var(--brand, var(--ink)) 0%, transparent); }
+  100% { opacity: 1;   box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand, var(--ink)) 0%, transparent); }
 }
 
 .progress .steps { list-style: none; margin: 0; padding: 4px 16px 10px; border-top: 1px solid var(--line); }
 .progress .steps li { display: grid; grid-template-columns: 12px 18px 1fr auto; gap: 10px; align-items: center; padding: 9px 0; font-size: 14px; }
-.progress .steps li + li { border-top: 1px solid #f4f4f5; }
+.progress .steps li + li { border-top: 1px solid var(--line); }
 .progress .steps li strong { font-weight: 500; }
 .progress .steps li p { margin: 1px 0 0; color: var(--muted); font-size: 13px; }
 .progress .steps li em { font-style: normal; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -47,3 +47,5 @@
 
 .handoffs { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px 2px; }
 .handoffs a.chip { text-decoration: none; }
+
+:root[data-theme="dark"] .logo { background: #fff; border-radius: 4px; padding: 1px; }

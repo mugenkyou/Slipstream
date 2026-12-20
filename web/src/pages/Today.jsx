@@ -41,10 +41,11 @@ export default function Today() {
       ) : (
         <section className="hero quiet">
           <h2>{events.length ? "Nothing more today." : "Your day will show up here."}</h2>
-          <p>{events.length ? "Enjoy the free time." : "Connect Google Calendar (CALENDAR_ICS_URL in .env), or sync from the Android app (You → Sync now)."}</p>
+          <p>{events.length ? "Enjoy the free time." : "Connect Google Calendar (CALENDAR_ICS_URL in .env), or sync from the Android app (Settings → Desktop and devices → Sync now)."}</p>
         </section>
       )}
 
+      <div className="today-cols">
       {events.length > 1 && (
         <Card title="Agenda">
           {events.map((e) => (
@@ -66,6 +67,8 @@ export default function Today() {
           ))}
         </Card>
       )}
+
+      </div>
 
       <Card title="Needs you" aside={items.length > 1 && <button className="link" onClick={runAll}>Do these in order</button>}>
         {items.length === 0 && due.length === 0 && proposals.length === 0 && reminders.length === 0 && <Empty hint="Say “remind me to…” or add one below.">Nothing waiting on you.</Empty>}

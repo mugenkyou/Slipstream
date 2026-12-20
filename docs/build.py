@@ -30,7 +30,7 @@ SECTIONS = {
     "how-it-works": ("How it works", "From one sentence to done, in four steps.", "how"),
     "companion": ("The companion", "Dart shows you what Slipstream is doing.", "companion"),
     "use-cases": ("Use cases", "What you can ask Slipstream to do.", "use-cases"),
-    "compare": ("Compare", "Slipstream compared with OpenAI Skydive.", "compare"),
+    "compare": ("Compare", "Slipstream compared with Freefall and OpenAI Skydive.", "compare"),
     "faq": ("FAQ", "Questions about Slipstream, answered.", "faq"),
     "android": ("Android companion", "The optional Android companion to Slipstream for Windows.", "android"),
     "install": ("Install", "Install Slipstream on Windows.", "install"),

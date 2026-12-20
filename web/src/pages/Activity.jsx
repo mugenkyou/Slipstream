@@ -1,10 +1,30 @@
 import { useState } from "react";
 import { api } from "../api.js";
-import { Empty, Page, ago, useApi } from "../ui.jsx";
+import { Empty, Page, ago, fmtClock, useApi } from "../ui.jsx";
 
 const LIVE = new Set(["CREATED", "PLANNING", "RUNNING", "SYNTHESIZING"]);
-const FILTERS = [["all", "All"], ["live", "Running"], ["wait", "Waiting"], ["done", "Done"]];
+const FILTERS = [["all", "All"], ["live", "Running"], ["wait", "Waiting"], ["done", "Done"], ["failed", "Failed"]];
 const clip = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + "…" : s || "");
+
+// Every recorded step of one request, fetched only when asked for.
+function Steps({ id }) {
+  const { data } = useApi(`/api/v1/tasks/${id}/events`);
+  return (
+    <ul className="timeline">
+      {(data || []).map((e) => <li key={e.seq || e.id}><time>{fmtClock(e.ts)}</time><span>{e.type.replaceAll(".", " · ")}{e.data?.tool ? ` — ${e.data.tool}` : ""}{e.data?.ms != null ? ` (${e.data.ms} ms)` : ""}{e.data?.status ? ` ${String(e.data.status).toLowerCase()}` : ""}</span></li>)}
+    </ul>
+  );
+}
+
+function Timeline({ id }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide timeline" : "Show timeline"}</button>
+      {open && <Steps id={id} />}
+    </>
+  );
+}
 
 function Detail({ id }) {
   const { data } = useApi(`/api/v1/tasks/${id}`, { every: 3000 });
@@ -18,6 +38,7 @@ function Detail({ id }) {
       {r.details_markdown && r.details_markdown !== r.spoken && <p className="long">{r.details_markdown}</p>}
       {(data.artifacts || []).map((f) => <a className="chip" key={f.id || f.url} href={f.url} target="_blank" rel="noreferrer">{f.name || "file"}</a>)}
       {data.error && <p className="muted">{data.error}</p>}
+      <Timeline id={id} />
     </div>
   );
 }
@@ -95,14 +116,17 @@ export default function Activity() {
   const { data, reload } = useApi("/api/v1/tasks?limit=40", { every: 4000 });
   const [filter, setFilter] = useState("all");
   const [open, setOpen] = useState(null);
-  const tasks = (data || []).filter((t) => t.source !== "system").filter((t) =>
-    filter === "all" ? true : filter === "live" ? LIVE.has(t.status) : filter === "wait" ? t.status === "WAITING_DEVICE" : t.status === "COMPLETED");
+  const [find, setFind] = useState("");
+  const match = { all: () => true, live: (t) => LIVE.has(t.status), wait: (t) => t.status === "WAITING_DEVICE", done: (t) => t.status === "COMPLETED", failed: (t) => t.status === "FAILED" || t.status.startsWith("PARTIAL") };
+  const tasks = (data || []).filter((t) => t.source !== "system").filter(match[filter])
+    .filter((t) => `${t.instruction} ${t.spoken || ""}`.toLowerCase().includes(find.trim().toLowerCase()));
   const cancel = async (id) => { await api(`/api/v1/tasks/${id}/cancel`, { method: "POST" }); reload(); };
 
   return (
     <Page title="Activity" sub="Everything Slipstream has done or is doing for you.">
       <Scheduled />
       <div className="filters">{FILTERS.map(([k, l]) => <button key={k} className={`chip ${filter === k ? "on" : ""}`} onClick={() => setFilter(k)}>{l}</button>)}</div>
+      <input className="search" type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search recent requests and answers" aria-label="Search activity" />
       {tasks.length === 0 ? <Empty hint="Ask for something on the Talk screen.">Nothing here yet.</Empty> : (
         <div className="list">
           {tasks.map((t) => (
