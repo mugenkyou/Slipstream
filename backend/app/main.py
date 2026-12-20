@@ -57,7 +57,7 @@ async def lifespan(app: FastAPI):
     from . import recover
     staging = os.getenv("STAGING_MODE") == "1"
     from . import instance_lock
-    lock = instance_lock.acquire()
+    lock = instance_lock.acquire(wait_s=5)
     if lock is None:
         log.warning("another Slipstream backend is using this data folder: not recovering its work or firing reminders here")
     else:

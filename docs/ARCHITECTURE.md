@@ -37,11 +37,13 @@ starts a new one. The server listens on 127.0.0.1 until the user allows a phone 
    `GET /api/v1/client-log`) so a "stuck" screen can be explained.
 
 ## One request, one record
-Every request has a task row before anything runs, and a context variable carries its id, so tool calls, approvals and
+Every request sent to `POST /api/v1/tasks` (and every scheduled run) has a task row before anything runs, and a context variable carries its id, so tool calls, approvals and
 agent events deep in the stack are attributed to it without passing the id around. `GET /api/v1/tasks/{id}/timeline`
 (`timeline.py`) rebuilds it from the stored events: proposed, rejected, started, reported, approved, and each failure
 with a code and a next action. `result.outcome` is `completed`, `partial`, `failed` or `unconfirmed`, taken from what
-tools reported, not from the wording of the reply. A request still running when the server stops is never run again.
+tools reported, not from the wording of the reply. A request the agent loop was still handling when the server stopped is never run again; a multi-agent
+task resumes only if every agent it had started is safe to repeat. Tools called by the live-voice worker over MCP are
+not tied to a task.
 
 ## Agent contract
 `backend/app/agents/__init__.py` declares each role once: what it does, what it may change, what it needs, whether it is

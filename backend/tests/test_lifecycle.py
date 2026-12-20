@@ -152,6 +152,23 @@ def test_a_question_card_belongs_to_the_request_that_asked():
         current_task.reset(token)
 
 
+def test_the_model_cannot_answer_a_choice_card_for_the_user(monkeypatch):
+    db.conn()
+    from app import approvals, mcp_tools, sessions
+    row = {"id": db.new_id("apr"), "task_id": "task_card", "agent_id": None, "kind": "clarification",
+           "action_type": "choose.option", "risk": "low", "title": "Which video?", "target": "", "payload": {},
+           "options": [{"id": "1", "label": "one"}], "status": "pending", "decision": None,
+           "created_at": db.now() + 60, "decided_at": None}
+    db.insert("approvals", row)
+    decided = []
+    monkeypatch.setattr(approvals, "decide", lambda *a, **k: decided.append(a))
+    assert "Not recorded" in mcp_tools.answer_approval(approval_id=row["id"], approve=True, choice="1") and not decided
+    sessions.add_turn("user", "the first one", "desktop")
+    db.update("approvals", "id", row["id"], {"created_at": db.now() - 1})
+    assert mcp_tools.answer_approval(approval_id=row["id"], approve=True, choice="1") == "Done." and decided
+    db.update("approvals", "id", row["id"], {"status": "cancelled"})
+
+
 def test_outcome_and_reasons():
     db.conn()
     for ok in (True, False):

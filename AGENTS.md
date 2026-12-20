@@ -171,7 +171,7 @@ The backend **starts and serves the UI with every key blank** (mock/offline mode
 
 **Mock / offline mode (no keys):** the UI, welcome and profile, reminders and scheduled tasks, the Activity and Today pages, device pairing and the QR,
 the approval cards, the Settings and Engines cards, greetings, "open a site" and the rule-based router all work. A request that needs the model returns the
-plain message "No language model is connected ... Add OPENAI_API_KEY". `cd backend && python -m pytest -q tests` runs 151 tests with every credential blanked.
+plain message "No language model is connected ... Add OPENAI_API_KEY". `cd backend && python -m pytest -q tests` runs the test suite (about 475 tests) with every credential blanked.
 
 ## 4. Step-by-step journeys (try these end to end)
 
@@ -208,7 +208,7 @@ Open the app at `/app2/` on your local server. Journeys 1, 2, 5, 6 and 7 work wi
                                      ├─ agent loop    one tool-calling loop over the MCP tools; the model decides WHAT,
                                      │                plain code decides HOW (schema-validated arguments, retries only
                                      │                for read-only tools, loop/step/time limits, placeholder guard)
-                                     ├─ supervisor    plans a DAG of role agents, max 3 at once
+                                     ├─ supervisor    plans a DAG of role agents, max 5 at once
                                      ├─ approvals     futures only the user's tap resolves; silence = cancel
                                      ├─ policy        recipient rules, memory quarantine of injected text, Groww gates
                                      ├─ memory        SQLite + full-text + embeddings; two-speed consolidation
@@ -226,7 +226,7 @@ Open the app at `/app2/` on your local server. Journeys 1, 2, 5, 6 and 7 work wi
 |---|---|
 | `backend/app/` | the harness: `agent.py`, `router.py`, `supervisor.py`, `approvals.py`, `policy.py`, `memory.py`, `mcp_tools.py` + `tools_ext.py` (tools), `voice.py`, `devices.py`, `schedules.py`, `pair.py` (home page and QR), `profile.py`, `clients.py` |
 | `backend/voice_agent.py` | optional LiveKit live-voice worker |
-| `backend/tests/`, `backend/eval/` | 151 tests; evals (memory, red-team, intent, agent decisions) |
+| `backend/tests/`, `backend/eval/` | tests; evals (memory, red-team, intent, agent decisions) |
 | `web/` | React app (Vite), built to `web/dist` |
 | `desktop/` | "Slipstream bar" PC bar (pywebview) and `slipstream_cloud.ps1` |
 | `android/` | Kotlin app: WebView, native bridge, floating head, phone hands |
@@ -248,7 +248,7 @@ It reads and answers, sets reminders, finds things, and acts on the phone or PC,
 | Harness | the one backend process (FastAPI) that runs the agent, tools, memory, approvals and devices |
 | Router | a rule engine (~1 ms, no model) that handles certain commands such as "open YouTube", "cancel", greetings |
 | Agent loop | one tool-calling loop over the MCP tools; the model decides **what** to do, plain code decides **how** (validation, retries, limits) |
-| Role agents | a supervisor plans a small team (memory, research, browser, web job, phone, document, email, comms, reminder) that runs in parallel (max 3) |
+| Role agents | a supervisor plans a small team (memory, research, browser, web job, phone, document, email, comms, reminder) that runs in parallel (max 5) |
 | Approval | a card only the user's tap can resolve (sends, payments, choices); silence means cancel |
 | Act on PC / Phone | the switch at the top of Talk that decides which device actions happen on |
 | Slipstream bar | the PC notification bar (always on top on Windows; the same page is `/overlay`) |
