@@ -42,6 +42,7 @@ from .redact import redact
 
 log = logging.getLogger("equal.agent")
 MAX_STEPS = 6
+MAX_TOOL_CALLS = 12          # per request, however they are spread over the steps
 WALL_S = 45.0
 TOOL_DEADLINE_S = 25.0
 MAX_CORRECTIONS = 2
@@ -437,6 +438,9 @@ async def run(text: str, *, device: str = "", session_id: str | None = None, tas
             bus.publish("agent.step", {"step": step, "final": True, "tools": [u["name"] for u in used]},
                         actor="agent", task_id=task_id, session_id=session_id)
             return {"reply": (msg.content or "").strip(), "tools": used, "steps": step, "halted": ""}
+        if len(used) + len(msg.tool_calls) > MAX_TOOL_CALLS:
+            halted = "tools"
+            break
         messages.append({"role": "assistant", "content": msg.content, "tool_calls": [
             {"id": c.id, "type": "function", "function": {"name": c.function.name, "arguments": c.function.arguments}}
             for c in msg.tool_calls]})

@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app import agent, db, recover, supervisor as sup, timeline  # noqa: E402
+from app.agents import Agent  # noqa: E402
 from app.events import bus, current_task  # noqa: E402
 from app.main import app  # noqa: E402
 
@@ -139,7 +140,7 @@ def _supervised(monkeypatch, roles, body):
         s = sup.Supervisor()
         s.start()
         for role, runner in roles.items():
-            monkeypatch.setitem(sup.REGISTRY, role, (runner, role, False))
+            monkeypatch.setitem(sup.REGISTRY, role, Agent(runner, role))
 
         async def synth(task, plan, runs, results):
             return {"spoken": "", "agents": []}

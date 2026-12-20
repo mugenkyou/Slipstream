@@ -43,6 +43,20 @@ agent events deep in the stack are attributed to it without passing the id aroun
 with a code and a next action. `result.outcome` is `completed`, `partial`, `failed` or `unconfirmed`, taken from what
 tools reported, not from the wording of the reply. A request still running when the server stops is never run again.
 
+## Agent contract
+`backend/app/agents/__init__.py` declares each role once: what it does, what it may change, what it needs, whether it is
+safe to repeat (restart recovery), whether it is retried, and its time limit. The supervisor enforces the limit and
+rejects a result without a `summary`. `GET /api/v1/agents/catalog` shows all of it with what is missing right now.
+
+| Role | Reads or changes | Repeatable | Time limit |
+|---|---|---|---|
+| memory, research, email, webjob | reads only | yes | 180 to 420 s |
+| document | writes report files | yes | 240 s |
+| reminder | creates reminders | no | 180 s |
+| comms, browser, phone, pilot | acts after approval where risky | no | 600 s |
+
+One request is limited to 6 model steps and 12 tool calls; one plan to 7 agents, 5 at once.
+
 ## Configuration and readiness
 Order, later wins: built-in defaults, the process environment and `.env`, keys saved in the app (`DATA_DIR/keys.json`,
 DPAPI-encrypted on Windows, written atomically; an unreadable file is renamed aside, never overwritten). App preferences

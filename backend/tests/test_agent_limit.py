@@ -18,7 +18,7 @@ def test_never_more_than_five_agents_at_once(monkeypatch):
         peak["now"] -= 1
         return {"summary": "ok"}
 
-    monkeypatch.setitem(sup_mod.REGISTRY, "loadtest", (runner, "test agent", False))
+    monkeypatch.setitem(sup_mod.REGISTRY, "loadtest", sup_mod.Agent(runner, "test agent"))
     monkeypatch.setattr(db, "update", lambda *a, **k: None)
 
     async def main():

@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 
 from .pc import control
 from . import approvals, db, devices, lang, memory, voice
-from .agents import REGISTRY
+from .agents import REGISTRY, Agent  # noqa: F401  (Agent re-exported for tests and callers)
 from .agents.base import WorkerContext, WorkerError
 from .config import settings
 from .events import bus, current_task
@@ -271,7 +271,7 @@ class Supervisor:
     # ---- planning ----------------------------------------------------------------
     async def _plan(self, task: dict, snapshot: dict, attachments: list[dict]) -> Plan:
         allow_phone = task["origin_device"] != "desktop" or devices.phone_allowed_for_desktop(task["instruction"])
-        roles = "\n".join(f"- {name}: {desc}" for name, (_, desc, _) in REGISTRY.items()
+        roles = "\n".join(f"- {name}: {desc}" for name, desc in ((n, a.description) for n, a in REGISTRY.items())
                           if name != "phone" or allow_phone)
         shared = "\n".join(f"<shared_content kind=\"{a.get('kind')}\">\n{a.get('text', '')[:3000]}\n</shared_content>"
                            for a in attachments)
@@ -348,8 +348,9 @@ class Supervisor:
         return results
 
     async def _run_worker(self, task: dict, run: dict, deps: dict[str, dict], snapshot: dict) -> dict:
-        runner, _, retryable = REGISTRY[run["role"]]
-        attempts_allowed = 1 + (settings.worker_retries if retryable else 0)
+        agent = REGISTRY[run["role"]]
+        runner = agent.run
+        attempts_allowed = 1 + (settings.worker_retries if agent.retry else 0)
         self._waiting += 1
         try:
             await self._global.acquire()
@@ -375,7 +376,19 @@ class Supervisor:
                         agent_id=run["id"], actor=run["role"])
             ctx = WorkerContext(task, run, deps, snapshot)
             try:
-                output = await runner(ctx)
+                limit = REGISTRY[run["role"]].timeout_s
+                job = asyncio.ensure_future(runner(ctx))
+                try:
+                    done, _ = await asyncio.wait({job}, timeout=limit)
+                finally:
+                    if not job.done():
+                        job.cancel()
+                        await asyncio.gather(job, return_exceptions=True)
+                if not done:                  # not retried: whatever it was doing may have partly happened
+                    return self._finish(run, "FAILED", error=f"Timed out after {limit:g}s")
+                output = job.result()
+                if not isinstance(output, dict) or not str(output.get("summary") or "").strip():
+                    return self._finish(run, "FAILED", error="The agent returned no usable result")
                 return self._finish(run, "COMPLETED", output=output)
             except asyncio.CancelledError:
                 self._finish(run, "CANCELLED", error="Cancelled")

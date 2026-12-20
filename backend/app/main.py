@@ -418,6 +418,18 @@ def list_agents(active: bool = True):
     return db.query("SELECT * FROM agent_runs ORDER BY created_at DESC LIMIT 100")
 
 
+@app.get(f"{API}/agents/catalog", dependencies=[Depends(auth)])
+def agent_catalog():
+    """Every role: what it does, what it may change, what it needs, its limits, and whether that is ready now."""
+    from . import readiness
+    from .agents import REGISTRY
+    state = {i["id"]: i["state"] for i in readiness.report()}
+    return [{"role": name, "description": a.description, "changes": a.changes, "needs": list(a.needs),
+             "missing": [n for n in a.needs if state.get(n, "ready") not in ("ready", "degraded")],
+             "repeatable": a.repeatable, "retries": settings.worker_retries if a.retry else 0, "timeout_s": a.timeout_s}
+            for name, a in REGISTRY.items()]
+
+
 @app.get(f"{API}/agents/{{agent_id}}", dependencies=[Depends(auth)])
 def get_agent(agent_id: str):
     run = db.get("agent_runs", "id", agent_id)
