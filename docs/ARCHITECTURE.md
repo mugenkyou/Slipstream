@@ -43,6 +43,13 @@ agent events deep in the stack are attributed to it without passing the id aroun
 with a code and a next action. `result.outcome` is `completed`, `partial`, `failed` or `unconfirmed`, taken from what
 tools reported, not from the wording of the reply. A request still running when the server stops is never run again.
 
+## Configuration and readiness
+Order, later wins: built-in defaults, the process environment and `.env`, keys saved in the app (`DATA_DIR/keys.json`,
+DPAPI-encrypted on Windows, written atomically; an unreadable file is renamed aside, never overwritten). App preferences
+are `DATA_DIR/app.json`. `GET /api/v1/providers` includes `readiness`: each part's state, problem, impact and action.
+`POST /api/v1/providers/validate` is the only call that contacts a model provider to check it. One backend per data
+folder does recovery and reminders (`instance_lock.py`).
+
 ## Safety rules that live in code
 - Reads are free. Anything that sends or moves money waits for an explicit Yes (bar or app).
 - Messages only go to a known contact or a number the user typed (`policy.py`).

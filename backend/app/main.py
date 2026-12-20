@@ -56,10 +56,15 @@ async def lifespan(app: FastAPI):
     # Work that was running when the last process died: resume what is safe to repeat, honestly close the rest.
     from . import recover
     staging = os.getenv("STAGING_MODE") == "1"
-    if not staging:
-        recover.interrupted(supervisor.submit)
-    db.execute("UPDATE agent_runs SET status = 'CANCELLED' WHERE status NOT IN ('COMPLETED','FAILED','CANCELLED','SKIPPED')")
-    db.execute("UPDATE approvals SET status = 'expired' WHERE status = 'pending'")
+    from . import instance_lock
+    lock = instance_lock.acquire()
+    if lock is None:
+        log.warning("another Slipstream backend is using this data folder: not recovering its work or firing reminders here")
+    else:
+        if not staging:
+            recover.interrupted(supervisor.submit)
+        db.execute("UPDATE agent_runs SET status = 'CANCELLED' WHERE status NOT IN ('COMPLETED','FAILED','CANCELLED','SKIPPED')")
+        db.execute("UPDATE approvals SET status = 'expired' WHERE status = 'pending'")
     # pre-warm the name/number understanding and FTS index so the first voice query is instant
     try:
         memory.search("warm up bill rent", 1)
@@ -88,7 +93,7 @@ async def lifespan(app: FastAPI):
                 log.warning("Slipstream bar could not start")
     maintenance = [] if staging else [asyncio.create_task(consolidate.scheduler()),   # consolidates quiet conversations
                    asyncio.create_task(db_maintenance.loop())]     # keeps the database tidy (retention rules)
-    if not staging:
+    if not staging and lock is not None:
         maintenance.append(asyncio.create_task(schedules.loop(_scheduled_run)))     # reminders and timed tasks
     if agent.available():
         maintenance.append(asyncio.create_task(agent.warmup()))     # first request must not pay the cold-start cost
@@ -106,6 +111,8 @@ async def lifespan(app: FastAPI):
         await voice.close()
         await browser_use_runner.shutdown()
         await browser_runtime.shutdown()
+        if lock is not None:
+            lock.close()
 
 
 app = FastAPI(title="Slipstream", version="1.0", lifespan=lifespan)
@@ -1118,7 +1125,16 @@ def clients_list(request: Request):
 def providers_list():
     """What runs each capability (API or self-hosted), whether it is configured, and whether it is built and tested here."""
     from . import providers
-    return {"capabilities": providers.capabilities()}
+    from . import readiness
+    return {"capabilities": providers.capabilities(), "readiness": readiness.report()}
+
+
+@app.post(f"{API}/providers/validate", dependencies=[Depends(auth)])
+async def providers_validate(request: Request):
+    """Call each configured model provider once: reachable, key accepted, chosen models listed. Only when asked."""
+    keys_guard(request)
+    from . import readiness
+    return {"providers": await readiness.validate()}
 
 
 @app.get(f"{API}/build", dependencies=[Depends(auth)])

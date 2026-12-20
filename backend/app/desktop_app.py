@@ -40,8 +40,21 @@ def prefs() -> dict:
         return {}
 
 
+def onboarded() -> bool:
+    """Setup was finished. A damaged preferences file counts as finished: it only exists after a setup was saved.
+    A half-done setup (a key or a name saved, nothing finished) is shown again so it can be completed."""
+    path = settings.data_dir / "app.json"
+    saved = prefs()
+    return bool(saved.get("onboarded")) if saved or not path.is_file() else True
+
+
 def save_prefs(**values) -> dict:
-    out = {**prefs(), **values}
+    path = settings.data_dir / "app.json"
+    old = prefs()
+    if path.is_file() and not old:                       # damaged: keep a copy before writing a new one
+        old = {"onboarded": True}
+        path.replace(path.with_name("app.unreadable.json"))
+    out = {**old, **values}
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     tmp = settings.data_dir / "app.json.new"
     tmp.write_text(json.dumps(out, indent=2), encoding="utf-8")
@@ -128,7 +141,7 @@ def _state() -> dict:
     from . import mcp_hub, phone, voice
     from .llm import llm
     pc = mcp_hub.status().get(mcp_hub.PC_SERVER, {}).get("status", "off")
-    return {"shell": under_shell(), "version": VERSION, "onboarded": bool(prefs().get("onboarded")),
+    return {"shell": under_shell(), "version": VERSION, "onboarded": onboarded(),
             "lan": settings.host != "127.0.0.1", "lan_wanted": prefs().get("lan"), "port": settings.port,
             "data_dir": str(settings.data_dir), "installed": (REPO_DIR / "Slipstream.exe").is_file(), "autostart": autostart(),
             "llm": llm.active(), "voice": voice.configured(), "pc_control": pc,
