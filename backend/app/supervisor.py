@@ -20,10 +20,10 @@ from pydantic import BaseModel, Field
 
 from .pc import control
 from . import approvals, db, devices, lang, memory, voice
-from .agents import REGISTRY
+from .agents import REGISTRY, Agent  # noqa: F401  (Agent re-exported for tests and callers)
 from .agents.base import WorkerContext, WorkerError
 from .config import settings
-from .events import bus
+from .events import bus, current_task
 from .llm import LLMUnavailable, llm
 
 log = logging.getLogger("equal.supervisor")
@@ -102,6 +102,7 @@ class Supervisor:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._active: dict[str, dict] = {}         # agent run id -> what it is doing (for the bar's "agents working")
         self._waiting = 0                          # agents queued for a free slot
+        self._closing = False                      # the server is stopping: not the same as the user cancelling
 
     def load(self) -> dict:
         """How many agents are working right now, out of the limit, and which."""
@@ -111,6 +112,7 @@ class Supervisor:
     # ---- public API ------------------------------------------------------------
     def start(self) -> None:
         self._loop = asyncio.get_running_loop()
+        self._closing = False
 
     def submit(self, instruction: str, *, source: str = "text", language: str | None = None,
                attachments: list[dict] | None = None, plan: "Plan | None" = None, session_id: str | None = None,
@@ -130,7 +132,8 @@ class Supervisor:
                 "created_at": ts, "updated_at": ts, "session_id": session_id or sessions.current_id(),
                 "origin_device": origin_device or devices.active() or None, "target_device": target_device}
         db.insert("tasks", task)
-        bus.publish("task.created", {"instruction": task["instruction"], "source": source}, task_id=task["id"])
+        bus.publish("task.created", {"instruction": task["instruction"], "source": source,
+                                     "parent_task_id": current_task.get()}, task_id=task["id"])
         if source == "background":
             self._publish_task_status(task)
         def schedule() -> None:
@@ -154,10 +157,14 @@ class Supervisor:
         if t and not t.done():
             t.cancel()
             return True
+        if row and row["status"] == "CREATED":                    # not started yet: it must never start
+            self._set_task(row, status="CANCELLED", error="Cancelled by user")
+            return True
         return False
 
     async def shutdown(self) -> None:
         self._loop = None
+        self._closing = True
         tasks = list(self._tasks.values())
         for task in tasks:
             task.cancel()
@@ -189,11 +196,16 @@ class Supervisor:
     @control.task_scoped()
     async def _run(self, task: dict, attachments: list[dict], plan: "Plan | None" = None,
                    record_reply: bool = False) -> None:
+        current_task.set(task["id"])              # this coroutine's own context: tools and approvals name this task
+        if (db.get("tasks", "id", task["id"]) or {}).get("status") == "CANCELLED":
+            self._tasks.pop(task["id"], None)
+            return
         try:
             await asyncio.wait_for(self._execute(task, attachments, plan, record_reply), timeout=settings.task_timeout_s)
         except asyncio.CancelledError:
-            self._cancel_runs(task["id"])
-            self._set_task(task, status="CANCELLED", error="Cancelled by user")
+            if not self._closing:           # on shutdown the task stays active, so the next start can judge it (recover.py)
+                self._cancel_runs(task["id"])
+                self._set_task(task, status="CANCELLED", error="Cancelled by user")
         except asyncio.TimeoutError:
             self._cancel_runs(task["id"])
             self._set_task(task, status="FAILED", error=f"Timed out after {settings.task_timeout_s}s")
@@ -229,7 +241,7 @@ class Supervisor:
         if not plan.steps:
             answer = plan.direct_answer or "I'm not sure what to do with that — could you rephrase?"
             answer = await voice.only_allowed(answer, plan.language) or "Done."
-            self._set_task(task, status="COMPLETED", result={"spoken": answer, "details_markdown": answer,
+            self._set_task(task, status="COMPLETED", result={"spoken": answer, "details_markdown": answer, "outcome": "completed",
                                                              "follow_ups": [], "agents": [], "artifacts": []})
             if record_reply:
                 self._record_reply(task, answer)
@@ -244,6 +256,7 @@ class Supervisor:
         result = await self._synthesize(task, plan, runs, results)
         failed = [r for r in runs.values() if results[r["step_id"]]["status"] != "COMPLETED"]
         status = "COMPLETED" if len(failed) < len(runs) else "FAILED"
+        result["outcome"] = "failed" if status == "FAILED" else "partial" if failed else "completed"
         self._set_task(task, status=status, result=result,
                        error=None if status == "COMPLETED" else "All workers failed")
         if (record_reply or task["source"] != "voice") and result.get("spoken"):
@@ -258,7 +271,7 @@ class Supervisor:
     # ---- planning ----------------------------------------------------------------
     async def _plan(self, task: dict, snapshot: dict, attachments: list[dict]) -> Plan:
         allow_phone = task["origin_device"] != "desktop" or devices.phone_allowed_for_desktop(task["instruction"])
-        roles = "\n".join(f"- {name}: {desc}" for name, (_, desc, _) in REGISTRY.items()
+        roles = "\n".join(f"- {name}: {desc}" for name, desc in ((n, a.description) for n, a in REGISTRY.items())
                           if name != "phone" or allow_phone)
         shared = "\n".join(f"<shared_content kind=\"{a.get('kind')}\">\n{a.get('text', '')[:3000]}\n</shared_content>"
                            for a in attachments)
@@ -335,8 +348,9 @@ class Supervisor:
         return results
 
     async def _run_worker(self, task: dict, run: dict, deps: dict[str, dict], snapshot: dict) -> dict:
-        runner, _, retryable = REGISTRY[run["role"]]
-        attempts_allowed = 1 + (settings.worker_retries if retryable else 0)
+        agent = REGISTRY[run["role"]]
+        runner = agent.run
+        attempts_allowed = 1 + (settings.worker_retries if agent.retry else 0)
         self._waiting += 1
         try:
             await self._global.acquire()
@@ -362,7 +376,20 @@ class Supervisor:
                         agent_id=run["id"], actor=run["role"])
             ctx = WorkerContext(task, run, deps, snapshot)
             try:
-                output = await runner(ctx)
+                limit = REGISTRY[run["role"]].timeout_s
+                job = asyncio.ensure_future(runner(ctx))
+                try:
+                    done, _ = await asyncio.wait({job}, timeout=limit)
+                finally:
+                    if not job.done():
+                        job.cancel()
+                        await asyncio.gather(job, return_exceptions=True)
+                if not done:                  # not retried: whatever it was doing may have partly happened
+                    return self._finish(run, "FAILED", error=f"Timed out after {limit:g}s" + (
+                        "" if REGISTRY[run["role"]].repeatable else "; it may already have acted, so check first"))
+                output = job.result()
+                if not isinstance(output, dict) or not str(output.get("summary") or "").strip():
+                    return self._finish(run, "FAILED", error="The agent returned no usable result")
                 return self._finish(run, "COMPLETED", output=output)
             except asyncio.CancelledError:
                 self._finish(run, "CANCELLED", error="Cancelled")

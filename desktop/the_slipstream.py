@@ -38,7 +38,7 @@ def _shape(win: "webview.Window", sections: list[tuple[int, int]]) -> None:
         import ctypes
         from ctypes import wintypes
         user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
-        hwnd = int(win.native.Handle.ToInt64()) if hasattr(win.native, "Handle") else user32.FindWindowW(None, "Slipstream")
+        hwnd = int(win.native.Handle.ToInt64()) if hasattr(win.native, "Handle") else user32.FindWindowW(None, win.title)
         rect = wintypes.RECT()
         user32.GetWindowRect(hwnd, ctypes.byref(rect))
         s = (rect.right - rect.left) / W            # DPI scale (physical px per CSS px)
@@ -68,14 +68,14 @@ def _keep_on_top(win: "webview.Window") -> None:
         try:
             hwnd = int(win.native.Handle.ToInt64())
         except Exception:                                   # not on the UI thread, or another GUI backend
-            hwnd = user32.FindWindowW(None, "Slipstream")
+            hwnd = user32.FindWindowW(None, win.title)
         if hwnd and user32.IsWindowVisible(hwnd) and not (user32.GetWindowLongW(hwnd, -20) & 0x8):     # WS_EX_TOPMOST
             user32.SetWindowPos(wintypes.HWND(hwnd), wintypes.HWND(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)    # HWND_TOPMOST, NOSIZE|NOMOVE|NOACTIVATE
     except Exception:
         pass
 
 
-# Slipstream has two looks, the user's choice (You > Slipstream on desktop, or PUT /api/v1/slipstream {"style": ...}):
+# Slipstream has two looks, the user's choice (Settings > Desktop and devices, or PUT /api/v1/slipstream {"style": ...}):
 #   "bar"   the notification bar in the top-right corner (the default);
 #   "round" a small circle in that corner, above every window; click it and it opens into the bar, close the bar and it
 #           goes back to the circle. Drag the circle to move it. Both live in this one app.
@@ -95,6 +95,9 @@ class SlipstreamApi:
         self.companion = None
         self.cursor = brand.SystemCursor()
         self.load = brand.LoadFollower(brand.assistant)
+
+    def command(self, name: str) -> None:                # quit / restart: only the desktop app (shell.py) acts on these
+        pass
 
     def set_state(self, state: str) -> bool:             # called by the bar's page whenever what it is doing changes
         return brand.set_assistant_state(str(state))
@@ -206,6 +209,8 @@ def _follow_visibility(api: SlipstreamApi) -> None:
                     api.open_link(str(command.get("url") or ""))
                 elif command.get("cmd") == "install_cursor_scheme":
                     threading.Thread(target=brand.install_scheme, daemon=True).start()
+                else:
+                    api.command(str(command.get("cmd")))
             api.apply_settings(body)
             api._sync_visibility(visible)
             api.set_style(body.get("style") or "bar")

@@ -20,6 +20,7 @@ from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel, Field
 
 from .origin_guard import OriginGuard
+from . import desktop_app
 from . import approvals, browser_runtime, browser_use_runner, context_ingest, db, keystore, slipstream, memory, seed, voice
 from .config import REPO_DIR, settings
 from .events import bus, task_events
@@ -55,10 +56,15 @@ async def lifespan(app: FastAPI):
     # Work that was running when the last process died: resume what is safe to repeat, honestly close the rest.
     from . import recover
     staging = os.getenv("STAGING_MODE") == "1"
-    if not staging:
-        recover.interrupted(supervisor.submit)
-    db.execute("UPDATE agent_runs SET status = 'CANCELLED' WHERE status NOT IN ('COMPLETED','FAILED','CANCELLED','SKIPPED')")
-    db.execute("UPDATE approvals SET status = 'expired' WHERE status = 'pending'")
+    from . import instance_lock
+    lock = instance_lock.acquire(wait_s=5)
+    if lock is None:
+        log.warning("another Slipstream backend is using this data folder: not recovering its work or firing reminders here")
+    else:
+        if not staging:
+            recover.interrupted(supervisor.submit)
+        db.execute("UPDATE agent_runs SET status = 'CANCELLED' WHERE status NOT IN ('COMPLETED','FAILED','CANCELLED','SKIPPED')")
+        db.execute("UPDATE approvals SET status = 'expired' WHERE status = 'pending'")
     # pre-warm the name/number understanding and FTS index so the first voice query is instant
     try:
         memory.search("warm up bill rent", 1)
@@ -87,7 +93,7 @@ async def lifespan(app: FastAPI):
                 log.warning("Slipstream bar could not start")
     maintenance = [] if staging else [asyncio.create_task(consolidate.scheduler()),   # consolidates quiet conversations
                    asyncio.create_task(db_maintenance.loop())]     # keeps the database tidy (retention rules)
-    if not staging:
+    if not staging and lock is not None:
         maintenance.append(asyncio.create_task(schedules.loop(_scheduled_run)))     # reminders and timed tasks
     if agent.available():
         maintenance.append(asyncio.create_task(agent.warmup()))     # first request must not pay the cold-start cost
@@ -105,6 +111,8 @@ async def lifespan(app: FastAPI):
         await voice.close()
         await browser_use_runner.shutdown()
         await browser_runtime.shutdown()
+        if lock is not None:
+            lock.close()
 
 
 app = FastAPI(title="Slipstream", version="1.0", lifespan=lifespan)
@@ -145,7 +153,7 @@ API = "/api/v1"
 # ---- health / config ------------------------------------------------------------
 @app.get("/health")
 def health():
-    return {"ok": True, "llm": llm.active(), "browser_mode": settings.browser_mode,
+    return {"ok": True, "app": "slipstream", "instance": desktop_app.instance_id(), "pid": os.getpid(), "llm": llm.active(), "browser_mode": settings.browser_mode,
             "voice": voice.configured(), "telephony": settings.telephony_enabled}
 
 
@@ -258,25 +266,6 @@ def insights_get(days: int = 30):
     return insights.build(days)
 
 
-class Autostart(BaseModel):
-    on: bool
-
-
-@app.get(f"{API}/autostart", dependencies=[Depends(auth)])
-def autostart_get(request: Request):
-    available = slipstream_local(request) and slipstream.available()
-    return {"available": available, "on": available and slipstream.autostart()}
-
-
-@app.put(f"{API}/autostart", dependencies=[Depends(auth)])
-def autostart_put(request: Request, body: Autostart):
-    origin = request.headers.get("origin")
-    if not (slipstream_local(request) and slipstream.available()) or (origin and origin != str(request.base_url).rstrip("/")):
-        raise HTTPException(403, "Change this from Slipstream on the computer itself.")
-    slipstream.set_autostart(body.on)
-    return {"available": True, "on": slipstream.autostart()}
-
-
 @app.get(f"{API}/agents/load", dependencies=[Depends(auth)])
 def agents_load():
     """Agents working now (out of the limit) and memory: shown under the Slipstream bar."""
@@ -360,10 +349,29 @@ async def _run_task(body: TaskIn, device: str, surface: str):
                                  attachments=body.attachments, origin_device=device or None,
                                  session_id=session_id, record_reply=True)
     from . import router
+    from .events import current_task
+    turn = router.open_turn(body.instruction, device, session_id=session_id, language=language)
+    bound = current_task.set(turn)
+    try:
+        return await _finish_turn(body, device, surface, language, session_id, turn)
+    except BaseException as e:                  # includes a Stop or a dropped request: never leave it "running"
+        db.update("tasks", "id", turn, {"status": "CANCELLED" if isinstance(e, asyncio.CancelledError) else "FAILED",
+                                         "error": str(e)[:300] or type(e).__name__, "updated_at": db.now()})
+        bus.publish("task.status", {"status": db.get("tasks", "id", turn)["status"]}, task_id=turn, session_id=session_id)
+        raise
+    finally:
+        current_task.reset(bound)
+
+
+async def _finish_turn(body: TaskIn, device: str, surface: str, language: str | None, session_id: str, turn: str):
+    from . import router, sessions
     out = await router.handle(body.instruction, device=device, source=body.source, language=language,
                               session_id=session_id, desktop_links_on_client=device == "desktop" and surface == "slipstream")
     links = {"desktop_urls": out["desktop_urls"]} if out["desktop_urls"] else {}
-    if out["plan_task"]:
+    if out["plan_task"]:                        # a supervisor task took over: one record, so move the events onto it
+        for table in ("events", "approvals"):
+            db.execute(f"UPDATE {table} SET task_id = ? WHERE task_id = ?", [out["plan_task"]["id"], turn])
+        db.delete("tasks", "id", turn)
         return {**out["plan_task"], **links}
     reply = out["reply"]
     demo = (out.get("understood") or {}).get("tier") == "demo"     # filming shortcuts: their Telugu lines are fixed
@@ -372,7 +380,7 @@ async def _run_task(body: TaskIn, device: str, surface: str):
     if body.source == "voice" and not demo and (out.get("agent") is None or language == "en-IN"):
         reply = await voice.localize_reply(reply, body.instruction, language)
     task = router.record_quick_task(body.instruction, reply, out["understood"], device,
-                                    session_id=session_id, language=language)
+                                    session_id=session_id, language=language, task_id=turn)
     if surface != "live-call":
         sessions.add_turn("assistant", reply, device, {"task_id": task["id"], "surface": surface}, session_id=session_id)
     return {**task, **links}
@@ -418,6 +426,15 @@ def cancel_task(task_id: str):
     return {"cancelled": supervisor.cancel(task_id)}
 
 
+@app.get(f"{API}/tasks/{{task_id}}/timeline", dependencies=[Depends(auth)])
+def get_timeline(task_id: str):
+    """What happened to one request, in order: proposed, decided, run, reported, and what failed and what to do."""
+    from . import timeline
+    if not (detail := timeline.build(task_id)):
+        raise HTTPException(404, "task not found")
+    return detail
+
+
 @app.get(f"{API}/tasks/{{task_id}}/events", dependencies=[Depends(auth)])
 def get_events(task_id: str, after: int = 0):
     return task_events(task_id, after)
@@ -429,6 +446,18 @@ def list_agents(active: bool = True):
     if active:
         return db.query("SELECT * FROM agent_runs WHERE status IN ('QUEUED','RUNNING','WAITING') ORDER BY created_at")
     return db.query("SELECT * FROM agent_runs ORDER BY created_at DESC LIMIT 100")
+
+
+@app.get(f"{API}/agents/catalog", dependencies=[Depends(auth)])
+def agent_catalog():
+    """Every role: what it does, what it may change, what it needs, its limits, and whether that is ready now."""
+    from . import readiness
+    from .agents import REGISTRY
+    state = {i["id"]: i["state"] for i in readiness.report()}
+    return [{"role": name, "description": a.description, "changes": a.changes, "needs": list(a.needs),
+             "missing": [n for n in a.needs if state.get(n, "ready") not in ("ready", "degraded")],
+             "repeatable": a.repeatable, "retries": settings.worker_retries if a.retry else 0, "timeout_s": a.timeout_s}
+            for name, a in REGISTRY.items()]
 
 
 @app.get(f"{API}/agents/{{agent_id}}", dependencies=[Depends(auth)])
@@ -1138,7 +1167,16 @@ def clients_list(request: Request):
 def providers_list():
     """What runs each capability (API or self-hosted), whether it is configured, and whether it is built and tested here."""
     from . import providers
-    return {"capabilities": providers.capabilities()}
+    from . import readiness
+    return {"capabilities": providers.capabilities(), "readiness": readiness.report()}
+
+
+@app.post(f"{API}/providers/validate", dependencies=[Depends(auth)])
+async def providers_validate(request: Request):
+    """Call each configured model provider once: reachable, key accepted, chosen models listed. Only when asked."""
+    keys_guard(request)
+    from . import readiness
+    return {"providers": await readiness.validate()}
 
 
 @app.get(f"{API}/build", dependencies=[Depends(auth)])
@@ -1308,9 +1346,12 @@ async def keys_clear(request: Request, name: str):
     return {**keystore.clear_key(name), "keys": keystore.listing(), "custom": keystore.custom_listing(), "llm": llm.active()}
 
 
+app.include_router(desktop_app.router)
+
+
 @app.get("/setup", include_in_schema=False)
 def setup_redirect():
-    """Old address: the keys live in the app (You > API keys)."""
+    """Old address: the keys live in the app (Settings > AI and models)."""
     from fastapi.responses import RedirectResponse
     return RedirectResponse("/app2/#you")
 
@@ -1379,7 +1420,10 @@ def pair_qr(request: Request):
 def run() -> None:
     import uvicorn
     # loop="none": keep asyncio's default loop (Proactor on Windows) so Playwright can spawn the browser.
-    server = uvicorn.Server(uvicorn.Config(app, host=settings.host, port=settings.port, loop="none", ws="websockets"))
+    server = uvicorn.Server(uvicorn.Config(app, host=settings.host, port=settings.port, loop="none", ws="websockets",
+                                          timeout_graceful_shutdown=5))
+    desktop_app.server = server
+    desktop_app.adopt_existing_install()
     os.environ["SLIPSTREAM_SERVING"] = "1"
     if sys.platform == "win32":
         _keep_accepting()
@@ -1463,6 +1507,8 @@ def _loop_watchdog(loop) -> None:
                 h.flush()
             except Exception:
                 pass
+        if desktop_app.under_shell():
+            os._exit(75)                              # the desktop app owns restarts, so Quit can always stop it
         subprocess.Popen([sys.executable, "-m", "app.main"], cwd=str(Path(__file__).resolve().parent.parent),
                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -1488,6 +1534,8 @@ def _listen_watchdog() -> None:
             misses += 1
         if misses >= 3:
             logging.getLogger("equal").error("server stopped accepting connections; restarting it")
+            if desktop_app.under_shell():
+                os._exit(75)
             subprocess.Popen([sys.executable, "-m", "app.main"], cwd=str(Path(__file__).resolve().parent.parent),
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), stdin=subprocess.DEVNULL,
                              stdout=sys.stdout if sys.stdout and not sys.stdout.closed else subprocess.DEVNULL,

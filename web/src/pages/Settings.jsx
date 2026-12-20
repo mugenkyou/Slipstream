@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import ApiKeys from "../ApiKeys.jsx";
+import { DesktopCard, useDesktop } from "../Desktop.jsx";
 import { BASE, NATIVE, TOKEN, api } from "../api.js";
 import { Devices, Providers } from "../Providers.jsx";
 import { savePrefs, usePrefs } from "../theme.js";
@@ -92,11 +93,9 @@ function Voice() {
 
 function Desktop() {
   const [s, setS] = useState(null);
-  const [auto, setAuto] = useState(null);
   const [note, setNote] = useState("");
   useEffect(() => {
     api("/api/v1/slipstream").then(setS).catch((e) => setNote(e.message));
-    api("/api/v1/autostart").then(setAuto).catch(() => {});
   }, []);
   const put = async (path, change, set) => {
     setNote("");
@@ -113,7 +112,6 @@ function Desktop() {
           ["companion", "Floating companion", "The mascot follows your mouse."]].map(([key, name, hint]) => (
           <label className="switch" key={key}><input type="checkbox" checked={Boolean(s[key])} onChange={(e) => save({ [key]: e.target.checked })} /><span>{name}<small>{hint}</small></span></label>
         ))}
-        {auto?.available && <label className="switch"><input type="checkbox" checked={auto.on} onChange={(e) => put("/api/v1/autostart", { on: e.target.checked }, setAuto)} /><span>Start when I sign in to Windows<small>Also listed in Task Manager under Startup apps.</small></span></label>}
         <div className="memrow"><button type="button" className="chip" onClick={() => save({ install_cursor_scheme: true })}>Install the Slipstream cursor scheme…</button></div>
         <small>The scheme is a Windows-wide pointer set: if you pick it, the arrow stays Slipstream even at rest.</small>
       </>}
@@ -177,7 +175,7 @@ function DeviceSection() {
           </div>
           <FloatingBubble />
         </Card>
-      ) : <><Desktop /><Card title="Connect a phone"><Pairing /></Card></>}
+      ) : <><DesktopCard /><Desktop /><Card title="Connect a phone"><Pairing /></Card></>}
       <Devices />
     </>
   );
@@ -201,6 +199,7 @@ function Privacy({ go }) {
 
 function About() {
   const { data } = useApi("/api/v1/build");
+  const [desktop] = useDesktop();
   return (
     <Card title="About Slipstream">
       <p>Version {pkg.version}{data?.build ? ` · built ${new Date(data.build * 1000).toLocaleDateString()}` : ""}</p>
@@ -210,7 +209,7 @@ function About() {
         <a className="chip" href={`${REPO}#readme`} target="_blank" rel="noreferrer">Documentation</a>
         <a className="chip" href={`${REPO}/blob/main/LICENSE`} target="_blank" rel="noreferrer">License</a>
       </div>
-      <div className="memrow"><button type="button" className="chip" onClick={() => window.dispatchEvent(new Event("slipstream:onboard"))}>Run setup again</button></div>
+      <div className="memrow"><button type="button" className="chip" onClick={() => window.dispatchEvent(new Event(desktop?.shell ? "slipstream:setup" : "slipstream:onboard"))}>Run setup again</button></div>
     </Card>
   );
 }

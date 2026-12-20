@@ -20,7 +20,6 @@ from . import db
 from .events import bus
 
 log = logging.getLogger("equal.recover")
-SAFE_ROLES = {"memory", "research", "webjob", "document", "email"}       # read-only, or harmless to run twice
 ACTIVE = ("CREATED", "PLANNING", "RUNNING", "SYNTHESIZING")
 NOT_STARTED = {"QUEUED", "SKIPPED"}
 REPLY_SOURCES = {"text", "pending", "queued", "background"}
@@ -32,8 +31,12 @@ def _init() -> None:
 
 def judge(task: dict) -> tuple[bool, str]:
     """(resume?, reason). Pure function of what is in the database."""
+    if task.get("source") == "quick":
+        return False, "it was still being handled, and what it had already done is never repeated automatically"
     runs = db.query("SELECT role, status FROM agent_runs WHERE task_id = ?", [task["id"]])
-    unsafe = sorted({r["role"] for r in runs if r["role"] not in SAFE_ROLES and r["status"] not in NOT_STARTED})
+    from .agents import REGISTRY
+    unsafe = sorted({r["role"] for r in runs if r["status"] not in NOT_STARTED
+                     and not getattr(REGISTRY.get(r["role"]), "repeatable", False)})      # unknown role: not repeated
     if unsafe:
         return False, f"it had already started {', '.join(unsafe)} actions, which are never repeated automatically"
     if db.query("SELECT 1 FROM approvals WHERE task_id = ? AND status = 'approved' LIMIT 1", [task["id"]]):

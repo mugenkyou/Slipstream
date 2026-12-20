@@ -14,7 +14,6 @@ change that; what is approved is exactly what runs.
 Clicks and keys are judged from a Windows-MCP snapshot; "Sort order" and "PIN code" are not treated as risky."""
 from __future__ import annotations
 
-import contextvars
 import copy
 import hashlib
 import json
@@ -26,6 +25,7 @@ from enum import Enum
 from pydantic import BaseModel, ConfigDict
 
 from . import redact
+from .events import current_task  # re-exported: agent and tools set it through risk
 
 
 class Risk(str, Enum):
@@ -382,7 +382,6 @@ def classify_code_run(tool: str, task: str) -> Classification:
 
 
 # ---- audit and approval --------------------------------------------------------------------------------------------
-current_task: contextvars.ContextVar[str | None] = contextvars.ContextVar("risk_task", default=None)
 
 
 def audit(c: Classification, decision: str, *, summary: str, approver: str | None = None, ms: int = 0,

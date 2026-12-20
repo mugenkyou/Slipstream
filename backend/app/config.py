@@ -9,6 +9,8 @@ from dotenv import load_dotenv
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 REPO_DIR = BACKEND_DIR.parent
+if os.getenv("SLIPSTREAM_ENV_FILE"):              # the installed app keeps .env with the user's data
+    load_dotenv(os.environ["SLIPSTREAM_ENV_FILE"])
 load_dotenv(REPO_DIR / ".env")
 load_dotenv(BACKEND_DIR / ".env")
 

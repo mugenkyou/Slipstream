@@ -30,9 +30,10 @@ def load_icon(path, size: int):
 
 
 class Tray:
-    def __init__(self, menu) -> None:
+    def __init__(self, menu, on_open=None) -> None:
         """`menu()` returns [(label, checked, action)], with None for a separator."""
         self.menu = menu
+        self.on_open = on_open                                        # left click; without it, the menu
         self.state = "idle"
         self.hwnd = None
         self._ready = threading.Event()
@@ -44,6 +45,14 @@ class Tray:
         self.state = state
         if self.hwnd:
             user32.PostMessageW(self.hwnd, WM_STATE, 0, 0)
+
+    def notify(self, title: str, text: str) -> None:
+        """A Windows notification from the tray icon."""
+        if not self.hwnd:
+            return
+        data = NOTIFYICONDATAW(cbSize=ctypes.sizeof(NOTIFYICONDATAW), hWnd=self.hwnd, uID=1, uFlags=0x10,   # NIF_INFO
+                               szInfo=text[:255], szInfoTitle=title[:63], dwInfoFlags=0x1)
+        ctypes.windll.shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(data))
 
     def close(self) -> None:
         if self.hwnd:
@@ -108,7 +117,9 @@ class Tray:
             self._notify(NIM_MODIFY)
             return 0
         if msg == WM_TRAY:
-            if lparam & 0xFFFF in (0x0202, 0x0205):                     # left or right button up
+            if lparam & 0xFFFF == 0x0202 and self.on_open:              # left button up
+                threading.Thread(target=self.on_open, daemon=True).start()
+            elif lparam & 0xFFFF in (0x0202, 0x0205):                   # left or right button up
                 self._show_menu()
             return 0
         if msg == self._taskbar_created:                                # Explorer restarted

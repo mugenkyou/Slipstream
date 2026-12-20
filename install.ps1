@@ -63,8 +63,6 @@ if ($args -contains '-NoStart') { Write-Host "`nInstalled. Not started (-NoStart
 Step 'Starting Slipstream'
 Start-Process -FilePath 'desktop\.venv\Scripts\pythonw.exe' -ArgumentList ('"' + (Join-Path $root 'desktop\launch_slipstream.pyw') + '"') -WorkingDirectory $root
 Write-Host 'Waiting for Slipstream to start...'
-for ($i = 0; $i -lt 30; $i++) { try { Invoke-WebRequest http://127.0.0.1:8080/health -UseBasicParsing -TimeoutSec 2 | Out-Null; break } catch { Start-Sleep 1 } }
-Start-Process 'http://localhost:8080/app2/#you'     # Settings > AI and models: where you paste your keys (all optional)
-Write-Host "`nSlipstream is starting. Look for the bar at the top right of your screen, then say or type:" -ForegroundColor Green
+Write-Host "`nThe Slipstream window opens with a short setup. After that, say or type:" -ForegroundColor Green
 Write-Host '    Hey Slipstream, open YouTube, GitHub and Maps, and open the calculator' -ForegroundColor Green
 Write-Host 'Next time, double-click "Slipstream" on your Desktop.'

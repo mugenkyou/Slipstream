@@ -8,6 +8,11 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $running = Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object { $_.ExecutablePath -like "$root\*" }
 if ($running) { throw 'Slipstream is still running from this folder. Quit it first, then run this again.' }
 
+# the "start when I sign in" entry, only if it points at this folder
+$runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$run = (Get-ItemProperty $runKey -ErrorAction SilentlyContinue).Slipstream
+if ($run -and $run -like "*$root\*") { Remove-ItemProperty $runKey -Name Slipstream; 'removed the sign-in startup entry' }
+
 $shell = New-Object -ComObject WScript.Shell
 foreach ($dir in [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')) {
     $path = Join-Path $dir 'Slipstream.lnk'

@@ -5,7 +5,7 @@ import { Card } from "./ui.jsx";
 const NEW = "__new__";
 const post = (path, body, method = "PUT") => api(path, { method, body: body ? JSON.stringify(body) : undefined });
 
-// You > API keys. Pick a type from the list (or add your own), paste the key, Save & test. Each key is checked with its provider,
+// Settings > AI and models. Pick a type from the list (or add your own), paste the key, Save & test. Each key is checked with its provider,
 // kept on this computer only, and used straight away: no restart, no file to edit.
 export default function ApiKeys() {
   const [data, setData] = useState(null);

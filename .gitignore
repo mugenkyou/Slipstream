@@ -53,3 +53,7 @@ android/.kotlin/
 *.apk
 *.aab
 backend/eval/memory_report.html
+
+# Windows installer build output
+installer/build/
+installer/out/

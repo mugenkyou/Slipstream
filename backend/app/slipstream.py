@@ -14,8 +14,12 @@ _last_seen = None
 _launch = None
 
 
+def _shell() -> bool:
+    return os.getenv("SLIPSTREAM_SHELL") == "1"      # the desktop app is running and owns the bar
+
+
 def available() -> bool:
-    return os.name == "nt" and SCRIPT.is_file() and PYTHON.is_file()
+    return os.name == "nt" and SCRIPT.is_file() and (_shell() or PYTHON.is_file())
 
 
 def visible() -> bool:
@@ -48,30 +52,6 @@ def set_flag(name: str, value: bool) -> None:
 
 def desktop_settings() -> dict:
     return {"cursor_everywhere": flag("cursor_everywhere"), "companion": flag("companion")}
-
-
-_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-
-
-def autostart() -> bool:
-    """Is Slipstream in this Windows user's sign-in list? (Task Manager > Startup apps shows the same entry.)"""
-    import winreg
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN_KEY) as key:
-            winreg.QueryValueEx(key, "Slipstream")
-        return True
-    except OSError:
-        return False
-
-
-def set_autostart(on: bool) -> None:
-    import winreg
-    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _RUN_KEY) as key:
-        if on:
-            command = f'"{PYTHON.with_name("pythonw.exe")}" "{DESKTOP / "launch_slipstream.pyw"}"'
-            winreg.SetValueEx(key, "Slipstream", 0, winreg.REG_SZ, command)
-        elif autostart():
-            winreg.DeleteValue(key, "Slipstream")
 
 
 def queue_command(command: dict) -> None:
@@ -126,7 +106,7 @@ def take_commands() -> list[dict]:
 
 def set_visible(show: bool, *, launch_local: bool = True) -> None:
     global _launch
-    if show and launch_local and not running():
+    if show and launch_local and not _shell() and not running():
         _launch = subprocess.Popen(
             [str(PYTHON), str(SCRIPT)], cwd=DESKTOP,
             creationflags=subprocess.CREATE_NO_WINDOW,

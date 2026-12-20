@@ -46,6 +46,33 @@
 <h1 id="architecture">Architecture</h1>
 <p>Slipstream is a voice-first personal agent for one person with a phone and a PC. It remembers them, acts on both devices,
 browses, reads mail and news, keeps reminders, and asks before anything that sends a message or moves money.</p>
+<h2 id="the-windows-desktop-app">The Windows desktop app</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>desktop/shell.py</code></td>
+<td>One process: single instance, main window (the web app in WebView2), tray, the bar, quit.</td>
+</tr>
+<tr>
+<td><code>desktop/service.py</code></td>
+<td>The backend&#39;s lifecycle: port choice, identity check, start, watch, restart, stop.</td>
+</tr>
+<tr>
+<td><code>backend/app/desktop_app.py</code></td>
+<td><code>/api/v1/desktop</code> (this computer only): first run, phone access, sign-in startup, shutdown.</td>
+</tr>
+<tr>
+<td><code>installer/</code></td>
+<td><code>Slipstream.exe</code> launcher, build script and Inno Setup script.</td>
+</tr>
+</tbody></table></div>
+<p>The app only stops a server that answers with its own data folder&#39;s id. A frozen server exits with code 75 and the app
+starts a new one. The server listens on 127.0.0.1 until the user allows a phone to connect.</p>
 <h2 id="one-request-end-to-end">One request, end to end</h2>
 <ol>
 <li><strong>Entry.</strong> Every surface (web app, the notification bar &quot;Slipstream bar&quot;, the Android app, live voice) sends the same call:
@@ -67,6 +94,59 @@ with a label, logo and brand colour. The web app and the bar both render it.</li
 <li><strong>Trace.</strong> Every stage on the screens and the voice path is logged (<code>clientlog.py</code>, <code>data/client.log</code>,
 <code>GET /api/v1/client-log</code>) so a &quot;stuck&quot; screen can be explained.</li>
 </ol>
+<h2 id="one-request-one-record">One request, one record</h2>
+<p>Every request sent to <code>POST /api/v1/tasks</code> (and every scheduled run) has a task row before anything runs, and a context variable carries its id, so tool calls, approvals and
+agent events deep in the stack are attributed to it without passing the id around. <code>GET /api/v1/tasks/{id}/timeline</code>
+(<code>timeline.py</code>) rebuilds it from the stored events: proposed, rejected, started, reported, approved, and each failure
+with a code and a next action. <code>result.outcome</code> is <code>completed</code>, <code>partial</code>, <code>failed</code> or <code>unconfirmed</code>, taken from what
+tools reported, not from the wording of the reply. A request the agent loop was still handling when the server stopped is never run again; a multi-agent
+task resumes only if every agent it had started is safe to repeat. Tools called by the live-voice worker over MCP are
+not tied to a task.</p>
+<h2 id="agent-contract">Agent contract</h2>
+<p><code>backend/app/agents/__init__.py</code> declares each role once: what it does, what it may change, what it needs, whether it is
+safe to repeat (restart recovery), whether it is retried, and its time limit. The supervisor enforces the limit and
+rejects a result without a <code>summary</code>. <code>GET /api/v1/agents/catalog</code> shows all of it with what is missing right now.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Reads or changes</th>
+<th>Repeatable</th>
+<th>Time limit</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>memory, research, email, webjob</td>
+<td>reads only</td>
+<td>yes</td>
+<td>180 to 420 s</td>
+</tr>
+<tr>
+<td>document</td>
+<td>writes report files</td>
+<td>yes</td>
+<td>240 s</td>
+</tr>
+<tr>
+<td>reminder</td>
+<td>creates reminders</td>
+<td>no</td>
+<td>180 s</td>
+</tr>
+<tr>
+<td>comms, browser, phone, pilot</td>
+<td>acts after approval where risky</td>
+<td>no</td>
+<td>600 s</td>
+</tr>
+</tbody></table></div>
+<p>One request is limited to 6 model steps and 12 tool calls; one plan to 7 agents, 5 at once.</p>
+<h2 id="configuration-and-readiness">Configuration and readiness</h2>
+<p>Order, later wins: built-in defaults, the process environment and <code>.env</code>, keys saved in the app (<code>DATA_DIR/keys.json</code>,
+DPAPI-encrypted on Windows, written atomically; an unreadable file is renamed aside, never overwritten). App preferences
+are <code>DATA_DIR/app.json</code>. <code>GET /api/v1/providers</code> includes <code>readiness</code>: each part&#39;s state, problem, impact and action.
+<code>POST /api/v1/providers/validate</code> is the only call that contacts a model provider to check it. One backend per data
+folder does recovery and reminders (<code>instance_lock.py</code>).</p>
 <h2 id="safety-rules-that-live-in-code">Safety rules that live in code</h2>
 <ul>
 <li>Reads are free. Anything that sends or moves money waits for an explicit Yes (bar or app).</li>

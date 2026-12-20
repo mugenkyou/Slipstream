@@ -1,10 +1,55 @@
 # Slipstream on Windows: install, run, fix, remove
 
-## Requirements
+## The desktop app (installer)
 
-Windows 10 or 11, Python 3.11 or newer, Git. Node.js 20+ builds the web app. A microphone is needed only for voice.
+For using Slipstream: run `SlipstreamSetup-<version>.exe`. It needs Windows 10 (1809) or 11, 64-bit, and no Python, Git,
+Node or administrator rights. A microphone is needed only for voice.
 
-## Install, upgrade, uninstall
+| What | How |
+|---|---|
+| Open | Start menu or Desktop **Slipstream**, or click the tray icon |
+| First run | a setup window: readiness check, AI provider key (optional), microphone test, start-on-sign-in, phone access |
+| Close or minimise | stays in the system tray |
+| Quit completely | tray icon (right-click) > **Quit Slipstream**, or Settings > Desktop and devices |
+| Start when you sign in | setup, Settings > Desktop and devices, or the tray menu. It starts in the tray with no window. Switching it off in Task Manager is respected |
+| Connect a phone | tick **Let my Android phone connect**, then scan the QR in Settings > Desktop and devices |
+| Upgrade or repair | run the newest installer; keys, memory and settings are kept |
+| Uninstall | Windows Settings > Apps > Slipstream. It asks whether to delete your data; the default is to keep it |
+
+The program is in `%LOCALAPPDATA%\Programs\Slipstream`. Your data is in `%LOCALAPPDATA%\Slipstream` (database, keys,
+logs; an optional `.env` there overrides settings). Saved API keys are encrypted for your Windows user (DPAPI).
+The installer is not code-signed, so SmartScreen may show "Windows protected your PC": **More info > Run anyway**.
+
+Not in the installer: hands-free voice (`desktop/voice`, below, from a source checkout), the LiveKit live-call server
+and a bundled Chromium (the browser tool uses Edge). PC control downloads Windows-MCP the first time it starts.
+
+### Build the installer
+
+On a machine with `uv`, Node 20+ and Inno Setup 6 (`winget install JRSoftware.InnoSetup`):
+
+```bat
+powershell -ExecutionPolicy Bypass -File installer\build.ps1
+```
+
+The result is `installer\out\SlipstreamSetup-<version>.exe`. Inno Setup rather than MSIX: an MSIX must be signed to
+install at all, blocks writes beside the program and virtualises the startup registry key.
+
+### Check it on a real PC
+
+1. Install with Desktop shortcut on. Start menu and Desktop show **Slipstream**; the setup window opens, no terminal.
+2. Finish setup with "start on sign-in" = yes. Task Manager > Startup apps lists **Slipstream**.
+3. Close the window: the tray icon stays. Click it: the window returns. Open the shortcut again: no second copy.
+4. In Task Manager end the `python.exe` running `app.main`: a notification appears and the app recovers.
+5. Tray > Quit: no `python` or `pythonw` from the Slipstream folder remains (other Python programs are untouched).
+6. Sign out and in: only the tray icon appears. Disable it in Task Manager, open the app: it stays disabled.
+7. Tick phone access, allow the firewall prompt, scan the QR with the phone.
+8. Run the installer again (memory and keys remain), then uninstall and choose **No** (data folder remains).
+
+## Source install (developers)
+
+Windows 10 or 11, Python 3.11 or newer, Git. Node.js 20+ builds the web app.
+
+## Install, upgrade, uninstall from source
 
 ```bat
 powershell -ExecutionPolicy Bypass -File install.ps1            :: add -Voice for hands-free voice
@@ -13,7 +58,8 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          :: keeps .env, m
 ```
 
 `-NoShortcut` and `-NoStart` skip the Desktop shortcut and the launch. `uninstall.ps1 -RemoveData` also deletes your
-keys, memory and voiceprint, after you type `DELETE`. To back up, copy `.env` and `backend\data`.
+keys, memory and voiceprint, after you type `DELETE`. To back up, copy `.env` and `backend\data`. API keys saved in the app
+are encrypted for this Windows user, so on another PC or account enter them again.
 
 ## Voice
 
@@ -52,24 +98,29 @@ GPU: on a 4 GB card a 0.8B model pointed at the wrong places and a 4B model did 
 
 ## Network and security
 
-The server listens on all network interfaces so your phone can reach it, and with no `APP_TOKEN` anyone on the same
-network can use it. On a shared network set `HOST=127.0.0.1` (no phone) or set `APP_TOKEN` to a long random value.
+The desktop app listens on this PC only (127.0.0.1) until you tick **Let my Android phone connect** (setup, or You >
+Desktop app). It then listens on all network interfaces, and with no `APP_TOKEN` anyone on the same network can use it,
+so leave it off on shared networks. (`python -m app.main` run by hand still listens on all interfaces unless `HOST` says
+otherwise.)
 Never expose port 8080 to the internet without `APP_ENV=production` and a token.
 
 ## Android
 
-Build with `cd android && gradlew assembleDebug`, install the APK, and pair from the QR on the PC's home page. Same
-Wi-Fi, no VPN. Phone control needs the accessibility permission, which is always your choice.
+Build with `cd android && gradlew assembleDebug` and install the APK. Tick **Let my Android phone connect**, then pair from
+the QR in Settings > Desktop and devices. Same Wi-Fi, no VPN. Phone control needs the accessibility permission, which is always your choice.
 
 ## Troubleshooting
 
 | Problem | Fix |
 |---|---|
 | Port 8080 busy | set `PORT` in `.env`, or close the other copy |
-| Phone shows offline | same Wi-Fi, no VPN, app open; scan the QR again |
+| Phone shows offline | tick **Let my Android phone connect**; same Wi-Fi, no VPN, app open; scan the QR again |
 | Old web app after an upgrade | run `install.ps1` again (it rebuilds) |
-| "No language model is connected" | add a key in You > API keys, or set up a local model |
+| "No language model is connected" | add a key in Settings > AI and models, or set up a local model |
 | Voice daemon says another one owns the microphone | close the other daemon window |
-| Uninstall says Slipstream is running | close the bar, then end Slipstream's `pythonw` (the watchdog) and `python` in Task Manager |
+| Uninstall says Slipstream is running | tray icon > **Quit Slipstream**, then try again |
+| The app shows "could not start" | the message names the log; run the installer again to repair |
+| Port taken by another program | the app picks the next free port by itself; scan the phone QR again |
 
-If the backend crashes, the desktop launcher restarts it up to three times, waiting longer each time.
+If the backend crashes or freezes, the desktop app restarts it up to three times, waiting longer each time.
+Logs: `slipstream.log`, `slipstream_app.err.log` and `app.log` in the data folder.

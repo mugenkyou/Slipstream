@@ -10,8 +10,8 @@ Goal: Slipstream running on this Windows PC, with the **Slipstream** icon on the
 2. Get the code: `git clone https://github.com/mugenkyou/Slipstream` then `cd Slipstream` (the repo may be private: use `gh repo clone mugenkyou/Slipstream` if the user is signed in to GitHub).
 3. Run `powershell -ExecutionPolicy Bypass -File install.ps1` (about 3 minutes). It creates `backend/.venv` and `desktop/.venv`, installs the requirements, copies `.env.example` to `.env`, builds `web/dist` if Node exists, makes the Desktop shortcut and starts Slipstream.
 4. Verify: `curl http://localhost:8080/health` returns `{"ok":true,...}`; then `curl -X POST http://localhost:8080/api/v1/tasks -H "content-type: application/json" -d "{\"instruction\":\"open the calculator and search 30 plus 44\",\"source\":\"text\"}"` answers with 74 and the Calculator shows 74.
-5. Keys: do NOT ask the user to paste keys to you. Send them to **Settings > AI and models** inside Slipstream (`http://localhost:8080/app2/#you`, the installer opens it): they pick the type from the drop-down, paste the key and press Save & test; Slipstream checks it and applies it with no restart. (Only if the user insists on files: `OPENAI_API_KEY`, `SARVAM_API_KEY`, `TAVILY_API_KEY` in `.env`, then restart.) Keys are optional; PC commands work without any.
-6. Tell the user: the bar is at the top right; say or type "Hey Slipstream, open YouTube, GitHub and Maps". Common fixes: port 8080 busy (set `PORT` in `.env`), phone offline (same Wi-Fi, no VPN, app open), code changes need a backend restart.
+5. Keys: do NOT ask the user to paste keys to you. Send them to **Settings > AI and models** inside the Slipstream window (the setup screens include it; the window needs Node.js for the source install, or use the packaged installer in docs/WINDOWS.md): they pick the type from the drop-down, paste the key and press Save & test; Slipstream checks it and applies it with no restart. (Only if the user insists on files: `OPENAI_API_KEY`, `SARVAM_API_KEY`, `TAVILY_API_KEY` in `.env`, then restart.) Keys are optional; PC commands work without any.
+6. Tell the user: the bar is at the top right; say or type "Hey Slipstream, open YouTube, GitHub and Maps". Common fixes: port 8080 busy (set `PORT` in `.env`), phone offline (turn on **Let my Android phone connect** in Settings > Desktop and devices; same Wi-Fi, no VPN, app open), code changes need a backend restart.
 
 ### Key files
 | File | What it is |
@@ -118,7 +118,7 @@ Do these in order. Each step says what you should see.
 | 5. Check it | open `http://localhost:8080/health` | `{"ok":true,...}` |
 | 6. Build the web app (once) | in a second terminal: `cd web`, `npm install`, `npm run build` | a `web/dist` folder; no backend restart needed |
 | 7. Open the app | `http://localhost:8080/app2/` | first-run setup, then Talk, Today, Activity, Insights, Memory |
-| 8. Add the phone | on the home page `http://localhost:8080/` scan the QR with the phone (same Wi-Fi, VPN off), tap "Open Slipstream" | **Settings > Desktop and devices > Devices with access** lists the phone |
+| 8. Add the phone | in the desktop app turn on **Let my Android phone connect** first (Settings > Desktop and devices); then on the home page `http://localhost:8080/` scan the QR with the phone (same Wi-Fi, VPN off), tap "Open Slipstream" | **Settings > Desktop and devices > Devices with access** lists the phone |
 | 9. Pick where it acts | the **Act on** switch at the top of Talk: PC, Phone or Both | the dot is green for each device that is online |
 | 10. PC bar (optional) | Windows: run `start_slipstream.bat`. Any OS: open `http://localhost:8080/overlay?device=desktop` | a narrow bar; type or talk to it |
 | 10b. Slipstream as a desktop app (Windows) | create `desktop\.venv` (`pip install -r desktop/requirements.txt`), then `powershell -ExecutionPolicy Bypass -File desktop\install_shortcuts.ps1` | a **Slipstream** icon (the pointer with a face) on the Desktop and in Start; opening it starts the backend with no console and shows Slipstream bar in the top-right corner |
@@ -126,7 +126,7 @@ Do these in order. Each step says what you should see.
 | 12. Tests (optional) | `cd backend`, `python -m pytest -q tests` | all tests pass with every key blank |
 
 Common problems:
-- **Phone shows offline:** the phone and PC must be on the same Wi-Fi, with no VPN, and the app must be open. Re-scan the QR if the PC's address changed.
+- **Phone shows offline:** in the desktop app **Let my Android phone connect** must be on; the phone and PC must be on the same Wi-Fi, with no VPN, and the app must be open. Re-scan the QR if the PC's address changed.
 - **Port 8080 busy:** set `PORT` in `.env`, or stop the other copy.
 - **Changes not showing:** backend code needs a restart; web code needs `npm run build`.
 - **Never** commit `.env`; it is gitignored.
@@ -171,7 +171,7 @@ The backend **starts and serves the UI with every key blank** (mock/offline mode
 
 **Mock / offline mode (no keys):** the UI, welcome and profile, reminders and scheduled tasks, the Activity and Today pages, device pairing and the QR,
 the approval cards, the Settings and Engines cards, greetings, "open a site" and the rule-based router all work. A request that needs the model returns the
-plain message "No language model is connected ... Add OPENAI_API_KEY". `cd backend && python -m pytest -q tests` runs 151 tests with every credential blanked.
+plain message "No language model is connected ... Add OPENAI_API_KEY". `cd backend && python -m pytest -q tests` runs the test suite (about 475 tests) with every credential blanked.
 
 ## 4. Step-by-step journeys (try these end to end)
 
@@ -208,7 +208,7 @@ Open the app at `/app2/` on your local server. Journeys 1, 2, 5, 6 and 7 work wi
                                      ├─ agent loop    one tool-calling loop over the MCP tools; the model decides WHAT,
                                      │                plain code decides HOW (schema-validated arguments, retries only
                                      │                for read-only tools, loop/step/time limits, placeholder guard)
-                                     ├─ supervisor    plans a DAG of role agents, max 3 at once
+                                     ├─ supervisor    plans a DAG of role agents, max 5 at once
                                      ├─ approvals     futures only the user's tap resolves; silence = cancel
                                      ├─ policy        recipient rules, memory quarantine of injected text, Groww gates
                                      ├─ memory        SQLite + full-text + embeddings; two-speed consolidation
@@ -226,7 +226,7 @@ Open the app at `/app2/` on your local server. Journeys 1, 2, 5, 6 and 7 work wi
 |---|---|
 | `backend/app/` | the harness: `agent.py`, `router.py`, `supervisor.py`, `approvals.py`, `policy.py`, `memory.py`, `mcp_tools.py` + `tools_ext.py` (tools), `voice.py`, `devices.py`, `schedules.py`, `pair.py` (home page and QR), `profile.py`, `clients.py` |
 | `backend/voice_agent.py` | optional LiveKit live-voice worker |
-| `backend/tests/`, `backend/eval/` | 151 tests; evals (memory, red-team, intent, agent decisions) |
+| `backend/tests/`, `backend/eval/` | tests; evals (memory, red-team, intent, agent decisions) |
 | `web/` | React app (Vite), built to `web/dist` |
 | `desktop/` | "Slipstream bar" PC bar (pywebview) and `slipstream_cloud.ps1` |
 | `android/` | Kotlin app: WebView, native bridge, floating head, phone hands |
@@ -248,7 +248,7 @@ It reads and answers, sets reminders, finds things, and acts on the phone or PC,
 | Harness | the one backend process (FastAPI) that runs the agent, tools, memory, approvals and devices |
 | Router | a rule engine (~1 ms, no model) that handles certain commands such as "open YouTube", "cancel", greetings |
 | Agent loop | one tool-calling loop over the MCP tools; the model decides **what** to do, plain code decides **how** (validation, retries, limits) |
-| Role agents | a supervisor plans a small team (memory, research, browser, web job, phone, document, email, comms, reminder) that runs in parallel (max 3) |
+| Role agents | a supervisor plans a small team (memory, research, browser, web job, phone, document, email, comms, reminder) that runs in parallel (max 5) |
 | Approval | a card only the user's tap can resolve (sends, payments, choices); silence means cancel |
 | Act on PC / Phone | the switch at the top of Talk that decides which device actions happen on |
 | Slipstream bar | the PC notification bar (always on top on Windows; the same page is `/overlay`) |

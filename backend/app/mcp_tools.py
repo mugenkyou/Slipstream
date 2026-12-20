@@ -256,6 +256,12 @@ def _needs_tap(row: dict) -> bool:
     return payload.get("risk_class") not in ("reversible", "state_change")
 
 
+def _user_spoke_since(after: float) -> bool:
+    """A choice on a card is the user's to make: there must be words of theirs newer than the card."""
+    mine = [t for t in sessions.transcript(sessions.current_id(), 6) if t["role"] == "user"]
+    return bool(mine) and float(mine[-1].get("ts") or 0) >= after
+
+
 def _user_said_yes(after: float) -> bool:
     """The user's own newest words, said after the card appeared, are a yes."""
     mine = [t for t in sessions.transcript(sessions.current_id(), 6) if t["role"] == "user"]
@@ -271,6 +277,9 @@ def answer_approval(approval_id: str, approve: bool, choice: str = "") -> str:
     said yes/no (or picked an option) out loud in this conversation — never on your own judgement.
     A spoken yes cannot approve anything that sends, pays, deletes or runs code: those need a tap."""
     row = db.get("approvals", "id", approval_id)
+    if approve and row and not _user_spoke_since(float(row["created_at"])):
+        return ("Not recorded: the user has not said anything since that card appeared. Wait for them to answer or tap it. "
+                "Never answer for them.")
     if approve and row and row["kind"] == "approval" and _needs_tap(row):
         return "Not recorded: this one needs a tap on the card. Ask the user to tap Yes or Not now."
     if approve and row and row["kind"] == "approval" and len(risk.pending_cards()) > 1:
@@ -465,7 +474,7 @@ def remember(fact: str) -> str:
 def session_recap() -> str:
     """What has been said and done in this session so far, across phone and laptop."""
     s = sessions.current()
-    tasks = db.query("SELECT instruction, status, target_device FROM tasks WHERE session_id = ? ORDER BY created_at", [s["id"]])
+    tasks = db.query("SELECT instruction, status, target_device FROM tasks WHERE session_id = ? AND NOT (source = 'quick' AND status = 'RUNNING') ORDER BY created_at", [s["id"]])
     return _j({"devices_used": s["devices"], "conversation": sessions.transcript_text(s["id"], 20), "tasks": tasks})
 
 

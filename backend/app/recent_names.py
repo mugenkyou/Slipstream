@@ -11,7 +11,9 @@ import re
 import time
 from difflib import SequenceMatcher
 
-_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "recent_names.json")
+from .config import settings
+
+_FILE = os.path.join(str(settings.data_dir), "recent_names.json")
 _KEEP_S = 7 * 24 * 3600
 
 

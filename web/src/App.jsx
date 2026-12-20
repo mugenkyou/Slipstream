@@ -11,6 +11,7 @@ import Settings from "./pages/Settings.jsx";
 import Trace from "./pages/Trace.jsx";
 import Evals from "./pages/Evals.jsx";
 import Onboarding from "./Onboarding.jsx";
+import { Onboarding as DesktopSetup, useDesktop } from "./Desktop.jsx";
 import { ProfileRow } from "./AboutYou.jsx";
 import { resolved, savePrefs, usePrefs } from "./theme.js";
 import { REPO } from "./ui.jsx";
@@ -43,6 +44,13 @@ export default function App() {
     const [v, s] = to.split("/");
     setRoute([v, s || ""]);
   };
+  const [desktop] = useDesktop();
+  const [setup, setSetup] = useState(false);
+  useEffect(() => {
+    const open = () => setSetup(true);
+    window.addEventListener("slipstream:setup", open);
+    return () => window.removeEventListener("slipstream:setup", open);
+  }, []);
   useEffect(() => {
     const profile = () => go("profile"), hash = () => setRoute(parse());
     window.addEventListener("slipstream:open-profile", profile);
@@ -78,7 +86,8 @@ export default function App() {
       </nav>
       <button type="button" className="themebtn" onClick={() => savePrefs({ theme: dark ? "light" : "dark" }).catch(() => {})}
         aria-label={dark ? "Switch to light theme" : "Switch to dark theme"} title={dark ? "Light theme" : "Dark theme"}>{dark ? "☀" : "☾"}</button>
-      <Onboarding />
+      <DesktopSetup desktop={desktop} open={setup} onClose={() => setSetup(false)} />
+      {desktop !== undefined && !desktop?.shell && <Onboarding />}   {/* the desktop app has its own setup */}
       {Page && <main className="scroll"><Page sub={sub} go={go} /></main>}
       <Talk visible={view === "talk"} />
     </div>

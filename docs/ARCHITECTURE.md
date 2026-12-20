@@ -3,6 +3,18 @@
 Slipstream is a voice-first personal agent for one person with a phone and a PC. It remembers them, acts on both devices,
 browses, reads mail and news, keeps reminders, and asks before anything that sends a message or moves money.
 
+## The Windows desktop app
+
+| File | What it does |
+|---|---|
+| `desktop/shell.py` | One process: single instance, main window (the web app in WebView2), tray, the bar, quit. |
+| `desktop/service.py` | The backend's lifecycle: port choice, identity check, start, watch, restart, stop. |
+| `backend/app/desktop_app.py` | `/api/v1/desktop` (this computer only): first run, phone access, sign-in startup, shutdown. |
+| `installer/` | `Slipstream.exe` launcher, build script and Inno Setup script. |
+
+The app only stops a server that answers with its own data folder's id. A frozen server exits with code 75 and the app
+starts a new one. The server listens on 127.0.0.1 until the user allows a phone to connect.
+
 ## One request, end to end
 
 1. **Entry.** Every surface (web app, the notification bar "Slipstream bar", the Android app, live voice) sends the same call:
@@ -23,6 +35,36 @@ browses, reads mail and news, keeps reminders, and asks before anything that sen
    with a label, logo and brand colour. The web app and the bar both render it.
 9. **Trace.** Every stage on the screens and the voice path is logged (`clientlog.py`, `data/client.log`,
    `GET /api/v1/client-log`) so a "stuck" screen can be explained.
+
+## One request, one record
+Every request sent to `POST /api/v1/tasks` (and every scheduled run) has a task row before anything runs, and a context variable carries its id, so tool calls, approvals and
+agent events deep in the stack are attributed to it without passing the id around. `GET /api/v1/tasks/{id}/timeline`
+(`timeline.py`) rebuilds it from the stored events: proposed, rejected, started, reported, approved, and each failure
+with a code and a next action. `result.outcome` is `completed`, `partial`, `failed` or `unconfirmed`, taken from what
+tools reported, not from the wording of the reply. A request the agent loop was still handling when the server stopped is never run again; a multi-agent
+task resumes only if every agent it had started is safe to repeat. Tools called by the live-voice worker over MCP are
+not tied to a task.
+
+## Agent contract
+`backend/app/agents/__init__.py` declares each role once: what it does, what it may change, what it needs, whether it is
+safe to repeat (restart recovery), whether it is retried, and its time limit. The supervisor enforces the limit and
+rejects a result without a `summary`. `GET /api/v1/agents/catalog` shows all of it with what is missing right now.
+
+| Role | Reads or changes | Repeatable | Time limit |
+|---|---|---|---|
+| memory, research, email, webjob | reads only | yes | 180 to 420 s |
+| document | writes report files | yes | 240 s |
+| reminder | creates reminders | no | 180 s |
+| comms, browser, phone, pilot | acts after approval where risky | no | 600 s |
+
+One request is limited to 6 model steps and 12 tool calls; one plan to 7 agents, 5 at once.
+
+## Configuration and readiness
+Order, later wins: built-in defaults, the process environment and `.env`, keys saved in the app (`DATA_DIR/keys.json`,
+DPAPI-encrypted on Windows, written atomically; an unreadable file is renamed aside, never overwritten). App preferences
+are `DATA_DIR/app.json`. `GET /api/v1/providers` includes `readiness`: each part's state, problem, impact and action.
+`POST /api/v1/providers/validate` is the only call that contacts a model provider to check it. One backend per data
+folder does recovery and reminders (`instance_lock.py`).
 
 ## Safety rules that live in code
 - Reads are free. Anything that sends or moves money waits for an explicit Yes (bar or app).

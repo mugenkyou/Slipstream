@@ -22,7 +22,7 @@ On the author's PC, "open YouTube, GitHub and Maps and the calculator" finished 
 Open any installed app ("open Premiere Pro", "open CapCut", "open camera"), open sites ("open YouTube", "open Maps"), open several at once and arrange them in quarters, move a window ("move YouTube to the top right"), type into the calculator, search a site ("search pizza on Maps"), and send the same sentence to an Android phone ("open Zomato on my phone").
 
 ## Does it need API keys?
-No. With no keys, app and window commands still work. Keys add the thinking and speech parts: an OpenAI key for open-ended requests, a Sarvam key for speech in Telugu, Hindi and English, and a Tavily key for web search. You paste them inside the app under You > API keys, choosing the type from a drop-down (or adding your own type); each is tested and applied without a restart.
+No. With no keys, app and window commands still work. Keys add the thinking and speech parts: an OpenAI key for open-ended requests, a Sarvam key for speech in Telugu, Hindi and English, and a Tavily key for web search. You paste them inside the app under Settings > AI and models, choosing the type from a drop-down (or adding your own type); each is tested and applied without a restart.
 
 ## Is my data private?
 Slipstream runs locally. Keys are saved only on your computer. Anything that sends a message or moves money waits for your explicit Yes, and silence cancels it.

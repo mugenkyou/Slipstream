@@ -6,9 +6,12 @@ or expired key is refused with a plain reason instead of silently breaking the a
 """
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import os
+import sys
+import time
 
 import httpx
 
@@ -63,20 +66,74 @@ def _file():
     return settings.data_dir / "keys.json"
 
 
+def _dpapi(data: bytes, protect: bool) -> bytes:
+    """Windows Data Protection: only this Windows user, on this PC, can read the result back."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Blob(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("data", ctypes.POINTER(ctypes.c_char))]
+
+    crypt32 = ctypes.windll.crypt32
+    call = crypt32.CryptProtectData if protect else crypt32.CryptUnprotectData
+    buf = ctypes.create_string_buffer(data, len(data))
+    source, out = Blob(len(data), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char))), Blob()
+    if not call(ctypes.byref(source), None, None, None, None, 0x1, ctypes.byref(out)):      # no UI
+        raise ctypes.WinError()
+    try:
+        return ctypes.string_at(out.data, out.size)
+    finally:
+        ctypes.windll.kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+        ctypes.windll.kernel32.LocalFree(out.data)
+
+
+def _read_file() -> dict:
+    """Raises when the file is missing or cannot be decoded."""
+    data = json.loads(_file().read_text(encoding="utf-8"))
+    if "dpapi" in data:
+        data = json.loads(_dpapi(base64.b64decode(data["dpapi"]), False))
+    if not isinstance(data, dict):
+        raise ValueError("not a key file")
+    return data                                      # an older plain file is read as it is, and encrypted on the next save
+
+
+def store_problem() -> str:
+    """Why the saved keys cannot be used, or "" (also when nothing was saved)."""
+    try:
+        _read_file()
+    except FileNotFoundError:
+        pass
+    except Exception:
+        return "The saved keys file could not be read (damaged, or copied from another PC or Windows user)."
+    return ""
+
+
 def _load_file() -> dict:
     try:
-        return json.loads(_file().read_text(encoding="utf-8"))
-    except Exception:
+        return _read_file()
+    except FileNotFoundError:
+        return {}
+    except Exception as e:
+        log.warning("saved keys could not be read: %s", type(e).__name__)
         return {}
 
 
 def _save_file(data: dict) -> None:
     settings.data_dir.mkdir(parents=True, exist_ok=True)
-    _file().write_text(json.dumps(data, indent=2), encoding="utf-8")
+    text = json.dumps(data, indent=2)
+    if sys.platform == "win32":
+        text = json.dumps({"dpapi": base64.b64encode(_dpapi(text.encode(), True)).decode()})
+    if store_problem():                              # never write over keys we could not read: they may be recoverable
+        aside = _file().with_name(f"keys.unreadable-{time.time_ns()}.json")
+        _file().replace(aside)
+        log.warning("kept the unreadable key file as %s", aside.name)
+    tmp = _file().with_name("keys.json.new")
+    tmp.write_text(text, encoding="utf-8")
     try:
-        os.chmod(_file(), 0o600)                 # owner only (no effect on Windows, harmless there)
+        os.chmod(tmp, 0o600)                         # owner only (no effect on Windows, harmless there)
     except OSError:
         pass
+    tmp.replace(_file())                             # atomic: a crash leaves the old file or the new one, never half
 
 
 def _rebuild() -> None:

@@ -44,15 +44,81 @@
 <main id="main" class="frame">
 <article class="sec doc">
 <h1 id="slipstream-on-windows-install-run-fix-remove">Slipstream on Windows: install, run, fix, remove</h1>
-<h2 id="requirements">Requirements</h2>
-<p>Windows 10 or 11, Python 3.11 or newer, Git. Node.js 20+ builds the web app. A microphone is needed only for voice.</p>
-<h2 id="install-upgrade-uninstall">Install, upgrade, uninstall</h2>
+<h2 id="the-desktop-app-installer">The desktop app (installer)</h2>
+<p>For using Slipstream: run <code>SlipstreamSetup-&lt;version&gt;.exe</code>. It needs Windows 10 (1809) or 11, 64-bit, and no Python, Git,
+Node or administrator rights. A microphone is needed only for voice.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>What</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Open</td>
+<td>Start menu or Desktop <strong>Slipstream</strong>, or click the tray icon</td>
+</tr>
+<tr>
+<td>First run</td>
+<td>a setup window: readiness check, AI provider key (optional), microphone test, start-on-sign-in, phone access</td>
+</tr>
+<tr>
+<td>Close or minimise</td>
+<td>stays in the system tray</td>
+</tr>
+<tr>
+<td>Quit completely</td>
+<td>tray icon (right-click) &gt; <strong>Quit Slipstream</strong>, or Settings &gt; Desktop and devices</td>
+</tr>
+<tr>
+<td>Start when you sign in</td>
+<td>setup, Settings &gt; Desktop and devices, or the tray menu. It starts in the tray with no window. Switching it off in Task Manager is respected</td>
+</tr>
+<tr>
+<td>Connect a phone</td>
+<td>tick <strong>Let my Android phone connect</strong>, then scan the QR in Settings &gt; Desktop and devices</td>
+</tr>
+<tr>
+<td>Upgrade or repair</td>
+<td>run the newest installer; keys, memory and settings are kept</td>
+</tr>
+<tr>
+<td>Uninstall</td>
+<td>Windows Settings &gt; Apps &gt; Slipstream. It asks whether to delete your data; the default is to keep it</td>
+</tr>
+</tbody></table></div>
+<p>The program is in <code>%LOCALAPPDATA%\Programs\Slipstream</code>. Your data is in <code>%LOCALAPPDATA%\Slipstream</code> (database, keys,
+logs; an optional <code>.env</code> there overrides settings). Saved API keys are encrypted for your Windows user (DPAPI).
+The installer is not code-signed, so SmartScreen may show &quot;Windows protected your PC&quot;: <strong>More info &gt; Run anyway</strong>.</p>
+<p>Not in the installer: hands-free voice (<code>desktop/voice</code>, below, from a source checkout), the LiveKit live-call server
+and a bundled Chromium (the browser tool uses Edge). PC control downloads Windows-MCP the first time it starts.</p>
+<h3 id="build-the-installer">Build the installer</h3>
+<p>On a machine with <code>uv</code>, Node 20+ and Inno Setup 6 (<code>winget install JRSoftware.InnoSetup</code>):</p>
+<pre><code class="language-bat">powershell -ExecutionPolicy Bypass -File installer\build.ps1
+</code></pre>
+<p>The result is <code>installer\out\SlipstreamSetup-&lt;version&gt;.exe</code>. Inno Setup rather than MSIX: an MSIX must be signed to
+install at all, blocks writes beside the program and virtualises the startup registry key.</p>
+<h3 id="check-it-on-a-real-pc">Check it on a real PC</h3>
+<ol>
+<li>Install with Desktop shortcut on. Start menu and Desktop show <strong>Slipstream</strong>; the setup window opens, no terminal.</li>
+<li>Finish setup with &quot;start on sign-in&quot; = yes. Task Manager &gt; Startup apps lists <strong>Slipstream</strong>.</li>
+<li>Close the window: the tray icon stays. Click it: the window returns. Open the shortcut again: no second copy.</li>
+<li>In Task Manager end the <code>python.exe</code> running <code>app.main</code>: a notification appears and the app recovers.</li>
+<li>Tray &gt; Quit: no <code>python</code> or <code>pythonw</code> from the Slipstream folder remains (other Python programs are untouched).</li>
+<li>Sign out and in: only the tray icon appears. Disable it in Task Manager, open the app: it stays disabled.</li>
+<li>Tick phone access, allow the firewall prompt, scan the QR with the phone.</li>
+<li>Run the installer again (memory and keys remain), then uninstall and choose <strong>No</strong> (data folder remains).</li>
+</ol>
+<h2 id="source-install-developers">Source install (developers)</h2>
+<p>Windows 10 or 11, Python 3.11 or newer, Git. Node.js 20+ builds the web app.</p>
+<h2 id="install-upgrade-uninstall-from-source">Install, upgrade, uninstall from source</h2>
 <pre><code class="language-bat">powershell -ExecutionPolicy Bypass -File install.ps1            :: add -Voice for hands-free voice
 git pull &amp;&amp; powershell -ExecutionPolicy Bypass -File install.ps1 :: upgrade (quit Slipstream first)
 powershell -ExecutionPolicy Bypass -File uninstall.ps1          :: keeps .env, memory and data
 </code></pre>
 <p><code>-NoShortcut</code> and <code>-NoStart</code> skip the Desktop shortcut and the launch. <code>uninstall.ps1 -RemoveData</code> also deletes your
-keys, memory and voiceprint, after you type <code>DELETE</code>. To back up, copy <code>.env</code> and <code>backend\data</code>.</p>
+keys, memory and voiceprint, after you type <code>DELETE</code>. To back up, copy <code>.env</code> and <code>backend\data</code>. API keys saved in the app
+are encrypted for this Windows user, so on another PC or account enter them again.</p>
 <h2 id="voice">Voice</h2>
 <p>Run <code>desktop\voice\.venv\Scripts\python desktop\voice\daemon.py</code> while Slipstream is running.</p>
 <div class="scroll"><table>
@@ -102,12 +168,14 @@ the mouse while it is about to click.</li>
 with a large context: <code>OLLAMA_CONTEXT_LENGTH=32768 ollama serve</code>. Reading the screen with a local model needs a strong
 GPU: on a 4 GB card a 0.8B model pointed at the wrong places and a 4B model did not answer within 5 minutes.</p>
 <h2 id="network-and-security">Network and security</h2>
-<p>The server listens on all network interfaces so your phone can reach it, and with no <code>APP_TOKEN</code> anyone on the same
-network can use it. On a shared network set <code>HOST=127.0.0.1</code> (no phone) or set <code>APP_TOKEN</code> to a long random value.
+<p>The desktop app listens on this PC only (127.0.0.1) until you tick <strong>Let my Android phone connect</strong> (setup, or You &gt;
+Desktop app). It then listens on all network interfaces, and with no <code>APP_TOKEN</code> anyone on the same network can use it,
+so leave it off on shared networks. (<code>python -m app.main</code> run by hand still listens on all interfaces unless <code>HOST</code> says
+otherwise.)
 Never expose port 8080 to the internet without <code>APP_ENV=production</code> and a token.</p>
 <h2 id="android">Android</h2>
-<p>Build with <code>cd android &amp;&amp; gradlew assembleDebug</code>, install the APK, and pair from the QR on the PC&#39;s home page. Same
-Wi-Fi, no VPN. Phone control needs the accessibility permission, which is always your choice.</p>
+<p>Build with <code>cd android &amp;&amp; gradlew assembleDebug</code> and install the APK. Tick <strong>Let my Android phone connect</strong>, then pair from
+the QR in Settings &gt; Desktop and devices. Same Wi-Fi, no VPN. Phone control needs the accessibility permission, which is always your choice.</p>
 <h2 id="troubleshooting">Troubleshooting</h2>
 <div class="scroll"><table>
 <thead>
@@ -122,7 +190,7 @@ Wi-Fi, no VPN. Phone control needs the accessibility permission, which is always
 </tr>
 <tr>
 <td>Phone shows offline</td>
-<td>same Wi-Fi, no VPN, app open; scan the QR again</td>
+<td>tick <strong>Let my Android phone connect</strong>; same Wi-Fi, no VPN, app open; scan the QR again</td>
 </tr>
 <tr>
 <td>Old web app after an upgrade</td>
@@ -130,7 +198,7 @@ Wi-Fi, no VPN. Phone control needs the accessibility permission, which is always
 </tr>
 <tr>
 <td>&quot;No language model is connected&quot;</td>
-<td>add a key in You &gt; API keys, or set up a local model</td>
+<td>add a key in Settings &gt; AI and models, or set up a local model</td>
 </tr>
 <tr>
 <td>Voice daemon says another one owns the microphone</td>
@@ -138,10 +206,19 @@ Wi-Fi, no VPN. Phone control needs the accessibility permission, which is always
 </tr>
 <tr>
 <td>Uninstall says Slipstream is running</td>
-<td>close the bar, then end Slipstream&#39;s <code>pythonw</code> (the watchdog) and <code>python</code> in Task Manager</td>
+<td>tray icon &gt; <strong>Quit Slipstream</strong>, then try again</td>
+</tr>
+<tr>
+<td>The app shows &quot;could not start&quot;</td>
+<td>the message names the log; run the installer again to repair</td>
+</tr>
+<tr>
+<td>Port taken by another program</td>
+<td>the app picks the next free port by itself; scan the phone QR again</td>
 </tr>
 </tbody></table></div>
-<p>If the backend crashes, the desktop launcher restarts it up to three times, waiting longer each time.</p>
+<p>If the backend crashes or freezes, the desktop app restarts it up to three times, waiting longer each time.
+Logs: <code>slipstream.log</code>, <code>slipstream_app.err.log</code> and <code>app.log</code> in the data folder.</p>
 
 </article>
 </main>
