@@ -21,7 +21,7 @@ numpy>=1.26
 fastembed==0.9.1
 growwapi>=1.5.0
 pyotp>=2.9
-icalendar>=6
+icalendar>=7.3.3
 recurring-ical-events>=3
 psycopg[binary]>=3.2,<4
 qrcode>=8
