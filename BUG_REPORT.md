@@ -1,6 +1,6 @@
 # Slipstream bug report: repository audit (20 December 2026)
 
-This is a **partial audit**. The fixes below are in the local working tree and are **not committed or pushed**.
+This is a **partial audit**. The fixes below are in the local working tree and were committed and pushed afterwards (3b5c204).
 The Dynamic Island and voice code were not changed.
 
 ## Fixed
@@ -63,7 +63,7 @@ The web fixes are already in `web/dist`. The backend fixes need a Slipstream res
 
 # Second pass: security remediation
 
-The first pass above is committed locally as `b3c48bc` (not pushed). Everything below is **uncommitted**.
+The first pass above is commit `b3c48bc` and everything below is commit `3b5c204`; both are pushed.
 The working branch is `website-v2` (same history as `origin/main`); `main` is checked out in another folder.
 
 ## Fixed

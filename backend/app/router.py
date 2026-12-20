@@ -29,6 +29,8 @@ DESKTOP_SITES = {
 
 HELP = ("I can open apps and websites, answer questions, set reminders and remember what you tell me. "
         "I always ask before I send a message or spend money.")
+HELP_NO_AI = ("Right now I can open apps and websites and tell you what is due. Connect an AI service (Settings > AI and models) "
+              "and I can also answer questions and set reminders when you ask.")
 
 
 def _is_fast(u: dict) -> bool:
@@ -327,7 +329,7 @@ async def _handle(text: str, *, device: str, source: str, language: str | None, 
                 kind = (c.get("slots") or {}).get("kind", "greeting")
                 spoken = source == "voice"
                 replies.append({"thanks": "Anytime, boss." if spoken else "Anytime.",
-                                "night": "Good night, boss." if spoken else "Good night.", "help": HELP}.get(
+                                "night": "Good night, boss." if spoken else "Good night.", "help": HELP if llm.active() else HELP_NO_AI}.get(
                     kind, "Hi, boss. What can I do for you?" if spoken else "Hi! What can I do for you?"))
             else:
                 plan_parts.append(c)
