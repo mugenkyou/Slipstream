@@ -58,7 +58,8 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          :: keeps .env, m
 ```
 
 `-NoShortcut` and `-NoStart` skip the Desktop shortcut and the launch. `uninstall.ps1 -RemoveData` also deletes your
-keys, memory and voiceprint, after you type `DELETE`. To back up, copy `.env` and `backend\data`.
+keys, memory and voiceprint, after you type `DELETE`. To back up, copy `.env` and `backend\data`. API keys saved in the app
+are encrypted for this Windows user, so on another PC or account enter them again.
 
 ## Voice
 
@@ -97,21 +98,23 @@ GPU: on a 4 GB card a 0.8B model pointed at the wrong places and a 4B model did 
 
 ## Network and security
 
-The server listens on all network interfaces so your phone can reach it, and with no `APP_TOKEN` anyone on the same
-network can use it. On a shared network set `HOST=127.0.0.1` (no phone) or set `APP_TOKEN` to a long random value.
+The desktop app listens on this PC only (127.0.0.1) until you tick **Let my Android phone connect** (setup, or You >
+Desktop app). It then listens on all network interfaces, and with no `APP_TOKEN` anyone on the same network can use it,
+so leave it off on shared networks. (`python -m app.main` run by hand still listens on all interfaces unless `HOST` says
+otherwise.)
 Never expose port 8080 to the internet without `APP_ENV=production` and a token.
 
 ## Android
 
-Build with `cd android && gradlew assembleDebug`, install the APK, and pair from the QR on the PC's home page. Same
-Wi-Fi, no VPN. Phone control needs the accessibility permission, which is always your choice.
+Build with `cd android && gradlew assembleDebug` and install the APK. Tick **Let my Android phone connect**, then pair from
+the QR in You > Desktop app. Same Wi-Fi, no VPN. Phone control needs the accessibility permission, which is always your choice.
 
 ## Troubleshooting
 
 | Problem | Fix |
 |---|---|
 | Port 8080 busy | set `PORT` in `.env`, or close the other copy |
-| Phone shows offline | same Wi-Fi, no VPN, app open; scan the QR again |
+| Phone shows offline | tick **Let my Android phone connect**; same Wi-Fi, no VPN, app open; scan the QR again |
 | Old web app after an upgrade | run `install.ps1` again (it rebuilds) |
 | "No language model is connected" | add a key in You > API keys, or set up a local model |
 | Voice daemon says another one owns the microphone | close the other daemon window |

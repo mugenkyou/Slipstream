@@ -88,6 +88,7 @@ export function Onboarding({ desktop, open, onClose }) {
   const [startup, setStartup] = useState(null);         // an explicit choice: nothing is preselected
   const [lan, setLan] = useState(null);
   const [error, setError] = useState("");
+  const [me, setMe] = useState({ name: "", call_me: "" });      // optional: blank fields are not sent
   useEffect(() => { if (open) { setStep(0); setStartup(null); setLan(null); setError(""); } }, [open]);
   if (!desktop || !desktop.shell || (desktop.onboarded && !open)) return null;
   const lanChoice = lan ?? Boolean(desktop.lan_wanted);
@@ -98,7 +99,11 @@ export function Onboarding({ desktop, open, onClose }) {
     try {
       if (step === 4 && startup !== null && desktop.autostart.supported) await change({ autostart: startup });
       // phone access is saved last: changing it restarts the service, which reloads this window
-      if (last) { await change({ onboarded: true, lan: lanChoice }); onClose(); return; }
+      if (last) {
+        const profile = Object.fromEntries(Object.entries(me).filter(([, v]) => v.trim()));
+        if (Object.keys(profile).length) await api("/api/v1/profile", { method: "PUT", body: JSON.stringify(profile) });
+        await change({ onboarded: true, lan: lanChoice }); onClose(); return;
+      }
       setStep(step + 1);
     } catch (e) { setError(String(e.message || e)); }
   }
@@ -132,6 +137,10 @@ export function Onboarding({ desktop, open, onClose }) {
           <p>Setup is complete.</p>
           <Line ok={desktop.llm.length > 0} optional name="AI provider">{desktop.llm.length ? "Connected." : "Not connected: add a key later in You > API keys."}</Line>
           <Line ok={desktop.voice} optional name="Voice">{desktop.voice ? "Ready." : "Not set up: you can type."}</Line>
+          <div className="keyform">
+            <label className="keylabel">Your name (optional)<input value={me.name} onChange={(e) => setMe({ ...me, name: e.target.value })} /></label>
+            <label className="keylabel">What should I call you? (optional)<input value={me.call_me} onChange={(e) => setMe({ ...me, call_me: e.target.value })} /></label>
+          </div>
           <p className="muted">Run this setup again from You &gt; Desktop app.</p>
         </>)}
         {error && <p className="keymsg bad">{error}</p>}

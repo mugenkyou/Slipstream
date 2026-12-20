@@ -11,7 +11,7 @@ Goal: Slipstream running on this Windows PC, with the **Slipstream** icon on the
 3. Run `powershell -ExecutionPolicy Bypass -File install.ps1` (about 3 minutes). It creates `backend/.venv` and `desktop/.venv`, installs the requirements, copies `.env.example` to `.env`, builds `web/dist` if Node exists, makes the Desktop shortcut and starts Slipstream.
 4. Verify: `curl http://localhost:8080/health` returns `{"ok":true,...}`; then `curl -X POST http://localhost:8080/api/v1/tasks -H "content-type: application/json" -d "{\"instruction\":\"open the calculator and search 30 plus 44\",\"source\":\"text\"}"` answers with 74 and the Calculator shows 74.
 5. Keys: do NOT ask the user to paste keys to you. Send them to **You > API keys** inside the Slipstream window (the setup screens include it; the window needs Node.js for the source install, or use the packaged installer in docs/WINDOWS.md): they pick the type from the drop-down, paste the key and press Save & test; Slipstream checks it and applies it with no restart. (Only if the user insists on files: `OPENAI_API_KEY`, `SARVAM_API_KEY`, `TAVILY_API_KEY` in `.env`, then restart.) Keys are optional; PC commands work without any.
-6. Tell the user: the bar is at the top right; say or type "Hey Slipstream, open YouTube, GitHub and Maps". Common fixes: port 8080 busy (set `PORT` in `.env`), phone offline (same Wi-Fi, no VPN, app open), code changes need a backend restart.
+6. Tell the user: the bar is at the top right; say or type "Hey Slipstream, open YouTube, GitHub and Maps". Common fixes: port 8080 busy (set `PORT` in `.env`), phone offline (turn on **Let my Android phone connect** in You > Desktop app; same Wi-Fi, no VPN, app open), code changes need a backend restart.
 
 ### Key files
 | File | What it is |
@@ -118,7 +118,7 @@ Do these in order. Each step says what you should see.
 | 5. Check it | open `http://localhost:8080/health` | `{"ok":true,...}` |
 | 6. Build the web app (once) | in a second terminal: `cd web`, `npm install`, `npm run build` | a `web/dist` folder; no backend restart needed |
 | 7. Open the app | `http://localhost:8080/app2/` | the Welcome sheet, then Talk, Today, You, Activity |
-| 8. Add the phone | on the home page `http://localhost:8080/` scan the QR with the phone (same Wi-Fi, VPN off), tap "Open Slipstream" | **You > Devices with access** lists the phone |
+| 8. Add the phone | in the desktop app turn on **Let my Android phone connect** first (You > Desktop app); then on the home page `http://localhost:8080/` scan the QR with the phone (same Wi-Fi, VPN off), tap "Open Slipstream" | **You > Devices with access** lists the phone |
 | 9. Pick where it acts | the **Act on** switch at the top of Talk: PC, Phone or Both | the dot is green for each device that is online |
 | 10. PC bar (optional) | Windows: run `start_slipstream.bat`. Any OS: open `http://localhost:8080/overlay?device=desktop` | a narrow bar; type or talk to it |
 | 10b. Slipstream as a desktop app (Windows) | create `desktop\.venv` (`pip install -r desktop/requirements.txt`), then `powershell -ExecutionPolicy Bypass -File desktop\install_shortcuts.ps1` | a **Slipstream** icon (the pointer with a face) on the Desktop and in Start; opening it starts the backend with no console and shows Slipstream bar in the top-right corner |
@@ -126,7 +126,7 @@ Do these in order. Each step says what you should see.
 | 12. Tests (optional) | `cd backend`, `python -m pytest -q tests` | all tests pass with every key blank |
 
 Common problems:
-- **Phone shows offline:** the phone and PC must be on the same Wi-Fi, with no VPN, and the app must be open. Re-scan the QR if the PC's address changed.
+- **Phone shows offline:** in the desktop app **Let my Android phone connect** must be on; the phone and PC must be on the same Wi-Fi, with no VPN, and the app must be open. Re-scan the QR if the PC's address changed.
 - **Port 8080 busy:** set `PORT` in `.env`, or stop the other copy.
 - **Changes not showing:** backend code needs a restart; web code needs `npm run build`.
 - **Never** commit `.env`; it is gitignored.

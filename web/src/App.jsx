@@ -29,7 +29,6 @@ export default function App() {
     window.addEventListener("slipstream:setup", open);
     return () => window.removeEventListener("slipstream:setup", open);
   }, []);
-  const onboarding = setup || Boolean(desktop?.shell && !desktop.onboarded);
   useEffect(() => {
     const open = () => setSheet(true);
     window.addEventListener("slipstream:open-profile", open);
@@ -63,7 +62,7 @@ export default function App() {
       </nav>
       <ProfileSheet open={sheet} onClose={() => setSheet(false)} />
       <Onboarding desktop={desktop} open={setup} onClose={() => setSetup(false)} />
-      {desktop !== undefined && !onboarding && <Welcome />}
+      {desktop !== undefined && !desktop?.shell && <Welcome />}   {/* the desktop app's setup asks this itself */}
       {Page && <main className="scroll"><Page /></main>}
       <Talk visible={view === "talk"} />
     </div>
