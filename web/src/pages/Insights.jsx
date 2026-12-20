@@ -67,15 +67,15 @@ function Health() {
   const h = health.data;
   const list = Object.entries(devices.data?.devices || {});
   const rows = [
-    ["Backend", !health.error && h?.ok, health.error ? "not answering" : "running"],
-    ["Language model", h?.llm?.length > 0, h?.llm?.join(", ") || "none connected"],
+    ["Slipstream", !health.error && h?.ok, health.error ? "not answering" : "running"],
+    ["AI service", h?.llm?.length > 0, h?.llm?.join(", ") || "none connected"],
     ["Voice", h?.voice, h?.voice ? "ready" : "no speech provider"],
-    ["Browser", Boolean(h?.browser_mode), h?.browser_mode || "unknown"],
+    ["Web browsing", Boolean(h?.browser_mode), h?.browser_mode === "local" ? "on this computer" : h?.browser_mode || "unknown"],
     ...list.map(([id, d]) => [d.name || id, d.online, d.online ? "connected" : "offline"]),
-    ["Agents working", true, load.data ? `${load.data.active} of ${load.data.max}` : "—"],
+    ["Helpers working", true, load.data ? `${load.data.active} of ${load.data.max}` : "—"],
   ];
   return (
-    <Card title="Health now">
+    <Card title="Is everything working?">
       {rows.map(([name, ok, text], i) => <div className="health" key={i}><i className={ok ? "up" : ""} /><span>{name}</span><small>{text}</small></div>)}
     </Card>
   );
@@ -86,7 +86,7 @@ export default function Insights() {
   const { data, error } = useApi(`/api/v1/insights?days=${days}`, { every: 30000 });
   const t = data?.totals;
   return (
-    <Page title="Insights" sub="Counted from what Slipstream recorded on this server. Token use and cost are not recorded, so none are shown."
+    <Page title="Insights" sub="How much Slipstream has done for you, counted from its own records. Costs are not recorded, so none are shown."
       action={<div className="filters" role="radiogroup" aria-label="Time range">{[7, 30, 90].map((d) => <button key={d} role="radio" aria-checked={days === d} className={`chip ${days === d ? "on" : ""}`} onClick={() => setDays(d)}>{d} days</button>)}</div>}>
       {error && <p className="err">{error}</p>}
       {data && data.days === days && <>
@@ -98,11 +98,14 @@ export default function Insights() {
           <Stat name="Average time" value={secs(data.avg_ms)} note="completed requests" />
         </div>
         <Card title="Requests per day">{t.total ? <Daily rows={data.daily} /> : <Empty hint="Ask for something on the Talk screen.">No requests in this period.</Empty>}</Card>
+        <details className="more">
+          <summary>Technical breakdown (tools, helpers and AI services)</summary>
         <Card title="Most-used tools" aside={<small className="muted">runs · failures · average time</small>}>{data.tools.length ? <Bars rows={data.tools} unit="runs" /> : <Empty>No tool has run in this period.</Empty>}</Card>
         <div className="cols">
-          <Card title="Agents">{data.agents.length ? <Bars rows={data.agents} unit="runs" /> : <Empty>No role agent has run in this period.</Empty>}</Card>
-          <Card title="Model steps by provider">{data.providers.length ? <Bars rows={data.providers} unit="steps" /> : <Empty>No model calls in this period.</Empty>}</Card>
+          <Card title="Helpers (agents)">{data.agents.length ? <Bars rows={data.agents} unit="runs" /> : <Empty>No role agent has run in this period.</Empty>}</Card>
+          <Card title="AI service use">{data.providers.length ? <Bars rows={data.providers} unit="steps" /> : <Empty>No model calls in this period.</Empty>}</Card>
         </div>
+        </details>
       </>}
       <Health />
     </Page>

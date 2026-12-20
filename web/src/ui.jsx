@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { BASE, api } from "./api.js";
 
 // Poll an API path; refresh on demand. Returns {data, error, reload}.
@@ -74,4 +75,20 @@ export const REPO = "https://github.com/mugenkyou/Slipstream";
 // The one mascot (docs/brand): only its mood changes. Served by the backend with the bar's artwork.
 export function Mascot({ state = "idle", size = 96 }) {
   return <img className="mascot" src={`${BASE}/brand/avatar-${state}-transparent.svg`} width={size} height={size} alt={`Slipstream, ${state}`} />;
+}
+
+// Native modal <dialog>: keyboard focus stays inside and the page behind cannot be used. Put on <body>, so it shows even
+// when the page that raised it is hidden. Focus starts on a text box if there is one, never on a button that agrees to something.
+export function Modal({ children, className = "", label, role, onCancel }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const d = ref.current;
+    d.showModal();
+    (d.querySelector("input:not([type=checkbox])") || d).focus();
+    return () => d.close();
+  }, []);
+  return createPortal(
+    <dialog ref={ref} tabIndex={-1} className={className} role={role} aria-label={label} onCancel={(e) => { e.preventDefault(); onCancel?.(); }}>{children}</dialog>,
+    document.body,
+  );
 }

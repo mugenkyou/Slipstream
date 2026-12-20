@@ -254,6 +254,7 @@ class UiPrefs(BaseModel):
     density: str | None = None
     motion: str | None = None
     onboarded: bool | None = None
+    setup_step: str | None = None
     avatar_seed: str | None = None
     avatar_image: str | None = None
 

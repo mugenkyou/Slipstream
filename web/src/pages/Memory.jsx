@@ -103,7 +103,7 @@ export default function Memory() {
     && (!needle || `${m.content} ${m.source}`.toLowerCase().includes(needle)));
 
   return (
-    <Page title="Memory" sub="What Slipstream knows, where it came from, and how to change it.">
+    <Page title="Memory" sub="What Slipstream remembers about you, so you don’t have to repeat yourself. You can correct or remove anything.">
       <Ask />
       <Card title={`Facts · ${facts.length}`} aside={<button className="link" onClick={() => setHistory(!history)}>{history ? "Hide old versions" : "Show old versions"}</button>}>
         <input className="search" type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Filter facts by word or source" aria-label="Filter facts" />
@@ -112,7 +112,8 @@ export default function Memory() {
           facts.map((m) => <Fact key={m.id} m={m} reload={mem.reload} />)}
       </Card>
       {model && (
-        <Card title="What matters to you" aside={<small className="muted">Used to order your pending work</small>}>
+        <Card title="What matters to you">
+          <p className="muted">Slipstream puts your to-dos in order using this. Tap a bar: 1 matters least, 5 most.</p>
           <Priorities model={model} reload={um.reload} />
           <Chips title="Routines" field="routines" values={model.routines} reload={um.reload} />
           <Chips title="Rules for me" field="constraints" values={model.constraints} reload={um.reload} />

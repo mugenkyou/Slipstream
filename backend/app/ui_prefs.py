@@ -7,7 +7,7 @@ import re
 
 from . import db
 
-DEFAULTS = {"theme": "system", "density": "comfortable", "motion": "auto", "onboarded": False, "avatar_seed": "", "avatar_image": ""}
+DEFAULTS = {"theme": "system", "density": "comfortable", "motion": "auto", "onboarded": False, "setup_step": "", "avatar_seed": "", "avatar_image": ""}
 CHOICES = {"theme": ("light", "dark", "system"), "density": ("comfortable", "compact"), "motion": ("auto", "reduced")}
 MAX_IMAGE = 400_000                                   # characters; the app sends a 256 px JPEG, far below this
 _IMAGE = re.compile(r"data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+")
@@ -36,6 +36,8 @@ def save(values: dict) -> dict:
             raise ValueError(f"{key} must be text")
         elif key == "avatar_image" and value and (len(value) > MAX_IMAGE or not _IMAGE.fullmatch(value)):
             raise ValueError("The picture must be a small PNG, JPEG or WebP image.")
+        elif key == "setup_step":
+            value = value[:16]
         elif key == "avatar_seed":
             value = value[:64]
         out[key] = value

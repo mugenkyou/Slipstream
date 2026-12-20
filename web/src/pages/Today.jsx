@@ -3,13 +3,15 @@ import { api } from "../api.js";
 import { Card, Empty, Page, dayKey, dayLabel, fmtTime, until, useApi } from "../ui.jsx";
 
 // Today: what is next, then what needs you. Sections without data disappear (no empty dashboards).
-export default function Today() {
+export default function Today({ go }) {
   const cal = useApi("/api/v1/calendar?days=2", { every: 60000 });
   const sched = useApi("/api/v1/schedules", { every: 20000 });
   const pending = useApi("/api/v1/knowledge/pending", { every: 15000 });
   const att = useApi("/api/v1/memory/attention?days=7", { every: 30000 });
   const [todo, setTodo] = useState("");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const attempt = async (work) => { setError(""); try { await work(); } catch (e) { setError(`That didn’t work: ${e.message}`); } };
 
   const today = dayKey(Date.now() / 1000);
   const events = (cal.data?.events || []).filter((e) => dayKey(e.start) === today);          // Today shows today only
@@ -24,14 +26,16 @@ export default function Today() {
     e.preventDefault();
     if (!todo.trim()) return;
     setBusy(true);
-    try { await api("/api/v1/knowledge/pending", { method: "POST", body: JSON.stringify({ title: todo.trim() }) }); setTodo(""); pending.reload(); }
-    finally { setBusy(false); }
+    await attempt(async () => { await api("/api/v1/knowledge/pending", { method: "POST", body: JSON.stringify({ title: todo.trim() }) }); setTodo(""); pending.reload(); });
+    setBusy(false);
   };
-  const runAll = async () => { await api("/api/v1/knowledge/run-pending?device=desktop", { method: "POST" }); pending.reload(); };
-  const decide = async (id, yes) => { await api(`/api/v1/memory/${id}/${yes ? "confirm" : "reject"}`, { method: "POST" }); att.reload(); };
+  const runAll = () => attempt(async () => { await api("/api/v1/knowledge/run-pending?device=desktop", { method: "POST" }); pending.reload(); });
+  const decide = (id, yes) => attempt(async () => { await api(`/api/v1/memory/${id}/${yes ? "confirm" : "reject"}`, { method: "POST" }); att.reload(); });
+  const loadError = cal.error || sched.error || pending.error || att.error;
 
   return (
     <Page title="Today" sub={new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" })}>
+      {(error || loadError) && <p className="err" role="alert">{error || `Couldn’t load everything: ${loadError}`}</p>}
       {next ? (
         <section className="hero">
           <small>Up next · {until(next.start)}</small>
@@ -41,7 +45,8 @@ export default function Today() {
       ) : (
         <section className="hero quiet">
           <h2>{events.length ? "Nothing more today." : "Your day will show up here."}</h2>
-          <p>{events.length ? "Enjoy the free time." : "Connect Google Calendar (CALENDAR_ICS_URL in .env), or sync from the Android app (Settings → Desktop and devices → Sync now)."}</p>
+          <p>{events.length ? "Enjoy the free time." : "Connect your Google Calendar, or sync from the Slipstream phone app, and your meetings appear here."}</p>
+          {!events.length && <button type="button" className="chip" onClick={() => go("settings/ai")}>Connect a calendar</button>}
         </section>
       )}
 

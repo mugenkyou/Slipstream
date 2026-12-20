@@ -27,6 +27,10 @@ DESKTOP_SITES = {
 }
 
 
+HELP = ("I can open apps and websites, answer questions, set reminders and remember what you tell me. "
+        "I always ask before I send a message or spend money.")
+
+
 def _is_fast(u: dict) -> bool:
     """Certain, simple commands skip the model: every clause is a high-confidence direct tool call."""
     return bool(u["clauses"]) and all(c["confidence"] >= 0.9 and (c["route"].startswith("tool:") or c["route"] == "reply"
@@ -41,8 +45,8 @@ def _friendly(exc: Exception) -> str:
     try:
         from .llm import llm
         if not llm.active():                         # no key at all: say so plainly instead of a stack-trace name
-            return ("No language model is connected, so I can only do simple commands here (greetings, open a site, reminders). "
-                    "Open You, then API keys, in Slipstream and paste your OpenAI key to enable the full agent.")
+            return ("No AI service is connected yet, so I can only do simple things such as opening an app or website. "
+                    "To connect one, open Settings, then AI and models.")
     except Exception:
         pass
     if isinstance(exc, (socket.gaierror, ConnectionError, TimeoutError)) or name in ("ConnectError", "APIConnectionError", "ReadTimeout"):
@@ -87,6 +91,7 @@ async def _handle(text: str, *, device: str, source: str, language: str | None, 
     from . import agent, mcp_tools, phone
     from .supervisor import Plan, PlanStep, supervisor
     from . import chain as _chain
+    from .llm import llm
     from .voice import fix_spoken
     text = fix_spoken(text)
     text = _chain.strip_wake(text) or text                    # "Hey Slipstream, ...": the name is not part of the request
@@ -202,6 +207,9 @@ async def _handle(text: str, *, device: str, source: str, language: str | None, 
                 )
                 replies.append(f"I'm working on: {active_tasks[0]['instruction']}" if active_tasks else
                                "I’m here, boss. I don’t have any tasks running right now.")
+            elif c["intent"] == "reminder" and not llm.active():      # never send a reminder to a web search
+                replies.append("I can't set reminders from a message until an AI service is connected (Settings > AI and models). "
+                               "You can add one by hand now: open Activity and press Add.")
             elif route == "plan":
                 plan_parts.append(c)
             elif route in ("tool:open_on_phone", "tool:open_on_laptop") and slots.get("app") == "youtube" and slots.get("play") and slots.get("query"):
@@ -319,7 +327,7 @@ async def _handle(text: str, *, device: str, source: str, language: str | None, 
                 kind = (c.get("slots") or {}).get("kind", "greeting")
                 spoken = source == "voice"
                 replies.append({"thanks": "Anytime, boss." if spoken else "Anytime.",
-                                "night": "Good night, boss." if spoken else "Good night."}.get(
+                                "night": "Good night, boss." if spoken else "Good night.", "help": HELP}.get(
                     kind, "Hi, boss. What can I do for you?" if spoken else "Hi! What can I do for you?"))
             else:
                 plan_parts.append(c)

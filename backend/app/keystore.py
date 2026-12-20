@@ -23,7 +23,7 @@ log = logging.getLogger("equal.keys")
 # name = the environment variable; attr = the field on `settings`
 FIELDS = [
     {"name": "OPENAI_API_KEY", "attr": "openai_api_key", "label": "OpenAI API key", "secret": True, "check": "openai",
-     "group": "Brain", "enables": "Open-ended requests, the agent team, memory questions, research and the browser agent.",
+     "group": "Brain", "enables": "Answering questions, longer multi-step tasks, remembering and research.",
      "get": "https://platform.openai.com/api-keys"},
     {"name": "OPENAI_SMART_MODEL", "attr": "openai_smart_model", "label": "OpenAI model for hard tasks", "secret": False,
      "group": "Brain", "enables": "Optional. Leave as it is unless your key cannot use it (for example gpt-4o).", "get": ""},

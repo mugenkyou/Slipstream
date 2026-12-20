@@ -10,7 +10,7 @@ export function Providers() {
   const { data } = useApi("/api/v1/providers", { every: 30000 });
   const caps = data?.capabilities || [];
   return (
-    <Card title="Engines: API keys or your own server">
+    <Card title="Engines: what runs each part">
       <p className="muted provnote">Each part can run on an API (your keys) or on a server you host. The language model can already point at any OpenAI-compatible server, such as a Qwen model on vLLM. Self-hosted speech and voice models are planned and need a GPU server, so they are listed here but not running yet.</p>
       <div className="provlist">
         {caps.map((c) => (
@@ -82,7 +82,8 @@ export function Devices() {
   };
   return (
     <Card title="Devices with access" aside={<small className="muted">{rows.length} so far</small>}>
-      <p className="muted provnote">Everyone who scans your code or opens your link with the access token appears here. If you see a device you do not know, change the access token (deploy/publish.py --rotate-token) and every device is signed out.</p>
+      <p className="muted provnote">Every browser and phone that has signed in to this Slipstream. If you see one you don’t recognise, change the access code, which signs everything out.</p>
+      <details className="more"><summary>How to change the access code</summary><p className="muted">Hosted copy: run <code>deploy/publish.py --rotate-token</code>. On your own PC: quit Slipstream, delete the file named <code>token</code> in its data folder, then start it again. A code you set yourself as <code>APP_TOKEN</code> is changed there.</p></details>
       {rows.length === 0 && <p className="muted">Nothing yet.</p>}
       {rows.map((r) => (
         <div className="devrow" key={r.id}>

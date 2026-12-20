@@ -3,13 +3,15 @@ import { api } from "./api.js";
 import { Card } from "./ui.jsx";
 
 const NEW = "__new__";
+const MODEL = /_MODEL$/;
 const post = (path, body, method = "PUT") => api(path, { method, body: body ? JSON.stringify(body) : undefined });
 
-// Settings > AI and models. Pick a type from the list (or add your own), paste the key, Save & test. Each key is checked with its provider,
+// Settings > AI and models, and the setup screens. Pick a service, paste the key, Save & test. Each key is checked with its provider,
 // kept on this computer only, and used straight away: no restart, no file to edit.
-export default function ApiKeys() {
+// `only` (setup): just these services, and none of the advanced fields.
+export default function ApiKeys({ only }) {
   const [data, setData] = useState(null);
-  const [pick, setPick] = useState("openai");
+  const [pick, setPick] = useState(only?.[0] || "openai");
   const [vals, setVals] = useState({});
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -32,19 +34,31 @@ export default function ApiKeys() {
   }, [verify]);
   useEffect(() => { load(); }, [load]);
 
-  if (!data) return <Card title="API keys">{msg ? <p className={msg.bad ? "keymsg bad" : "keymsg"}>{msg.text}</p> : <p className="muted">Loading…</p>}</Card>;
+  const Frame = only ? "div" : Card;
+  const frame = only ? { className: "keysimple" } : { title: "Connections", aside: <small className="muted">Kept on this computer only</small> };
+  if (!data) return <Frame {...frame}>{msg ? <p className={msg.bad ? "keymsg bad" : "keymsg"}>{msg.text}</p> : <p className="muted">Loading…</p>}</Frame>;
+  const offered = data.providers.filter((p) => !only || only.includes(p.id));
   const byName = Object.fromEntries(data.keys.map((k) => [k.name, k]));
   const provider = data.providers.find((p) => p.id === pick);
   const preset = provider && provider.preset;
   const customPick = data.custom.find((c) => "custom:" + c.id === pick) || (preset && data.custom.find((c) => c.base_url === preset.base_url));
   const status = (k) => {
     const h = health[k.name];
-    if (!k.set) return <span className="keypill">not set</span>;
+    if (!k.set) return <span className="keypill">not connected</span>;
     if (h === "…") return <span className="keypill">checking…</span>;
-    if (h && h.startsWith("bad:")) return <span className="keypill bad" title={h.slice(4)}>✗ rejected {k.shown}</span>;
-    return <span className="keypill on">{h === "ok" ? "✓ works" : "● set"} {k.secret || k.private ? k.shown : ""}</span>;
+    if (h && h.startsWith("bad:")) return <span className="keypill bad" title={h.slice(4)}>✗ not accepted {k.shown}</span>;
+    return <span className="keypill on">{h === "ok" ? "✓ works" : "● saved"} {k.secret || k.private ? k.shown : ""}</span>;
   };
   const apply = (r) => { setData((d) => ({ ...d, keys: r.keys, custom: r.custom, llm: r.llm })); };
+
+  const field = (n) => { const k = byName[n]; return (
+    <label className="keylabel" key={n}>
+      <span>{k.label} {status(k)}</span>
+      <input type={k.secret ? "password" : "text"} autoComplete="off" spellCheck="false" value={vals[n] ?? ""}
+        placeholder={k.set ? (k.secret || k.private ? "Paste a new one to replace it" : k.shown) : "Paste here"}
+        onChange={(e) => setVals({ ...vals, [n]: e.target.value })} />
+      <small className="muted">{k.enables} {k.get && <a href={k.get} target="_blank" rel="noreferrer">Get one</a>}</small>
+    </label>); };
 
   async function saveBuiltin() {
     const names = provider.fields.filter((n) => (vals[n] || "").trim());
@@ -77,25 +91,20 @@ export default function ApiKeys() {
   const connected = data.keys.filter((k) => k.set && (k.secret || k.private));
 
   return (
-    <Card title="API keys" aside={<small className="muted">Saved on this computer only</small>}>
-      <p className="muted keynote">Choose what you want to connect, paste the key and press Save &amp; test. Slipstream checks it, then uses it straight away. Everything is optional: app and window commands work with no keys.</p>
+    <Frame {...frame}>
+      {!only && <p className="muted keynote">A connection lets Slipstream use an outside service. Choose one, paste its API key (a long password from your account there) and press Save &amp; test. Slipstream checks it and starts using it straight away, with no restart. Everything here is optional.</p>}
       <div className="keyform">
-        <label className="keylabel">Type
+        {offered.length > 1 && <label className="keylabel">Service
           <select value={pick} onChange={(e) => { setPick(e.target.value); setMsg(null); setVals({}); }}>
-            {data.providers.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-            {data.custom.filter((c) => !data.providers.some((p) => p.preset && p.preset.base_url === c.base_url)).map((c) => <option key={c.id} value={"custom:" + c.id}>{c.label} (yours)</option>)}
-            <option value={NEW}>＋ Add your own type…</option>
+            {offered.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+            {!only && data.custom.filter((c) => !data.providers.some((p) => p.preset && p.preset.base_url === c.base_url)).map((c) => <option key={c.id} value={"custom:" + c.id}>{c.label} (yours)</option>)}
+            {!only && <option value={NEW}>＋ Add another service (advanced)…</option>}
           </select>
-        </label>
+        </label>}
 
-        {provider && provider.fields.map((n) => { const k = byName[n]; return (
-          <label className="keylabel" key={n}>
-            <span>{k.label} {status(k)}</span>
-            <input type={k.secret ? "password" : "text"} autoComplete="off" spellCheck="false" value={vals[n] ?? ""}
-              placeholder={k.set ? (k.secret || k.private ? "Paste a new one to replace it" : k.shown) : "Paste here"}
-              onChange={(e) => setVals({ ...vals, [n]: e.target.value })} />
-            <small className="muted">{k.enables} {k.get && <a href={k.get} target="_blank" rel="noreferrer">Get one</a>}</small>
-          </label>); })}
+        {provider && provider.fields.filter((n) => !MODEL.test(n)).map(field)}
+        {!only && provider && provider.fields.some((n) => MODEL.test(n)) && (
+          <details className="more"><summary>Advanced: choose models</summary><div className="keyform">{provider.fields.filter((n) => MODEL.test(n)).map(field)}</div></details>)}
         {provider && !preset && <div className="actions"><button className="chip primary" disabled={busy} onClick={saveBuiltin}>Save &amp; test</button></div>}
 
         {preset && (() => {
@@ -106,10 +115,12 @@ export default function ApiKeys() {
               {health["custom:" + customPick.id] === "ok" ? "✓ works" : (health["custom:" + customPick.id] || "").startsWith("bad") ? "✗ rejected" : "● set"} {customPick.shown}</span>}</span>
               <input type="password" autoComplete="off" spellCheck="false" value={vals.key ?? ""} placeholder={customPick ? "Paste a new one to replace it" : "sk-or-…  paste here"}
                 onChange={(e) => setVals({ ...vals, key: e.target.value })} />
-              <small className="muted">One key, every model. <a href={preset.get} target="_blank" rel="noreferrer">Get one</a></small>
+              <small className="muted">One key gives access to many AI models. <a href={preset.get} target="_blank" rel="noreferrer">Get one</a></small>
             </label>
+            {!only && <details className="more"><summary>Advanced: choose models</summary><div className="keyform">
             <label className="keylabel">Main model (thinking, tools)<select value={smart} onChange={(e) => setVals({ ...vals, smart: e.target.value })}>{opts(preset.smart, smart)}</select></label>
             <label className="keylabel">Quick model (voice replies)<select value={fast} onChange={(e) => setVals({ ...vals, fast: e.target.value })}>{opts(preset.fast, fast)}</select></label>
+            </div></details>}
             <div className="actions">
               <button className="chip primary" disabled={busy} onClick={() => {
                 const key = (vals.key || "").trim();
@@ -149,19 +160,19 @@ export default function ApiKeys() {
             <div className="actions"><button className="chip primary" disabled={busy} onClick={() => saveCustom()}>Save &amp; test</button></div>
           </div>)}
 
-        {msg && <p className={msg.bad ? "keymsg bad" : "keymsg"}>{msg.text}</p>}
+        {msg && <p className={msg.bad ? "keymsg bad" : "keymsg"} role="status">{msg.text}</p>}
       </div>
 
-      {connected.length > 0 && (
+      {!only && connected.length > 0 && (
         <div className="keylist">
           <strong>Connected</strong>
           {connected.map((k) => (
             <div className="row" key={k.name}>
               <span>{k.label}</span>{status(k)}
-              <small className="muted">{k.source === "env" ? "from .env" : "saved in the app"}</small>
+              <small className="muted">{k.source === "env" ? "set in the .env file" : "saved here"}</small>
               {k.source === "app" && <button className="link" onClick={() => remove("/api/v1/keys/" + k.name)}>Remove</button>}
             </div>))}
         </div>)}
-    </Card>
+    </Frame>
   );
 }

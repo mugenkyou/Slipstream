@@ -3,7 +3,20 @@ import { api, signed } from "../api.js";
 import { Empty, Page, ago, fmtClock, useApi } from "../ui.jsx";
 
 const LIVE = new Set(["CREATED", "PLANNING", "RUNNING", "SYNTHESIZING"]);
-const FILTERS = [["all", "All"], ["live", "Running"], ["wait", "Waiting"], ["done", "Done"], ["failed", "Failed"]];
+const FILTERS = [["all", "All"], ["live", "Running"], ["wait", "Waiting"], ["done", "Completed"], ["failed", "Failed"]];
+
+// One plain word for where a request stands: [group, label]. A pending question from it outranks "running".
+function statusOf(t, asks) {
+  const ask = asks.find((a) => a.task_id === t.id);
+  if (ask && LIVE.has(t.status)) return ["wait", ask.kind === "clarification" ? "Needs your answer" : "Needs your OK"];
+  if (LIVE.has(t.status)) return ["live", "Running"];
+  if (t.status === "WAITING_DEVICE") return ["wait", "Waiting for your device"];
+  if (t.status === "COMPLETED") return ["done", "Completed"];
+  if (t.status === "FAILED") return ["failed", "Failed"];
+  if (t.status.startsWith("PARTIAL")) return ["failed", "Partly done"];
+  if (t.status === "CANCELLED") return ["other", "Stopped"];
+  return ["other", t.status.toLowerCase().replaceAll("_", " ")];
+}
 const clip = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + "…" : s || "");
 
 // Every recorded step of one request, fetched only when asked for.
@@ -20,7 +33,7 @@ function Timeline({ id }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide timeline" : "Show timeline"}</button>
+      <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide technical details" : "Show technical details"}</button>
       {open && <Steps id={id} />}
     </>
   );
@@ -33,7 +46,7 @@ function Detail({ id }) {
   return (
     <div className="detail">
       {(data.agents || []).map((a) => (
-        <div className={`mini ${a.status}`} key={a.id}><i /><div><b>{a.role}</b> {a.title}<small>{a.error || (a.output && a.output.summary) || a.current_operation || ""}</small></div></div>
+        <div className={`mini ${a.status}`} key={a.id}><i /><div><b>{a.role} helper</b> · {a.title}<small>{a.error || (a.output && a.output.summary) || a.current_operation || ""}</small></div></div>
       ))}
       {r.details_markdown && r.details_markdown !== r.spoken && <p className="long">{r.details_markdown}</p>}
       {(data.artifacts || []).map((f) => <a className="chip" key={f.id || f.url} href={signed(f.url)} target="_blank" rel="noreferrer">{f.name || "file"}</a>)}
@@ -75,7 +88,7 @@ function Scheduled() {
     } catch (e2) { setErr(e2.message || "Couldn't add that"); }
     setBusy(false);
   };
-  const act = async (id, what) => { await api(`/api/v1/schedules/${id}/${what}`, { method: "POST" }).catch(() => {}); reload(); };
+  const act = async (id, what) => { setErr(""); await api(`/api/v1/schedules/${id}/${what}`, { method: "POST" }).catch((e) => setErr(`That didn’t work: ${e.message}`)); reload(); };
   const rows = data || [];
   return (
     <section className="sched" aria-label="Scheduled">
@@ -91,7 +104,7 @@ function Scheduled() {
         <label className="check"><input type="checkbox" checked={doIt} onChange={(e) => setDoIt(e.target.checked)} /> Slipstream does it</label>
         <button className="chip primary" disabled={busy || !text.trim()}>Add</button>
       </form>}
-      {err && <p className="muted err">{err}</p>}
+      {err && <p className="err" role="alert">{err}</p>}
       {rows.length === 0 ? (!formOpen && <p className="muted none">Nothing scheduled. Tap + Add, or say “remind me at 6”.</p>) : (
         <div className="list">
           {rows.map((r) => (
@@ -113,27 +126,34 @@ function Scheduled() {
 }
 
 export default function Activity() {
-  const { data, reload } = useApi("/api/v1/tasks?limit=40", { every: 4000 });
+  const { data, error, reload } = useApi("/api/v1/tasks?limit=40", { every: 4000 });
+  const approvals = useApi("/api/v1/approvals?status=pending", { every: 4000 });
   const [filter, setFilter] = useState("all");
   const [open, setOpen] = useState(null);
   const [find, setFind] = useState("");
-  const match = { all: () => true, live: (t) => LIVE.has(t.status), wait: (t) => t.status === "WAITING_DEVICE", done: (t) => t.status === "COMPLETED", failed: (t) => t.status === "FAILED" || t.status.startsWith("PARTIAL") };
-  const tasks = (data || []).filter((t) => t.source !== "system").filter(match[filter])
+  const [stopError, setStopError] = useState("");
+  const tasks = (data || []).filter((t) => t.source !== "system").map((t) => ({ ...t, state: statusOf(t, approvals.data || []) }))
+    .filter((t) => filter === "all" || t.state[0] === filter)
     .filter((t) => `${t.instruction} ${t.spoken || ""}`.toLowerCase().includes(find.trim().toLowerCase()));
-  const cancel = async (id) => { await api(`/api/v1/tasks/${id}/cancel`, { method: "POST" }); reload(); };
+  const cancel = async (id) => {
+    setStopError("");
+    try { await api(`/api/v1/tasks/${id}/cancel`, { method: "POST" }); } catch (e) { setStopError(`Couldn’t stop it: ${e.message}`); }
+    reload();
+  };
 
   return (
     <Page title="Activity" sub="Everything Slipstream has done or is doing for you.">
       <Scheduled />
       <div className="filters">{FILTERS.map(([k, l]) => <button key={k} className={`chip ${filter === k ? "on" : ""}`} onClick={() => setFilter(k)}>{l}</button>)}</div>
       <input className="search" type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search recent requests and answers" aria-label="Search activity" />
-      {tasks.length === 0 ? <Empty hint="Ask for something on the Talk screen.">Nothing here yet.</Empty> : (
+      {(error || stopError) && <p className="err" role="alert">{stopError || `Couldn’t load your activity: ${error}`}</p>}
+      {!data && !error ? <p className="muted">Loading…</p> : tasks.length === 0 ? <Empty hint={find || filter !== "all" ? "Try another filter or search." : "Ask for something on the Talk screen."}>{find || filter !== "all" ? "Nothing matches." : "Nothing here yet."}</Empty> : (
         <div className="list">
           {tasks.map((t) => (
             <article key={t.id} className={`task ${t.status}`}>
               <button className="head" onClick={() => setOpen(open === t.id ? null : t.id)} aria-expanded={open === t.id}>
-                <i className={`dot ${LIVE.has(t.status) ? "live" : t.status === "COMPLETED" ? "done" : ""}`} />
-                <div><strong>{clip(t.instruction, 90)}</strong>{t.spoken && <small>{clip(t.spoken, 120)}</small>}</div>
+                <i className={`dot ${t.state[0]}`} aria-hidden="true" />
+                <div><strong>{clip(t.instruction, 90)}</strong><em className={`state ${t.state[0]}`}>{t.state[1]}</em>{t.spoken && <small>{clip(t.spoken, 120)}</small>}</div>
                 <time>{ago(t.created_at)}</time>
               </button>
               {LIVE.has(t.status) && <button className="link stop" onClick={() => cancel(t.id)}>Stop</button>}

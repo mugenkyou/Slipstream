@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import Thread from "../Thread.jsx";
 import { ApprovalCards, Progress, usePendingApprovals, useSuggestions } from "../Cards.jsx";
 import { useProfile } from "../AboutYou.jsx";
-import { Mascot } from "../ui.jsx";
+import { Mascot, useApi } from "../ui.jsx";
 import { activityBegin, activityEnd, useActivity } from "../activity.js";
 import { api, NATIVE } from "../api.js";
 import Chats from "../Chats.jsx";
@@ -15,9 +15,10 @@ const ACTIVE_TASKS = new Set(["CREATED", "PLANNING", "RUNNING", "SYNTHESIZING"])
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const greeting = () => { const h = new Date().getHours(); return h < 5 ? "Still up" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : h < 21 ? "Good evening" : "Good night"; };
 const MASCOT = { idle: "idle", listening: "listening", thinking: "thinking", speaking: "listening", needs: "paused", done: "done" };
-// Each one is a real request sent through the same path as typing it.
+// Each one is a real request sent through the same path as typing it. Without an AI service only the simple ones work.
 const IDEAS = [["Work with my PC", "Open the calculator"], ["Research", "What is in the news today?"], ["Manage my day", "What's due this week?"],
   ["Ask my memory", "What do you know about me?"], ["Work with my phone", "Open YouTube on my phone"]];
+const SIMPLE_IDEAS = [["Open an app", NATIVE ? "Open YouTube" : "Open the calculator"], ["My day", "What's due this week?"], ["Get help", "What can you do?"]];
 
 // Web app | Slipstream bar: where voice and typing happen. The other surface mirrors the same session.
 function ModeSwitch({ onMode }) {
@@ -65,10 +66,15 @@ function ModeSwitch({ onMode }) {
   );
 }
 
-export default function Talk({ visible }) {
+export default function Talk({ visible, go }) {
   const [state, setState] = useState({});
   const [shown, setShown] = useState([]);
   const suggestions = useSuggestions();
+  const health = useApi("/health", { every: 10000 });
+  const devices = useApi("/api/v1/devices", { every: 15000 });
+  const noAI = Array.isArray(health.data?.llm) && !health.data.llm.length;
+  const phoneOnline = Boolean(NATIVE) || Object.entries(devices.data?.devices || {}).some(([id, d]) => id === "phone" && d.online);
+  const ideas = noAI ? SIMPLE_IDEAS : IDEAS.filter(([, q]) => phoneOnline || !q.endsWith("on my phone"));
   const [profile] = useProfile();
   const name = (profile?.call_me || profile?.name || "").trim();
   const [mood, setMood] = useState("idle");
@@ -195,6 +201,14 @@ export default function Talk({ visible }) {
     }
   };
 
+  const sendRef = useRef(send);                  // the last step of setup hands its chosen task here
+  sendRef.current = send;
+  useEffect(() => {
+    const ask = (e) => sendRef.current(e.detail);
+    window.addEventListener("slipstream:ask", ask);
+    return () => window.removeEventListener("slipstream:ask", ask);
+  }, []);
+
   // Hands-free: one sentence heard -> transcribe -> send, then straight back to listening.
   const heard = async (blob) => {
     setMood("thinking");
@@ -314,14 +328,21 @@ export default function Talk({ visible }) {
       </div>
       <div className={`convo ${pending ? "blocked" : ""}`} ref={convoRef} onScroll={onConvoScroll}>
        <div className="convo-in" ref={innerRef}>
+        {noAI && (
+          <div className="notice" role="status">
+            <span><b>Slipstream can do simple things right now.</b> Connect an AI service to ask questions and hand it longer tasks.</span>
+            <button type="button" className="chip primary" onClick={() => go("settings/ai")}>Connect</button>
+          </div>
+        )}
+        {health.error && <div className="notice bad" role="alert"><span>Slipstream isn’t responding. Check that it is running; this page reconnects by itself.</span></div>}
         {!shown.length && (
           <div className="welcome">
             <Mascot state={MASCOT[mood]} size={124} />
             <h2>{greeting()}{name ? `, ${name}` : ""}.</h2>
             <p>Type below, tap the mic to talk, or pick one:</p>
-            {suggestions.some((q) => q.startsWith("Do")) && <div className="chips">{suggestions.filter((q) => q.startsWith("Do")).map((q) => <button key={q} className="chip" onClick={() => send(q)}>{q}</button>)}</div>}
+            {!noAI && suggestions.some((q) => q.startsWith("Do")) && <div className="chips">{suggestions.filter((q) => q.startsWith("Do")).map((q) => <button key={q} className="chip" onClick={() => send(q)}>{q}</button>)}</div>}
             <div className="suggest">
-              {IDEAS.map(([kind, q]) => <button key={q} type="button" onClick={() => send(q)}><b>{kind}</b><span>{q}</span></button>)}
+              {ideas.map(([kind, q]) => <button key={q} type="button" onClick={() => send(q)}><b>{kind}</b><span>{q}</span></button>)}
             </div>
           </div>
         )}

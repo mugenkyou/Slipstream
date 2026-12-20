@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api.js";
 import { useActivity } from "./activity.js";
 import { Logo } from "./Steps.jsx";
+import { Modal } from "./ui.jsx";
 
 export { Progress } from "./Steps.jsx";
 
@@ -35,8 +36,7 @@ export function ApprovalCards({ state }) {
   const options = a.options || [];
   const money = a.risk === "high" && /trade|pay|order|money|transfer/i.test(a.action_type || "");   // "real money" only for payments and trades
   return (
-    <div className="modal-scrim">
-    <section className={`ask modal ${money ? "money" : ""}`} role="alertdialog" aria-modal="true" aria-label={a.title}>
+    <Modal key={a.id} className={`ask ${money ? "money" : ""}`} role="alertdialog" label={a.title}>
       <div className="eyebrow">
         {a.logo ? <Logo brand={a.brand} src={a.logo} size={14} /> : null}
         {a.kind === "clarification" ? "Quick question" : money ? "Needs your OK · real money" : "Needs your OK"}{list.length > 1 ? ` · 1 of ${list.length}` : ""}
@@ -74,8 +74,7 @@ export function ApprovalCards({ state }) {
       <button type="button" className="stop-all" onClick={() => api("/api/v1/stop", { method: "POST" }).catch((e) => window.alert(`Couldn't stop: ${e.message}`))}>
         ■ Stop everything
       </button>
-    </section>
-    </div>
+    </Modal>
   );
 }
 
