@@ -88,7 +88,9 @@ export function Modal({ children, className = "", label, role, onCancel }) {
     return () => d.close();
   }, []);
   return createPortal(
-    <dialog ref={ref} tabIndex={-1} className={className} role={role} aria-label={label} onCancel={(e) => { e.preventDefault(); onCancel?.(); }}>{children}</dialog>,
+    <dialog ref={ref} tabIndex={-1} className={className} role={role} aria-label={label} onCancel={(e) => e.preventDefault()}
+      // Esc is taken at the key: a browser closes the dialog on a second Esc even when "cancel" was refused.
+      onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onCancel?.(); } }}>{children}</dialog>,
     document.body,
   );
 }
