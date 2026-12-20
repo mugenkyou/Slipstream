@@ -36,6 +36,13 @@ starts a new one. The server listens on 127.0.0.1 until the user allows a phone 
 9. **Trace.** Every stage on the screens and the voice path is logged (`clientlog.py`, `data/client.log`,
    `GET /api/v1/client-log`) so a "stuck" screen can be explained.
 
+## One request, one record
+Every request has a task row before anything runs, and a context variable carries its id, so tool calls, approvals and
+agent events deep in the stack are attributed to it without passing the id around. `GET /api/v1/tasks/{id}/timeline`
+(`timeline.py`) rebuilds it from the stored events: proposed, rejected, started, reported, approved, and each failure
+with a code and a next action. `result.outcome` is `completed`, `partial`, `failed` or `unconfirmed`, taken from what
+tools reported, not from the wording of the reply. A request still running when the server stops is never run again.
+
 ## Safety rules that live in code
 - Reads are free. Anything that sends or moves money waits for an explicit Yes (bar or app).
 - Messages only go to a known contact or a number the user typed (`policy.py`).

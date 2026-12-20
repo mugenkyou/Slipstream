@@ -162,7 +162,7 @@ async def _handle(text: str, *, device: str, source: str, language: str | None, 
                 if out["reply"]:
                     from .textutil import plain
                     out["reply"] = plain(out["reply"])           # replies are read aloud and shown in chat: no markdown syntax
-                    return {"understood": {**u, "tier": "agent"}, "reply": out["reply"], "task_ids": [],
+                    return {"understood": {**u, "tier": "agent", "halted": out["halted"]}, "reply": out["reply"], "task_ids": [],
                             "plan_task": None, "desktop_urls": [], "agent": out}
             except Exception as e:      # model unreachable etc.: fall back to the rule-based router below
                 bus.publish("agent.error", {"error": f"{type(e).__name__}: {str(e)[:200]}"}, actor="agent")
@@ -197,7 +197,7 @@ async def _handle(text: str, *, device: str, source: str, language: str | None, 
                     replies.append("I have no recorded activity in that time window.")
             elif route == "tool:assistant_status":
                 active_tasks = db.query(
-                    "SELECT instruction FROM tasks WHERE status IN ('CREATED','PLANNING','RUNNING','SYNTHESIZING') "
+                    "SELECT instruction FROM tasks WHERE source != 'quick' AND status IN ('CREATED','PLANNING','RUNNING','SYNTHESIZING') "
                     "AND COALESCE(target_device, '') != 'phone' ORDER BY created_at DESC LIMIT 1"
                 )
                 replies.append(f"I'm working on: {active_tasks[0]['instruction']}" if active_tasks else
@@ -303,7 +303,7 @@ async def _handle(text: str, *, device: str, source: str, language: str | None, 
                     f"{item['source']} reports: {item['title']}." for item in items[:3]
                 ) or "I couldn't retrieve current headlines. Try again in a moment.")
             elif route == "tool:cancel":
-                act = db.query("SELECT id FROM tasks WHERE status IN ('CREATED','PLANNING','RUNNING','SYNTHESIZING') "
+                act = db.query("SELECT id FROM tasks WHERE source != 'quick' AND status IN ('CREATED','PLANNING','RUNNING','SYNTHESIZING') "
                                "ORDER BY created_at DESC LIMIT 1")
                 if act:
                     supervisor.cancel(act[0]["id"])
@@ -388,15 +388,34 @@ def engage(device: str) -> str:
     return "Meanwhile, " + msg[0].lower() + msg[1:]
 
 
-def record_quick_task(text: str, reply: str, u: dict, device: str, *, session_id: str | None = None,
-                      language: str | None = None) -> dict:
-    """Fast-path requests still appear in Activity/trace as a completed task."""
+def open_turn(text: str, device: str, *, session_id: str, language: str | None = None) -> str:
+    """The record of a request, written BEFORE anything runs, so every tool call and approval can name it. It is never
+    re-run after a restart (recover.judge refuses source "quick")."""
     ts = db.now()
-    t = {"id": db.new_id("task"), "instruction": text, "language": language or "en-IN", "source": "quick", "status": "COMPLETED",
+    tid = db.new_id("task")
+    db.insert("tasks", {"id": tid, "instruction": text, "language": language or "en-IN", "source": "quick",
+                        "status": "RUNNING", "plan": None, "result": None, "error": None, "created_at": ts,
+                        "updated_at": ts, "session_id": session_id, "origin_device": device or None,
+                        "target_device": None})
+    bus.publish("task.created", {"instruction": text, "source": "quick"}, task_id=tid, session_id=session_id)
+    return tid
+
+
+def record_quick_task(text: str, reply: str, u: dict, device: str, *, session_id: str | None = None,
+                      language: str | None = None, task_id: str | None = None) -> dict:
+    """Fast-path requests still appear in Activity/trace as a completed task. With `task_id`, closes that open turn."""
+    from . import timeline
+    ts = db.now()
+    t = {"id": task_id or db.new_id("task"), "instruction": text, "language": language or "en-IN", "source": "quick", "status": "COMPLETED",
          "plan": {"intent": [c["intent"] for c in u["clauses"]]}, "error": None, "created_at": ts, "updated_at": ts,
          "result": {"spoken": reply, "details_markdown": reply, "agents": [], "artifacts": [], "follow_ups": [],
                     "routed": [{k: c[k] for k in ("intent", "route", "device")} for c in u["clauses"]]},
          "session_id": session_id or sessions.current_id(), "origin_device": device or None, "target_device": None}
-    db.insert("tasks", t)
+    t["result"]["outcome"] = timeline.outcome(t["id"], (u.get("halted") or ""))
+    if task_id:
+        t["created_at"] = (db.get("tasks", "id", task_id) or t)["created_at"]
+        db.update("tasks", "id", task_id, {k: t[k] for k in ("language", "status", "plan", "result", "updated_at")})
+    else:
+        db.insert("tasks", t)
     bus.publish("task.completed", t["result"], task_id=t["id"])
     return t

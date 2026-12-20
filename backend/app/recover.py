@@ -32,6 +32,8 @@ def _init() -> None:
 
 def judge(task: dict) -> tuple[bool, str]:
     """(resume?, reason). Pure function of what is in the database."""
+    if task.get("source") == "quick":
+        return False, "it was still being handled, and what it had already done is never repeated automatically"
     runs = db.query("SELECT role, status FROM agent_runs WHERE task_id = ?", [task["id"]])
     unsafe = sorted({r["role"] for r in runs if r["role"] not in SAFE_ROLES and r["status"] not in NOT_STARTED})
     if unsafe:

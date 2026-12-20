@@ -312,10 +312,29 @@ async def _run_task(body: TaskIn, device: str, surface: str):
                                  attachments=body.attachments, origin_device=device or None,
                                  session_id=session_id, record_reply=True)
     from . import router
+    from .events import current_task
+    turn = router.open_turn(body.instruction, device, session_id=session_id, language=language)
+    bound = current_task.set(turn)
+    try:
+        return await _finish_turn(body, device, surface, language, session_id, turn)
+    except BaseException as e:                  # includes a Stop or a dropped request: never leave it "running"
+        db.update("tasks", "id", turn, {"status": "CANCELLED" if isinstance(e, asyncio.CancelledError) else "FAILED",
+                                         "error": str(e)[:300] or type(e).__name__, "updated_at": db.now()})
+        bus.publish("task.status", {"status": db.get("tasks", "id", turn)["status"]}, task_id=turn, session_id=session_id)
+        raise
+    finally:
+        current_task.reset(bound)
+
+
+async def _finish_turn(body: TaskIn, device: str, surface: str, language: str | None, session_id: str, turn: str):
+    from . import router, sessions
     out = await router.handle(body.instruction, device=device, source=body.source, language=language,
                               session_id=session_id, desktop_links_on_client=device == "desktop" and surface == "slipstream")
     links = {"desktop_urls": out["desktop_urls"]} if out["desktop_urls"] else {}
-    if out["plan_task"]:
+    if out["plan_task"]:                        # a supervisor task took over: one record, so move the events onto it
+        for table in ("events", "approvals"):
+            db.execute(f"UPDATE {table} SET task_id = ? WHERE task_id = ?", [out["plan_task"]["id"], turn])
+        db.delete("tasks", "id", turn)
         return {**out["plan_task"], **links}
     reply = out["reply"]
     demo = (out.get("understood") or {}).get("tier") == "demo"     # filming shortcuts: their Telugu lines are fixed
@@ -324,7 +343,7 @@ async def _run_task(body: TaskIn, device: str, surface: str):
     if body.source == "voice" and not demo and (out.get("agent") is None or language == "en-IN"):
         reply = await voice.localize_reply(reply, body.instruction, language)
     task = router.record_quick_task(body.instruction, reply, out["understood"], device,
-                                    session_id=session_id, language=language)
+                                    session_id=session_id, language=language, task_id=turn)
     if surface != "live-call":
         sessions.add_turn("assistant", reply, device, {"task_id": task["id"], "surface": surface}, session_id=session_id)
     return {**task, **links}
@@ -368,6 +387,15 @@ def cancel_task(task_id: str):
     if not db.get("tasks", "id", task_id):
         raise HTTPException(404, "task not found")
     return {"cancelled": supervisor.cancel(task_id)}
+
+
+@app.get(f"{API}/tasks/{{task_id}}/timeline", dependencies=[Depends(auth)])
+def get_timeline(task_id: str):
+    """What happened to one request, in order: proposed, decided, run, reported, and what failed and what to do."""
+    from . import timeline
+    if not (detail := timeline.build(task_id)):
+        raise HTTPException(404, "task not found")
+    return detail
 
 
 @app.get(f"{API}/tasks/{{task_id}}/events", dependencies=[Depends(auth)])

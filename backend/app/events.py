@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import json
 import logging
 from collections import defaultdict
@@ -16,6 +17,9 @@ from .redact import install_log_redaction, redact
 log = logging.getLogger("equal.events")
 install_log_redaction()
 TRANSPORT = {"phone.command"}      # delivered to the device as it must execute it; still stored redacted
+# The request being worked on. asyncio tasks and worker threads inherit it, so an event published deep inside a tool is
+# still attributed to the request that caused it.
+current_task: contextvars.ContextVar[str | None] = contextvars.ContextVar("current_task", default=None)
 
 
 class EventBus:
@@ -38,6 +42,7 @@ class EventBus:
 
     def publish(self, type: str, data: dict[str, Any] | None = None, *, task_id: str | None = None,
                 agent_id: str | None = None, actor: str = "supervisor", session_id: str | None = None) -> dict:
+        task_id = task_id or current_task.get()
         if session_id is None:
             session_id = _session_for(task_id)
         event = {

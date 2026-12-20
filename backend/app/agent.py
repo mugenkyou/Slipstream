@@ -209,7 +209,7 @@ async def execute(name: str, args: dict, specs: dict[str, dict], seen: dict[str,
                 if spec["readonly"]:
                     job.cancel()
                     return done(False, json.dumps({"error": "timed out"}), "timeout")
-                return done(True, json.dumps({"status": "still running in the background"}), "")   # side effect continues
+                return done(True, json.dumps({"status": "still running in the background"}), "") | {"unconfirmed": True}
             return done(True, job.result())
         except Exception as e:
             kind = classify(e)
@@ -218,6 +218,14 @@ async def execute(name: str, args: dict, specs: dict[str, dict], seen: dict[str,
                 continue
             return done(False, json.dumps({"error": f"{type(e).__name__}: {str(e)[:250]}"}), kind)
     return done(False, json.dumps({"error": "unreachable"}), "tool_error")
+
+
+def _partial_reply(used: list[dict]) -> str:
+    """What to say when the model is lost after acting: only what the tools themselves reported."""
+    ok = [u["name"].replace("_", " ") for u in used if u["ok"] and not u.get("unconfirmed")]
+    rest = [u["name"].replace("_", " ") for u in used if not u["ok"] or u.get("unconfirmed")]
+    said = ([f"Done: {', '.join(ok)}."] if ok else []) + ([f"Not confirmed: {', '.join(rest)}."] if rest else [])
+    return " ".join(said + ["I lost the connection to the model, so I stopped there. I did not repeat anything."])
 
 
 async def warmup() -> None:
@@ -353,7 +361,8 @@ async def run(text: str, *, device: str = "", session_id: str | None = None, tas
     p = _provider()
     if p is None and chat is None:
         raise RuntimeError("no OpenAI-compatible provider configured")
-    risk.current_task.set(task_id)
+    if task_id:
+        risk.current_task.set(task_id)
     send = chat or (lambda m, t: _chat(p, m, t, spoken=spoken))
     specs = await tool_specs()
     chosen = devices.target()
@@ -411,6 +420,14 @@ async def run(text: str, *, device: str = "", session_id: str | None = None, tas
         model_started = time.perf_counter()
         try:
             resp = await send(messages, tools)
+        except Exception as e:
+            if not used:
+                raise                    # nothing ran yet: the caller may safely try another way
+            # Tools already ran. Raising would make the router handle the same words again and repeat them.
+            log.warning("model failed after %d tool call(s): %s", len(used), e)
+            bus.publish("agent.error", {"error": f"{type(e).__name__}: {str(e)[:200]}"}, actor="agent",
+                        task_id=task_id, session_id=session_id)
+            return {"reply": _partial_reply(used), "tools": used, "steps": step, "halted": "model"}
         finally:
             bus.publish("agent.model", {"step": step, "provider": p.name if p else "test",
                                         "ms": round((time.perf_counter() - model_started) * 1000)},
@@ -439,7 +456,8 @@ async def run(text: str, *, device: str = "", session_id: str | None = None, tas
                                                           "ms": r["ms"]} for _, r in results]},
                     actor="agent", task_id=task_id, session_id=session_id)
         for cid, r in results:
-            used.append({k: r[k] for k in ("name", "args", "ok", "failure", "ms")})
+            used.append({k: r[k] for k in ("name", "args", "ok", "failure", "ms")} | {"unconfirmed": r["unconfirmed"]}
+                        if r.get("unconfirmed") else {k: r[k] for k in ("name", "args", "ok", "failure", "ms")})
             messages.append({"role": "tool", "tool_call_id": cid, "content": r["result"]})
         if any(r["failure"] == "loop" and seen.get(r["name"] + json.dumps(r["args"], sort_keys=True, default=str), 0) >= 3
                for _, r in results):
@@ -455,5 +473,12 @@ async def run(text: str, *, device: str = "", session_id: str | None = None, tas
     # a limit was hit: stop acting, answer honestly from what we have
     messages.append({"role": "user", "content": f"Stop using tools (limit: {halted}). Tell the user briefly what was "
                                                 f"done and what wasn't."})
-    resp = await send(messages, None)
-    return {"reply": (resp.choices[0].message.content or "").strip(), "tools": used, "steps": len(used), "halted": halted}
+    try:
+        resp = await send(messages, None)
+        reply = (resp.choices[0].message.content or "").strip()
+    except Exception as e:
+        if not used:
+            raise
+        log.warning("model failed while summing up: %s", e)
+        reply = _partial_reply(used)
+    return {"reply": reply, "tools": used, "steps": len(used), "halted": halted}

@@ -37,7 +37,7 @@ def write(task_id: str | None, final_type: str, data: dict | None) -> None:
                             x["error"] = str(d.get("result") or d.get("error") or "")[:200]
                         break
         data = data or {}
-        line = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "task": task_id, "status": final_type.split(".")[-1],
+        line = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "task": task_id, "status": data.get("outcome") or final_type.split(".")[-1],
                 "source": t.get("source"), "heard": (t.get("instruction") or "")[:300], "route": route or t.get("source"),
                 "tools": tools, "reply": str(data.get("spoken") or data.get("summary") or "")[:300],
                 "error": str(data.get("error") or t.get("error") or "")[:300],
