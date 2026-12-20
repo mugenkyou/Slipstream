@@ -6,9 +6,11 @@ or expired key is refused with a plain reason instead of silently breaking the a
 """
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import os
+import sys
 
 import httpx
 
@@ -63,16 +65,46 @@ def _file():
     return settings.data_dir / "keys.json"
 
 
+def _dpapi(data: bytes, protect: bool) -> bytes:
+    """Windows Data Protection: only this Windows user, on this PC, can read the result back."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Blob(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("data", ctypes.POINTER(ctypes.c_char))]
+
+    crypt32 = ctypes.windll.crypt32
+    call = crypt32.CryptProtectData if protect else crypt32.CryptUnprotectData
+    buf = ctypes.create_string_buffer(data, len(data))
+    source, out = Blob(len(data), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char))), Blob()
+    if not call(ctypes.byref(source), None, None, None, None, 0x1, ctypes.byref(out)):      # no UI
+        raise ctypes.WinError()
+    try:
+        return ctypes.string_at(out.data, out.size)
+    finally:
+        ctypes.windll.kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+        ctypes.windll.kernel32.LocalFree(out.data)
+
+
 def _load_file() -> dict:
     try:
-        return json.loads(_file().read_text(encoding="utf-8"))
-    except Exception:
+        data = json.loads(_file().read_text(encoding="utf-8"))
+        if "dpapi" in data:
+            data = json.loads(_dpapi(base64.b64decode(data["dpapi"]), False))
+        return data                                  # an older plain file is read as it is, and encrypted on the next save
+    except FileNotFoundError:
+        return {}
+    except Exception as e:
+        log.warning("saved keys could not be read: %s", type(e).__name__)
         return {}
 
 
 def _save_file(data: dict) -> None:
     settings.data_dir.mkdir(parents=True, exist_ok=True)
-    _file().write_text(json.dumps(data, indent=2), encoding="utf-8")
+    text = json.dumps(data, indent=2)
+    if sys.platform == "win32":
+        text = json.dumps({"dpapi": base64.b64encode(_dpapi(text.encode(), True)).decode()})
+    _file().write_text(text, encoding="utf-8")
     try:
         os.chmod(_file(), 0o600)                 # owner only (no effect on Windows, harmless there)
     except OSError:

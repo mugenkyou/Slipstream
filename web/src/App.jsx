@@ -8,6 +8,7 @@ import Activity from "./pages/Activity.jsx";
 import Trace from "./pages/Trace.jsx";
 import Evals from "./pages/Evals.jsx";
 import { ProfileRow, ProfileSheet, Welcome } from "./AboutYou.jsx";
+import { Onboarding, useDesktop } from "./Desktop.jsx";
 
 const LINKS = [["Today", "today"], ["You", "you"], ["Activity", "activity"], ["Trace", "trace"], ["Evals", "evals"]];
 const DEV_ONLY = new Set(["trace", "evals"]);       // developer pages: shown on the PC, hidden in the phone app / on small screens
@@ -21,6 +22,14 @@ export default function App() {
   });
   const [phone, setPhone] = useState(isPhone);
   const [sheet, setSheet] = useState(false);
+  const [desktop] = useDesktop();
+  const [setup, setSetup] = useState(false);
+  useEffect(() => {
+    const open = () => setSetup(true);
+    window.addEventListener("slipstream:setup", open);
+    return () => window.removeEventListener("slipstream:setup", open);
+  }, []);
+  const onboarding = setup || Boolean(desktop?.shell && !desktop.onboarded);
   useEffect(() => {
     const open = () => setSheet(true);
     window.addEventListener("slipstream:open-profile", open);
@@ -53,7 +62,8 @@ export default function App() {
         </div>
       </nav>
       <ProfileSheet open={sheet} onClose={() => setSheet(false)} />
-      <Welcome />
+      <Onboarding desktop={desktop} open={setup} onClose={() => setSetup(false)} />
+      {desktop !== undefined && !onboarding && <Welcome />}
       {Page && <main className="scroll"><Page /></main>}
       <Talk visible={view === "talk"} />
     </div>

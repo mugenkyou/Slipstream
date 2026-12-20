@@ -20,6 +20,7 @@ from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel, Field
 
 from .origin_guard import OriginGuard
+from . import desktop_app
 from . import approvals, browser_runtime, browser_use_runner, context_ingest, db, keystore, slipstream, memory, seed, voice
 from .config import REPO_DIR, settings
 from .events import bus, task_events
@@ -145,7 +146,7 @@ API = "/api/v1"
 # ---- health / config ------------------------------------------------------------
 @app.get("/health")
 def health():
-    return {"ok": True, "llm": llm.active(), "browser_mode": settings.browser_mode,
+    return {"ok": True, "app": "slipstream", "instance": desktop_app.instance_id(), "pid": os.getpid(), "llm": llm.active(), "browser_mode": settings.browser_mode,
             "voice": voice.configured(), "telephony": settings.telephony_enabled}
 
 
@@ -1259,6 +1260,9 @@ async def keys_clear(request: Request, name: str):
     return {**keystore.clear_key(name), "keys": keystore.listing(), "custom": keystore.custom_listing(), "llm": llm.active()}
 
 
+app.include_router(desktop_app.router)
+
+
 @app.get("/setup", include_in_schema=False)
 def setup_redirect():
     """Old address: the keys live in the app (You > API keys)."""
@@ -1330,7 +1334,9 @@ def pair_qr(request: Request):
 def run() -> None:
     import uvicorn
     # loop="none": keep asyncio's default loop (Proactor on Windows) so Playwright can spawn the browser.
-    server = uvicorn.Server(uvicorn.Config(app, host=settings.host, port=settings.port, loop="none", ws="websockets"))
+    server = uvicorn.Server(uvicorn.Config(app, host=settings.host, port=settings.port, loop="none", ws="websockets",
+                                          timeout_graceful_shutdown=5))
+    desktop_app.server = server
     os.environ["SLIPSTREAM_SERVING"] = "1"
     if sys.platform == "win32":
         _keep_accepting()
@@ -1414,6 +1420,8 @@ def _loop_watchdog(loop) -> None:
                 h.flush()
             except Exception:
                 pass
+        if desktop_app.under_shell():
+            os._exit(75)                              # the desktop app owns restarts, so Quit can always stop it
         subprocess.Popen([sys.executable, "-m", "app.main"], cwd=str(Path(__file__).resolve().parent.parent),
                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -1439,6 +1447,8 @@ def _listen_watchdog() -> None:
             misses += 1
         if misses >= 3:
             logging.getLogger("equal").error("server stopped accepting connections; restarting it")
+            if desktop_app.under_shell():
+                os._exit(75)
             subprocess.Popen([sys.executable, "-m", "app.main"], cwd=str(Path(__file__).resolve().parent.parent),
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), stdin=subprocess.DEVNULL,
                              stdout=sys.stdout if sys.stdout and not sys.stdout.closed else subprocess.DEVNULL,

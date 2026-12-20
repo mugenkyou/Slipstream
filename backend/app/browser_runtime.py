@@ -41,9 +41,12 @@ async def _local_ctx():
     async with _lock:
         if _local_browser is None or not _local_browser.is_connected():
             pw = await _playwright()
-            _local_browser = await pw.chromium.launch(
-                headless=settings.browser_headless,
-                args=["--start-maximized", "--disable-blink-features=AutomationControlled"])
+            opts = {"headless": settings.browser_headless,
+                    "args": ["--start-maximized", "--disable-blink-features=AutomationControlled"]}
+            try:
+                _local_browser = await pw.chromium.launch(**opts)
+            except Exception:                     # the installed app ships no Chromium: every Windows PC has Edge
+                _local_browser = await pw.chromium.launch(channel="msedge", **opts)
             _local_context = None
         if _local_context is None:
             _local_context = await _local_browser.new_context(viewport={"width": 1280, "height": 800},

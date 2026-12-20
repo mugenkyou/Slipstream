@@ -183,3 +183,9 @@ select { border: 1px solid var(--line); border-radius: 999px; padding: 8px 14px;
 .chip.primary:disabled { opacity: .5; }
 .keylist { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
 .keylist .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+
+/* first-run setup: a wider sheet, so the API key form fits */
+.setup .sheet { width: min(560px, 100%); display: flex; flex-direction: column; gap: 8px; }
+.setup .sheet > * { flex-shrink: 0; margin-top: 0; margin-bottom: 0; }
+.setup .row > input { margin-top: 3px; }
+.setup .sheet > .actions:last-child { position: sticky; bottom: -18px; background: var(--surface); }

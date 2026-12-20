@@ -3,6 +3,18 @@
 Slipstream is a voice-first personal agent for one person with a phone and a PC. It remembers them, acts on both devices,
 browses, reads mail and news, keeps reminders, and asks before anything that sends a message or moves money.
 
+## The Windows desktop app
+
+| File | What it does |
+|---|---|
+| `desktop/shell.py` | One process: single instance, main window (the web app in WebView2), tray, the bar, quit. |
+| `desktop/service.py` | The backend's lifecycle: port choice, identity check, start, watch, restart, stop. |
+| `backend/app/desktop_app.py` | `/api/v1/desktop` (this computer only): first run, phone access, sign-in startup, shutdown. |
+| `installer/` | `Slipstream.exe` launcher, build script and Inno Setup script. |
+
+The app only stops a server that answers with its own data folder's id. A frozen server exits with code 75 and the app
+starts a new one. The server listens on 127.0.0.1 until the user allows a phone to connect.
+
 ## One request, end to end
 
 1. **Entry.** Every surface (web app, the notification bar "Slipstream bar", the Android app, live voice) sends the same call:

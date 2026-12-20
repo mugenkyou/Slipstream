@@ -95,6 +95,9 @@ class SlipstreamApi:
         self.companion = None
         self.cursor = brand.SystemCursor()
 
+    def command(self, name: str) -> None:                # quit / restart: only the desktop app (shell.py) acts on these
+        pass
+
     def set_state(self, state: str) -> bool:             # called by the bar's page whenever what it is doing changes
         return brand.set_assistant_state(str(state))
 
@@ -205,6 +208,8 @@ def _follow_visibility(api: SlipstreamApi) -> None:
                     api.open_link(str(command.get("url") or ""))
                 elif command.get("cmd") == "install_cursor_scheme":
                     threading.Thread(target=brand.install_scheme, daemon=True).start()
+                else:
+                    api.command(str(command.get("cmd")))
             api.apply_settings(body)
             api._sync_visibility(visible)
             api.set_style(body.get("style") or "bar")
