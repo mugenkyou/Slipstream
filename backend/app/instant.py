@@ -179,7 +179,7 @@ _BROWSERS = (" - brave", " - google chrome", " - microsoft edge", " - mozilla fi
 _ON_SCREEN = re.compile(r"\b(?:video|videos|channel|link|result|short|shorts|post|thumbnail|playlist|button|tab|comment|"
                         r"profile|folder|file|repo|repository|menu|option|item|section|card|article|story|image|photo|"
                         r"this|that|it|one|first|second|third|fourth|fifth|last|next|top)\b")
-_VERB = re.compile(r"^(?:click|tap|open|play|watch|select|choose|pick|go (?:to|into)|show me)\b(?: on)?\s*(.*)$")
+_VERB = re.compile(r"^(?:click|tap|press|open|play|watch|select|choose|pick|go (?:to|into)|show me)\b(?: on)?\s*(.*)$")
 
 
 # Words that point at one site, so "the video" looks at the YouTube window even when a Maps window opened on top of it
@@ -215,7 +215,8 @@ def screen_request(text: str) -> str | None:
         return None
     if re.search(r"\b(?:and|then)\b|,|\btabs?\b.*\b(?:first|second)\b|\b(?:top|bottom) (?:left|right)\b|\bsearch\b", t):
         return None
-    if t.startswith(("click", "tap")) or _ON_SCREEN.search(m.group(1)):
+    keys = t.startswith("press") and re.search(r"\b(?:enter|escape|esc|tab|space|control|ctrl|alt|shift|windows|key|delete|backspace|f\d+)\b", m.group(1))
+    if not keys and (t.startswith(("click", "tap", "press")) or _ON_SCREEN.search(m.group(1))):
         return text.strip()
     return None
 
@@ -244,12 +245,17 @@ async def _screen_pick(text: str) -> str | None:
     except Exception as e:  # noqa: BLE001
         log.warning("INSTANT screen %r failed: %s", words, e)
         what = None
-    done(bool(what))
+    missed = bool(what) and _norm(words).startswith(("click", "tap", "press")) and screen_click.last_changed is False
+    done(bool(what) and not missed, unconfirmed=missed)
     log.info("INSTANT screen %r on %r -> %r in %d ms", words[:60], title[:50], what, (time.perf_counter() - t0) * 1000)
     if what == screen_click.ALREADY_TEXT:
         return "It's already open."
     if what:
-        return f"Opened {what}."
+        if not _norm(words).startswith(("click", "tap", "press")):
+            return f"Opened {what}."
+        if screen_click.last_changed is False:            # a click that changed nothing is not a success
+            return f"I clicked {what}, but nothing changed there, so please check."
+        return f"Clicked {what}."
     if re.search(r"\b(?:this|that|it|one|first|second|third|fourth|fifth|last|next|top)\b", _norm(words)):
         return "I can't see that on your screen."    # a pure pointer to the screen: say so at once, no 30 s detour
     return await _play_named(words)                   # a name not on screen: find it (a video) or let the normal route search
@@ -393,7 +399,10 @@ async def _type_into(text: str) -> str | None:
             time.sleep(0.6)
             if not re.match(r"^\*?\s*untitled", (win_title(hwnd) or "").lower()):
                 return False                          # the blank tab did not come up: type nothing
-        type_text(words)
+        try:
+            type_text(words, hwnd)
+        except RuntimeError:
+            return False
         return True
     ok = await asyncio.to_thread(go)
     done(ok)
@@ -462,6 +471,10 @@ async def try_handle(text: str) -> str | None:
     picked = await _latest_video(text) or await _open_channel(text) or await _type_into(text) or await _open_file(text) or await _screen_pick(text)
     if picked:
         return picked
+    from . import desktop_cmd                               # "look at my screen", "close edge", "split chrome and code"
+    reply = await desktop_cmd.try_handle(text, _norm(text))
+    if reply:
+        return reply
     m = match(text)
     if not m:
         if len(text) < 40:

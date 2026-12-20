@@ -47,10 +47,14 @@ async def split(text: str) -> list[str]:
     if p is None:
         return []
     t0 = time.perf_counter()
-    resp = await p._get().chat.completions.create(
-        model=p._fast, max_completion_tokens=500,
-        extra_body={"reasoning": {"enabled": False}} if p.name == "compat" else None,
-        messages=[{"role": "system", "content": _PROMPT}, {"role": "user", "content": text}])
+    try:
+        resp = await p._get().chat.completions.create(
+            model=p._fast, max_completion_tokens=500,      # "reasoning" is OpenRouter's; Gemini answers 400 to it
+            extra_body={"reasoning": {"enabled": False}} if "openrouter" in p.base_url else None,
+            messages=[{"role": "system", "content": _PROMPT}, {"role": "user", "content": text}])
+    except Exception as e:  # noqa: BLE001
+        log.warning("MULTI split failed, handling it as one request: %s", e)
+        return []
     raw = (resp.choices[0].message.content or "").strip()
     m = re.search(r"\{.*\}", raw, re.S)
     try:

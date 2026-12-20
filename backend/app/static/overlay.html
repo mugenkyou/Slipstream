@@ -1060,7 +1060,10 @@ async function runTurn(input, spoken) {
   } catch (error) {
     tr("turn.error", { name: error.name, message: error.message });
     if (error.name === "TimeoutError" && turn === turnNumber) {    // the request is still running in Slipstream: follow it instead of giving up
-      status("Still working…", "thinking");
+      const since = Date.now();                             // say how long, and stop counting when the bar moves on
+      const tick = () => status(`No reply yet (${25 + Math.round((Date.now() - since) / 1000)} s)…`, "thinking");
+      tick();
+      const timer = setInterval(() => (turn !== turnNumber || Date.now() - since > 600000 || !$("#status").textContent.startsWith("No reply yet")) ? clearInterval(timer) : tick(), 1000);
       try {
         const recent = await (await api("/api/v1/tasks?current_session=true&limit=5")).json();
         const mine = recent.find((t) => active.has(t.status)) || recent[0];

@@ -81,6 +81,10 @@ How to work:
 - "Open N browsers / windows", "split the screen", "side by side", "in quarters" -> open_windows_side_by_side (new
   windows, one call, already arranged; pass urls when the user names sites). Windows already open ->
   arrange_windows. Never arrange windows by dragging with pc_* tools.
+- Closing, minimising or placing app windows -> the window tool. NEVER end a process (pc_process) to close an app.
+- Anything about what is on the screen ("look", "read this", "what error", "can you see") -> look_at_screen.
+- Clicking, typing or filling things inside an app -> drive_pc_app (it checks every step). Use pc_click and pc_type only
+  if drive_pc_app is not listed, and never say an action marked NOT CONFIRMED was done.
 - Anything on the PC that is not a website (an app such as Camera, Spotify, Excel, Settings, File Explorer; a folder; a
   file; a setting) -> the pc_* tools when they are listed: pc_app to launch or switch to an app, pc_snapshot to read the
   window's elements (each has a label), then pc_click / pc_type with that label, and pc_snapshot again to check it worked.
@@ -291,9 +295,13 @@ async def _chat_one(p, messages: list[dict], tools: list[dict] | None, *, spoken
     """One model call, logged: which model, how long, and which tools it asked for (or the start of its answer)."""
     import time
     t0 = time.perf_counter()
+    from .chain import _step
+    waited = _step("model_wait", {"label": "Waiting for the AI model"})
     try:
         r = await _chat_raw(p, messages, tools, spoken=spoken)
+        waited()
     except Exception as e:
+        waited(False)
         log.warning("  MODEL %s FAILED after %.2f s: %s: %s", p._fast if spoken else p._smart, time.perf_counter() - t0, type(e).__name__, str(e)[:200])
         raise
     try:
@@ -306,8 +314,17 @@ async def _chat_one(p, messages: list[dict], tools: list[dict] | None, *, spoken
     return r
 
 
+def _signature(call) -> dict:
+    """Gemini signs each tool call and rejects the next turn (400) unless the signature comes back with it."""
+    extra = (getattr(call, "model_extra", None) or {}).get("extra_content")
+    return {"extra_content": extra} if extra else {}
+
+
 async def _chat_raw(p, messages: list[dict], tools: list[dict] | None, *, spoken: bool = False):
     messages = [{**m, "content": redact(m["content"])} if isinstance(m.get("content"), str) else m for m in messages]
+    if p.name != "compat":          # another provider after a fallback must not be sent a field it does not know
+        messages = [{**m, "tool_calls": [{k: v for k, v in c.items() if k != "extra_content"} for c in m["tool_calls"]]}
+                    if m.get("tool_calls") else m for m in messages]
     kwargs: dict = {"model": p._fast if spoken else p._smart, "messages": messages,
                     "max_completion_tokens": 450 if spoken else 1500}
     if tools:
@@ -443,7 +460,7 @@ async def run(text: str, *, device: str = "", session_id: str | None = None, tas
             break
         messages.append({"role": "assistant", "content": msg.content, "tool_calls": [
             {"id": c.id, "type": "function", "function": {"name": c.function.name, "arguments": c.function.arguments}}
-            for c in msg.tool_calls]})
+            | _signature(c) for c in msg.tool_calls]})
 
         async def one(c):
             try:

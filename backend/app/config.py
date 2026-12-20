@@ -70,6 +70,13 @@ class Settings:
     compat_api_key = _env("COMPAT_API_KEY")
     compat_smart_model = _env("COMPAT_SMART_MODEL")
     compat_fast_model = _env("COMPAT_FAST_MODEL")
+    # A Gemini key on its own fills the empty compatible-server slot; a configured server always wins.
+    gemini_api_key = _env("GEMINI_API_KEY") or _env("GEMINI_KEY") or _env("gemini_key")
+    if gemini_api_key and not (compat_base_url or compat_api_key):
+        compat_base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
+        compat_api_key = gemini_api_key
+        compat_smart_model = compat_smart_model or _env("GEMINI_MODEL", "gemini-3.5-flash-lite")
+        compat_fast_model = compat_fast_model or compat_smart_model
 
     # A model server on this PC (Ollama). Off until a model is named: nothing is assumed to be installed.
     ollama_base_url = _env("OLLAMA_BASE_URL", "http://localhost:11434")
@@ -105,7 +112,7 @@ class Settings:
     browser_headless = _bool("BROWSER_HEADLESS", False)
     # Browser Use runs model-written Python on this PC: no action inside a run can be checked. Off unless chosen.
     browser_use_code = _bool("BROWSER_USE_CODE", False)
-    pilot_max_looks = _int("PILOT_MAX_LOOKS", 8)
+    pilot_max_looks = _int("PILOT_MAX_LOOKS", 12)     # 8 was too few: six button presses plus one correction used them up
     pilot_max_actions = _int("PILOT_MAX_ACTIONS", 25)
     pilot_max_seconds = _int("PILOT_MAX_SECONDS", 120)
     pilot_settle_s = 0.8

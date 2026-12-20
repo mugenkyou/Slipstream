@@ -46,12 +46,19 @@ def _rows(task_id: str) -> list[dict]:
 
 def outcome(task_id: str, halted: str = "") -> str:
     """completed | partial | failed | unconfirmed, from what the tools reported rather than from the reply's wording."""
-    ok = failed = waiting = 0
+    ok = failed = waiting = unsure = 0
     started: dict = {}                     # call_id -> (tool, args) still to report
     last: dict = {}                        # (tool, args) -> did its newest attempt work: a successful retry is a success
     for e in _rows(task_id):
         d = e["data"] if isinstance(e["data"], dict) else {}
-        if e["type"] == "mcp.call":
+        if d.get("tool") == "model_wait":                 # waiting for the model is not an action
+            continue
+        if e["type"] == "mcp.result" and d.get("unconfirmed"):
+            started.pop(d.get("call_id"), None)
+            unsure += 1
+        elif e["type"] == "tool.call" and d.get("status") == "unconfirmed":
+            unsure += 1
+        elif e["type"] == "mcp.call":
             started[d.get("call_id")] = (d.get("tool"), json.dumps(d.get("args"), sort_keys=True))
         elif e["type"] == "mcp.result":
             last[started.pop(d.get("call_id"), e["seq"])] = bool(d.get("ok"))
@@ -65,7 +72,7 @@ def outcome(task_id: str, halted: str = "") -> str:
         return "failed"
     if failed or halted:
         return "partial"
-    return "unconfirmed" if waiting else "completed"
+    return "unconfirmed" if waiting or unsure else "completed"
 
 
 def build(task_id: str) -> dict | None:
@@ -83,7 +90,7 @@ def build(task_id: str) -> dict | None:
 
     for e in _rows(task_id):
         t, d = e["type"], e["data"] if isinstance(e["data"], dict) else {}
-        if t == "mcp.result":
+        if t == "mcp.result" and not d.get("unconfirmed"):
             add(e, "tool.completed" if d.get("ok") else "tool.failed", d.get("tool"), bool(d.get("ok")),
                 {"call_id": d.get("call_id"), "ms": d.get("ms"), "reported": str(d.get("result") or "")[:600]})
             if not d.get("ok"):

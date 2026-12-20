@@ -21,6 +21,13 @@ jobs:
           python-version: "3.11"
           cache: pip
       - run: pip install -r requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci && npm run build        # the browser tests need web/dist
+        working-directory: web
       - run: python -m playwright install --with-deps chromium
       - run: python -m pytest -q tests        # includes the red-team and provenance/boundary checks
 

@@ -232,6 +232,31 @@ def calculator_type(expr: str) -> bool:
         return _calculator_type(expr)
 
 
+def calculator_shows() -> str | None:
+    """What Calculator's own display reads, or None when it could not be read."""
+    from uiautomation import uiautomation as U
+    from . import win_input
+    from .pc import windows
+    hwnd = win_input.find("Calculator")
+    if not hwnd:
+        return None
+    try:
+        with U.UIAutomationInitializerInThread():
+            for e in windows.read(hwnd).elements:
+                if e.name.startswith("Display is "):
+                    return e.name[len("Display is "):].replace(",", "").strip()
+    except Exception:  # noqa: BLE001
+        return None
+    return None
+
+
+def _same_number(a: str, b: str) -> bool:
+    try:
+        return abs(float(a) - float(b)) <= 1e-5 * max(1.0, abs(float(a)))
+    except ValueError:
+        return False
+
+
 def _calculator_type(expr: str) -> bool:
     from . import win_input
     hwnd = win_input.find("Calculator")
@@ -250,7 +275,15 @@ def _calculator_type(expr: str) -> bool:
         time.sleep(0.3)
         win_input.focus(hwnd)
     win_input.key("esc")
-    win_input.type_text(expr.replace("*", "*") + "\n")
+    # A Calculator waking from minimized (or with old input) drops keys: type only once its display says it is clear.
+    end = time.monotonic() + 3.0
+    while calculator_shows() not in ("0", None) and time.monotonic() < end:
+        win_input.key("esc")
+        time.sleep(0.2)
+    try:
+        win_input.type_text(expr + "\n", hwnd)
+    except RuntimeError:
+        return False
     return True
 
 
@@ -282,14 +315,22 @@ async def try_handle(text: str, device: str) -> str | None:
         from .chain import _step
         done = _step("open_app", {"app": "Calculator"})       # a "Calculator" row in the bar's steps
         ok = await asyncio.to_thread(calculator_type, expr)
-        done(ok)
+        value, shown = _value(expr), None
+        if ok:
+            await asyncio.sleep(0.4)
+            shown = await asyncio.to_thread(calculator_shows)
+        right = ok and shown is not None and (not value or _same_number(value, shown))
+        done(right, unconfirmed=ok and not right)
         import logging
         logging.getLogger("slipstream.calc").info("  CALC  %r -> typed %s into Calculator: %s", text[:120], expr, "ok" if ok else "FAILED (window not found or focus refused)")
         _last_opened.update(name="Calculator", at=time.time())
-        value = _value(expr)
         if not ok:                                     # strict: a sum for the calculator never goes to a web calculator (18 Dec)
             return "I opened the Calculator but Windows didn't let me type into it. Click it once and say it again."
-        return f"{value}. It's on the calculator." if value else "Typed it into the calculator."
+        if shown is None:                              # keys sent is not the same as the sum being there
+            return "I typed it into Calculator but couldn't read its display, so please check."
+        if value and not _same_number(value, shown):
+            return f"I typed it, but Calculator shows {shown} and not {value}, so please check."
+        return f"{shown}. It's on the calculator."
     name = parse(text)
     if not name:
         return None

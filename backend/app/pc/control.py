@@ -24,6 +24,7 @@ class Stopped(Exception):
 
 _lock = threading.Lock()
 _epoch = 0
+last_reason = ""                 # why the latest stop happened, so a report can say it
 _mine: contextvars.ContextVar[int | None] = contextvars.ContextVar("slipstream_input", default=None)
 _on_stop: list[Callable[[], None]] = []
 _began: contextvars.ContextVar[int | None] = contextvars.ContextVar("slipstream_task_began", default=None)
@@ -151,8 +152,8 @@ def _cancel_once(task: asyncio.Task) -> None:
 
 
 def stop(reason: str = "stop button") -> None:
-    global _epoch
-    _epoch += 1
+    global _epoch, last_reason
+    _epoch, last_reason = _epoch + 1, reason
     log.warning("EMERGENCY STOP (%s)", reason)
     try:
         release_keys()
@@ -187,9 +188,16 @@ def _watch_escape(start: int) -> None:
     kernel32.GetModuleHandleW.restype = wintypes.HMODULE
     held, presses = False, []
 
+    from ..win_input import OURS
+
+    class KeyEvent(ctypes.Structure):
+        _fields_ = [("vk", wintypes.DWORD), ("scan", wintypes.DWORD), ("flags", wintypes.DWORD), ("time", wintypes.DWORD),
+                    ("extra", ctypes.c_size_t)]
+
     def on_key(code, message, data):
         nonlocal held
-        if code == 0 and ctypes.cast(data, ctypes.POINTER(wintypes.DWORD))[0] == 0x1B:
+        key = ctypes.cast(data, ctypes.POINTER(KeyEvent)).contents if code == 0 else None
+        if key is not None and key.vk == 0x1B and key.extra != OURS:
             down = message in (0x100, 0x104)                 # WM_KEYDOWN, WM_SYSKEYDOWN
             if down and not held:                            # a held key repeats: count it once
                 presses.append(time.monotonic())

@@ -14,6 +14,7 @@ if sys.platform == "win32":
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
 INPUT_KEYBOARD, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE = 1, 0x2, 0x4
+OURS = 0x511B          # stamped on every key Slipstream types, so its own Esc is never taken for the user's "stop"
 VK = {"enter": 0x0D, "esc": 0x1B, "ctrl": 0x11, "alt": 0x12, "shift": 0x10, "l": 0x4C, "a": 0x41, "back": 0x08, "t": 0x54, "n": 0x4E}
 
 VK.update({c: ord(c.upper()) for c in "abcdefghijklmnopqrstuvwxyz0123456789"})
@@ -41,7 +42,7 @@ def _send(events: list[tuple[int, int, int]]) -> None:
     arr = (INPUT * len(events))()
     for i, (vk, scan, flags) in enumerate(events):
         arr[i].type = INPUT_KEYBOARD
-        arr[i].u.ki = KEYBDINPUT(vk, scan, flags, 0, 0)
+        arr[i].u.ki = KEYBDINPUT(vk, scan, flags, 0, OURS)
     user32.SendInput(len(events), arr, ctypes.sizeof(INPUT))
 
 
@@ -51,7 +52,9 @@ def key(*names: str) -> None:
     _send([(c, 0, 0) for c in codes] + [(c, 0, KEYEVENTF_KEYUP) for c in reversed(codes)])
 
 
-def type_text(text: str) -> None:
+def type_text(text: str, hwnd: int = 0) -> None:
+    """Type into the window in front. With `hwnd`, stop as soon as another window takes the focus: the rest of the text
+    would land in whatever is now in front."""
     events = []
     for ch in text:
         if ch == "\n":
@@ -59,6 +62,8 @@ def type_text(text: str) -> None:
         else:
             events += [(0, ord(ch), KEYEVENTF_UNICODE), (0, ord(ch), KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)]
     for i in range(0, len(events), 32):          # in short batches, so Stop cuts long text off part-way
+        if hwnd and user32.GetForegroundWindow() != hwnd:
+            raise RuntimeError(f"another window took the focus after {i // 2} of {len(events) // 2} characters, so typing stopped")
         _send(events[i:i + 32])
         time.sleep(0.005)                        # paced, so there is something left for Stop to cut
 
@@ -71,7 +76,21 @@ def title(hwnd: int) -> str:
 
 
 def find(title_exact: str) -> int:
-    return user32.FindWindowW(None, title_exact) or 0
+    """The real window with this exact title. A Store app (Calculator) also has a hidden inner window of the same name,
+    which FindWindowW returned and which can never take the focus."""
+    dwm, found = ctypes.WinDLL("dwmapi"), []
+    proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def cb(hwnd, _):
+        if user32.IsWindowVisible(hwnd) and title(hwnd) == title_exact:
+            cloaked, cls = wintypes.DWORD(), ctypes.create_unicode_buffer(80)
+            dwm.DwmGetWindowAttribute(wintypes.HWND(hwnd), 14, ctypes.byref(cloaked), 4)
+            user32.GetClassNameW(hwnd, cls, 80)
+            if not cloaked.value or user32.IsIconic(hwnd):
+                found.append((cls.value == "Windows.UI.Core.CoreWindow", hwnd))
+        return True
+    user32.EnumWindows(proc(cb), 0)
+    return min(found, key=lambda f: f[0])[1] if found else 0
 
 
 def wait_for(title_exact: str, timeout: float = 6.0) -> int:

@@ -7,7 +7,7 @@ sentence), remembers you, reads mail and the news, keeps reminders, and **asks b
 
 Built by Sachin Patel.
 
-> Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+> Architecture: [docs/ARCHITECTURE.md](ARCHITECTURE.md)
 
 ## See it
 
@@ -124,7 +124,7 @@ start_slipstream.bat
 ```
 
 Settings come from the repo-root `.env`. Keys: OpenAI (language model), Sarvam (speech), Tavily (search), a Gmail app password, and optionally
-Groww and a Google Calendar iCal address. See [.env.example](.env.example). Check a Groww connection (read-only) with `backend\groww_check.py`.
+Groww and a Google Calendar iCal address. See [.env.example](../.env.example). Check a Groww connection (read-only) with `backend\groww_check.py`.
 
 **Android:** `android/` builds a debug APK (`gradlew assembleDebug`); the server also serves it at `/download/slipstream.apk`.
 
@@ -137,7 +137,7 @@ cd backend
 .venv\Scripts\python -m pytest -q tests
 ```
 
-153 tests, on a temporary database with every credential blanked. Evals for memory, red-team prompts, intent routing and agent decisions live in [backend/eval/](backend/eval).
+153 tests, on a temporary database with every credential blanked. Evals for memory, red-team prompts, intent routing and agent decisions live in [backend/eval/](../backend/eval).
 
 ## Tech stack
 
@@ -148,14 +148,14 @@ pywebview (PC bar) &middot; LiveKit (live voice) &middot; OpenAI, Sarvam, Tavily
 
 | Path | What |
 |---|---|
-| [backend/](backend) | FastAPI backend: agent, tools (MCP), memory, voice, devices, scheduling, home page and QR pairing |
-| [web/](web) | React app served at `/app2/` |
-| [desktop/](desktop) | "Slipstream bar", the always-on-top PC notification bar |
-| [android/](android) | Kotlin app: WebView, native bridge, floating head, phone hands |
-| [deploy/](deploy) | AWS Docker stacks |
-| [docs/](docs) | [Architecture and module map](docs/ARCHITECTURE.md), pitch deck |
+| [backend/](../backend) | FastAPI backend: agent, tools (MCP), memory, voice, devices, scheduling, home page and QR pairing |
+| [web/](../web) | React app served at `/app2/` |
+| [desktop/](../desktop) | "Slipstream bar", the always-on-top PC notification bar |
+| [android/](../android) | Kotlin app: WebView, native bridge, floating head, phone hands |
+| [deploy/](../deploy) | AWS Docker stacks |
+| [docs/](.) | [Architecture and module map](ARCHITECTURE.md), pitch deck |
 
-Read [AGENTS.md](AGENTS.md) for the working notes (run commands, gotchas, what is verified and what is not).
+Read [AGENTS.md](../AGENTS.md) for the working notes (run commands, gotchas, what is verified and what is not).
 
 ## Status
 

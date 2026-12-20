@@ -9,7 +9,7 @@ import pytest
 #    (A test once sent real email through a real mailbox because it assumed email was unconfigured.)
 for _name in ("EMAIL_ADDRESS", "EMAIL_APP_PASSWORD", "SMTP_HOST", "IMAP_HOST",
               "GROWW_API_KEY", "GROWW_API_SECRET", "GROWW_TOTP_TOKEN", "GROWW_TOTP_SECRET",
-              "TAVILY_API_KEY", "SARVAM_API_KEY", "OPENAI_API_KEY", "COMPAT_API_KEY",
+              "TAVILY_API_KEY", "SARVAM_API_KEY", "OPENAI_API_KEY", "COMPAT_API_KEY", "GEMINI_API_KEY", "GEMINI_KEY", "gemini_key",
               "MEM0_URL", "MEM0_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_BEARER_TOKEN_BEDROCK"):
     os.environ[_name] = ""
 # 2) Always a throwaway database, even when a single test file is run on its own and sets no DATA_DIR itself.
@@ -31,9 +31,23 @@ def _fresh_device_state():
     if mod is not None:
         try:
             mod.execute("DELETE FROM devices")
+            mod.execute("UPDATE approvals SET status = 'expired' WHERE status = 'pending'")   # a card left open by one file
         except Exception:
             pass
         dev = sys.modules.get("app.devices")
         if dev is not None:
             dev._last_active["device"] = ""
     yield
+
+
+@pytest.fixture(autouse=True)
+def _no_real_screen_reading(monkeypatch):
+    """The check after a PC click reads the window in front; tests must never read the real one. Each read differs, so
+    fake clicks count as having changed something."""
+    hub = sys.modules.get("app.mcp_hub")
+    if hub is not None:
+        counter = iter(range(10 ** 6))
+
+        async def controls():
+            return (next(counter),)
+        monkeypatch.setattr(hub, "_controls", controls)

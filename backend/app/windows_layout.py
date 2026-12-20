@@ -307,7 +307,9 @@ def visible_windows() -> list[tuple[int, str]]:
         return out
 
     def cb(hwnd, _):
-        if _user32.IsWindowVisible(hwnd) and not _user32.IsIconic(hwnd):
+        cloaked = wintypes.DWORD()          # a Store app's hidden inner window has the same title and cannot be focused
+        _dwm.DwmGetWindowAttribute(wintypes.HWND(hwnd), 14, ctypes.byref(cloaked), 4)
+        if _user32.IsWindowVisible(hwnd) and not _user32.IsIconic(hwnd) and not cloaked.value:
             n = _user32.GetWindowTextLengthW(hwnd)
             if n:
                 buf = ctypes.create_unicode_buffer(n + 1)

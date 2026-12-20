@@ -1,0 +1,16 @@
+name: Bug report
+description: Something does not work
+labels: [bug]
+body:
+  - type: textarea
+    attributes: {label: What did you say or do?, description: The exact words help most.}
+    validations: {required: true}
+  - type: textarea
+    attributes: {label: What happened, and what did you expect?}
+    validations: {required: true}
+  - type: input
+    attributes: {label: Windows version and commit}
+  - type: input
+    attributes: {label: Model provider and model}
+  - type: textarea
+    attributes: {label: Log lines, description: "Remove keys, tokens and anything personal first."}

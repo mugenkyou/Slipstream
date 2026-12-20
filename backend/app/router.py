@@ -56,6 +56,36 @@ def _friendly(exc: Exception) -> str:
     return f"That didn't work ({name}). Try again, or say it another way."
 
 
+# "Actually, use VS Code instead": said while something is running, it replaces that request.
+_CORRECTION = re.compile(r"^\s*(?:actually\b|no[,.]\s+(?!thank)|wait(?:[,.!]|\s+no\b)|sorry[,]?\s+i meant\b|i meant\b|not that\b|instead\b)"
+                         r"|\binstead[.!]?\s*$", re.I)
+_UNFINISHED = ("CREATED", "PLANNING", "DISPATCHING", "RUNNING", "WAITING_APPROVAL", "SYNTHESIZING")
+
+
+def correct(text: str, session_id: str | None) -> str:
+    """Stop what the user is correcting, so no step of the old plan runs, and keep its words as context."""
+    if not session_id or not _CORRECTION.search(text):
+        return text
+    from . import approvals
+    from .events import current_task
+    from .pc import control
+    from .supervisor import supervisor
+    marks = ",".join("?" * len(_UNFINISHED))
+    rows = [r for r in db.query(f"SELECT id, instruction FROM tasks WHERE session_id = ? AND status IN ({marks}) "
+                                "ORDER BY created_at DESC", [session_id, *_UNFINISHED]) if r["id"] != current_task.get()]
+    if not rows or any(db.query("SELECT 1 FROM approvals WHERE task_id = ? AND status = 'pending' AND kind = 'clarification'", [r["id"]])
+                       for r in rows):                  # it asked a question: "actually, 6 pm" is the answer, not a redirect
+        return text
+    control.stop("you changed the request")
+    for r in rows:
+        approvals.cancel_for_task(r["id"])
+        supervisor.cancel(r["id"])
+    old = rows[0]["instruction"][:400]
+    log.info("CORRECTION: stopped %d running request(s)", len(rows))
+    return (f"{text}\n(This replaces my earlier request “{old}”, which was stopped part-way. Keep what still applies, "
+            "do not continue the old way, and check what was already done before repeating anything.)")
+
+
 async def handle(text: str, *, device: str = "", source: str = "text", language: str | None = None,
                  session_id: str | None = None, desktop_links_on_client: bool = False) -> dict:
     from .textutil import strip_address
@@ -65,6 +95,7 @@ async def handle(text: str, *, device: str = "", source: str = "text", language:
     if mended != text:
         log.info("NAMES mended %r -> %r", text[:120], mended[:120])
         text = mended
+    text = correct(text, session_id)
     device = device or "desktop"
     _t0 = __import__("time").perf_counter()
     log.info("REQUEST IN  source=%s device=%s act_on=%s lang=%s | %r", source, device, devices.target() or "-", language, text[:300])

@@ -314,6 +314,25 @@ async def youtube_link(query: str, play: bool = True) -> str:
     return search_url
 
 
+@tool(readonly=True)
+async def look_at_screen(question: str) -> str:
+    """See the user's PC screen (a picture taken now) and answer about it: what is open, what text or error is shown,
+    where a control is. The only way to see pixels."""
+    from . import desktop_cmd
+    return await desktop_cmd.look(question)
+
+
+@tool
+async def window(action: str, app: str = "", other: str = "") -> str:
+    """Close or arrange app windows on the PC. action: close, close_all, minimize, maximize, restore, left, right, split.
+    app = the app's name ("" = the window in front); other = the second app for split (app goes left). Always use this
+    to close or arrange windows; never end processes to close an app."""
+    from . import desktop_cmd
+    if action not in ("close", "close_all", "minimize", "maximize", "restore", "left", "right", "split"):
+        return f"Unknown window action: {action}"
+    return await desktop_cmd.arrange(action, app, other)
+
+
 @tool
 async def open_on_laptop(task: str) -> str:
     """Do a whole web job in Slipstream's OWN separate browser window (browser-use), e.g. "Open youtube.com and play the first

@@ -34,7 +34,7 @@
 - **One sentence, several actions.** *"Hey Slipstream, open YouTube, GitHub and Maps"* opens three windows and tiles them in about two seconds.
 - **Your devices, your logins.** Nothing runs on a rented cloud computer, so there is nothing to sign in to again.
 - **PC and phone are one agent.** The same sentence can reach your Android phone, with the same memory.
-- **It asks first.** Anything that sends a message or moves money waits for your Yes. Silence cancels.
+- **It asks first.** Sends, payments and deletions that Slipstream can recognise wait for your Yes, and silence cancels. See the [limits](#safety-and-privacy).
 - **Open-ended requests too.** With your own model key: *"summarise my mail"*, *"remind me at 6"*, research and more.
 
 Slipstream is an alternative to ChatGPT Skydive for Windows (Skydive is macOS only).
@@ -136,8 +136,80 @@ Slipstream can also work inside an app (*"in Notepad, write a shopping list"*). 
 ## Safety and privacy
 
 - Sends, purchases and deletions wait for your tap. The rule is enforced in code, not in a prompt.
+- **It does not catch everything.** A send button that does not look like one can slip past, and on Android, typing into
+  a field also presses the keyboard's action key, which in some chat apps sends the message without asking.
+- **It controls your computer.** It can click, type, open and close apps, read files you ask about and run PowerShell
+  after your approval. `PC_CONTROL=0` switches off the Windows-MCP tools. Stop it with **Stop**, **Esc** twice, or by moving the mouse.
+- **What leaves your PC:** your requests and the context needed to answer them go to the model provider you chose.
+  With `VISION_CLOUD=1`, **pictures of your screen** go there too, including anything visible on it. It is off by default.
 - Keys and memory stay on your machine (`.env`, `backend/data`), never in git.
 - On a shared network, set `APP_TOKEN` or `HOST=127.0.0.1`. Details are in [docs/WINDOWS.md](docs/WINDOWS.md).
+
+## How it works
+
+```
+ bar, web app, phone ──► one backend on your PC (FastAPI)
+                          ├─ rules: "open YouTube", "close Notepad"      no model
+                          ├─ agent: one tool-calling loop over MCP tools your model
+                          ├─ pilot: reads a window, acts, checks         your model
+                          └─ approvals, memory, devices                  SQLite
+```
+Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [computer interaction](docs/architecture/COMPUTER_INTERACTION.md).
+
+## Platforms and requirements
+
+| Platform | Support |
+|---|---|
+| Windows 11 | main target, used in testing |
+| Windows 10 | expected to work, not tested for this release |
+| Android | optional companion, built from source |
+| Linux | development only: the backend, web app and most tests; no desktop control |
+| macOS | not tested |
+
+You need Python 3.11+, Git, and Node.js 20+ for the web app. A model key is optional for plain commands.
+
+## Troubleshooting
+
+| Problem | Do this |
+|---|---|
+| "No language model is connected" | add a key in Settings → AI and models |
+| Answers take very long or fail with a limit | pick a faster model, or wait: free tiers have per-minute and daily limits |
+| It cannot look at the screen | set `VISION_CLOUD=1` in `.env` and restart |
+| Port 8080 is busy | set `PORT` in `.env` |
+| Code changes do nothing | restart Slipstream; for web changes run `npm run build` in `web` |
+
+More in [docs/WINDOWS.md](docs/WINDOWS.md).
+
+## Development
+
+```bat
+cd backend
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python -m pytest -q tests
+cd ..\web
+npm ci
+npm run build
+```
+The tests use no keys and never call a real model. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+| Folder | What is in it |
+|---|---|
+| `backend/` | the agent, tools, API and tests |
+| `web/` | the React app |
+| `desktop/` | the Windows bar, tray and voice |
+| `android/` | the Android companion |
+| `installer/` | the Windows installer |
+| `deploy/` | the optional self-hosted cloud stack |
+| `benchmarks/` | real-model checks you run by hand |
+| `docs/` | documentation and the website |
+
+## Status and roadmap
+
+This is early software. The last valid computer-use score is 41 of 54 runs on fixture tasks, measured before later fixes
+([details](docs/benchmarks/SLIPSTREAM_COMPUTER_USE_BENCHMARK.md)). Next: a full benchmark of the current code, a fuller
+progress display, and closing the Android send gap. Known gaps are in the
+[reliability report](docs/audits/SLIPSTREAM_CORE_ASSISTANT_RELIABILITY.md).
 
 ## More
 
@@ -149,6 +221,9 @@ Slipstream can also work inside an app (*"in Notepad, write a shopping list"*). 
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | how it is built |
 | [docs/brand](docs/brand/README.md) | logo, colours and moods |
 | [AGENTS.md](AGENTS.md) | setup for coding agents and contributors |
+| [docs/README.md](docs/README.md) | index of all documentation |
+| [SECURITY.md](SECURITY.md) | reporting a vulnerability |
+| [CHANGELOG.md](CHANGELOG.md) | what changed |
 
 Windows 11 is the main supported PC; the Android app is optional.
 

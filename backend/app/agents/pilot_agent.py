@@ -11,7 +11,7 @@ async def run(ctx: WorkerContext) -> dict:
     ctx.op("Driving the app on your PC")
     out = await pilot.run(ctx.instruction, ctx.task_id, on_step=lambda s: ctx.op(s))
     ctx.tool("pc.pilot", ctx.instruction[:200], f"{out['status']}: {out['summary']}"[:300],
-             status="ok" if out["status"] == "done" else "error")
-    if out["status"] != "done":
+             status={"done": "ok", "unverified": "unconfirmed"}.get(out["status"], "error"))
+    if out["status"] not in ("done", "unverified"):              # unverified is not a failure: its summary says to check
         raise WorkerError(f"{out['summary']} Last step: {out['last_action'] or 'none'}.")
     return out

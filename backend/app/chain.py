@@ -222,8 +222,9 @@ def _step(tool: str, args: dict):
     bus.publish("mcp.call", {"tool": tool, "args": args, "call_id": cid}, actor="mcp", session_id=sid)
     t0 = time.perf_counter()
 
-    def done(ok: bool = True) -> None:
-        bus.publish("mcp.result", {"tool": tool, "call_id": cid, "ok": ok, "ms": round((time.perf_counter() - t0) * 1000)},
+    def done(ok: bool = True, unconfirmed: bool = False) -> None:
+        """Three outcomes: ok, failed, or unconfirmed (it was sent, but the result could not be seen)."""
+        bus.publish("mcp.result", {"tool": tool, "call_id": cid, "ok": ok and not unconfirmed, "unconfirmed": unconfirmed, "ms": round((time.perf_counter() - t0) * 1000)},
                     actor="mcp", session_id=sid)
     return done
 

@@ -171,7 +171,7 @@ The backend **starts and serves the UI with every key blank** (mock/offline mode
 
 **Mock / offline mode (no keys):** the UI, welcome and profile, reminders and scheduled tasks, the Activity and Today pages, device pairing and the QR,
 the approval cards, the Settings and Engines cards, greetings, "open a site" and the rule-based router all work. A request that needs the model returns the
-plain message "No language model is connected ... Add OPENAI_API_KEY". `cd backend && python -m pytest -q tests` runs the test suite (about 475 tests) with every credential blanked.
+plain message "No language model is connected ... Add OPENAI_API_KEY". `cd backend && python -m pytest -q tests` runs the test suite (about 620 tests) with every credential blanked.
 
 ## 4. Step-by-step journeys (try these end to end)
 
@@ -267,11 +267,12 @@ It reads and answers, sets reminders, finds things, and acts on the phone or PC,
 | Live voice | LiveKit (optional) | a spoken call with the agent |
 | Hosted | the live URL | the same code on AWS behind HTTPS |
 
-### The tools the agent can call (49, over MCP)
+### The tools the agent can call (51, over MCP)
 - **Know and remember:** `ask_memory`, `remember`, `about_me`, `update_about_me`, `update_profile`, `update_memory`, `session_recap`, `recent_activity`, `whats_due`, `pending_tasks`
 - **Time:** `add_reminder`, `schedule_task`, `list_schedules`, `cancel_schedule`, `reschedule`, `my_calendar`, `change_calendar_item`, `add_todo`
 - **The world:** `search_web`, `world_news`, `read_page`, `market_today`, `nearby`, and Groww: `groww_portfolio`, `groww_price`, `groww_orders`, `groww_place_order`, `groww_cancel_order`
 - **Mail and messages:** `read_inbox`, `summarize_inbox`, `message_someone` (always asks first)
+- **Screen and windows (Windows):** `look_at_screen` (needs `VISION_CLOUD=1`), `window` (close, minimize, maximize, left, right, split)
 - **Devices:** `open_site`, `open_on_laptop`, `open_on_phone`, `do_on_device`, `do_on_phone`, `read_phone_screen`, `send_link_to_laptop`, `send_link_to_phone`, `my_devices`, `play_video` (shows the top results and plays only the one you pick), `play_latest_video`, `youtube_link`
 - **Jobs and asking:** `run_task` (a team of role agents), `browse_in_background`, `do_pending_tasks`, `task_status`, `answer_approval`, `ask_user` (2 to 3 options or one short question)
 

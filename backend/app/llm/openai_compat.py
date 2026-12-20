@@ -22,6 +22,9 @@ class OpenAICompatible:
         self._base_url = base_url or None
         self._pilot, self._vision, self._timeout = pilot, vision, timeout
         self._client: AsyncOpenAI | None = None
+        self._retries = 2
+        if "generativelanguage.googleapis.com" in (base_url or ""):     # a busy Gemini model hung requests for 180 s
+            self._timeout, self._retries = min(timeout, 30), 0
         self._json_mode = True
         self._low_usage = name == "openai" and settings.openai_low_usage
 
@@ -38,7 +41,7 @@ class OpenAICompatible:
     def _get(self) -> AsyncOpenAI:
         if self._client is None:
             self._client = AsyncOpenAI(api_key=self._api_key, base_url=self._base_url, timeout=self._timeout,
-                                       max_retries=0 if self._low_usage else 2)
+                                       max_retries=0 if self._low_usage else self._retries)
         return self._client
 
     def _messages(self, prompt: Prompt, system_extra: str = "") -> list[dict]:

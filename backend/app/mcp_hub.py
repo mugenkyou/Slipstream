@@ -248,7 +248,7 @@ async def _send(server: str, real: str, args: dict, timeout: float) -> tuple[boo
         if kind == "text":
             parts.append(c.text)
         elif kind == "image":
-            parts.append("(a screenshot was taken; use the element list above to act)")
+            parts.append("(you cannot see this picture; call look_at_screen to see the screen)")
     text = "\n".join(parts).strip()
     failed = bool(getattr(r, "is_error", False) or getattr(r, "isError", False))
     if failed:
@@ -266,6 +266,18 @@ async def call(name: str, args: dict, timeout: float = 120) -> str:
     return text
 
 
+async def _controls() -> tuple | None:
+    """What the window in front shows right now, for telling whether an action changed it. None = could not read."""
+    try:
+        from .pc import pilot, windows
+        if not windows.available():
+            return None
+        snap = await windows.on_worker(windows.read)
+        return pilot._signature(snap) if snap.elements else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 async def _call_once(name: str, args: dict, timeout: float) -> str:
     if name not in _tools:
         return json.dumps({"status": "unavailable", "message": "PC control is restarting; try again in a moment."})
@@ -280,6 +292,8 @@ async def _call_once(name: str, args: dict, timeout: float) -> str:
     sid, cid, t0 = sessions.current_id(), db.new_id("call"), time.perf_counter()
     bus.publish("mcp.call", {"tool": name, "args": {k: str(v)[:200] for k, v in (args or {}).items()}, "call_id": cid,
                              "device": "desktop"}, actor="mcp", session_id=sid)
+    check = server == PC_SERVER and real.lower() in ("click", "type")
+    before = await _controls() if check else None
     try:
         if server == PC_SERVER and real not in _LOOK_ONLY:
             async with control.adrive():
@@ -290,8 +304,15 @@ async def _call_once(name: str, args: dict, timeout: float) -> str:
         ok, text = False, f"ERROR: {e}"
     if server == PC_SERVER:                       # a failed or timed-out action may still have acted
         _remember_screen(real, args, text if ok else "")
+    unconfirmed = False
+    if check and ok:                               # the same proof the Pilot asks for: did the window change?
+        await asyncio.sleep(0.5)
+        after = await _controls()
+        unconfirmed = before is None or after is None or before == after
+        if unconfirmed:
+            text += "\nNOT CONFIRMED: nothing visible changed. Do not say it was done; look again or say it could not be confirmed."
     text = redact(text)
     ms = round((time.perf_counter() - t0) * 1000)
-    bus.publish("mcp.result", {"tool": name, "call_id": cid, "ok": ok, "ms": ms, "result": text[:600]}, actor="mcp", session_id=sid)
+    bus.publish("mcp.result", {"tool": name, "call_id": cid, "ok": ok and not unconfirmed, "unconfirmed": unconfirmed, "ms": ms, "result": text[:600]}, actor="mcp", session_id=sid)
     (log.info if ok else log.warning)("pc tool %s %s in %d ms: %s", name, "ok" if ok else "FAILED", ms, text[:200].replace("\n", " "))
     return text

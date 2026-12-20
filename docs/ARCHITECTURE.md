@@ -108,7 +108,6 @@ folder does recovery and reminders (`instance_lock.py`).
 | [`email_client.py`](../backend/app/email_client.py) | Email over SMTP/IMAP (Gmail with an App Password works out of the box). |
 | [`browser_runtime.py`](../backend/app/browser_runtime.py) | Browser execution environments (PRD 5): a visible local Chromium, or an AWS Bedrock AgentCore managed |
 | [`browser_use_runner.py`](../backend/app/browser_use_runner.py) | Run Browser Use with a reusable Chromium process on the backend's machine. |
-| [`desktop.py`](../backend/app/desktop.py) | Desktop on your phone: live MJPEG stream of the laptop screen, plus optional tap-to-control. |
 
 ### Devices and surfaces
 

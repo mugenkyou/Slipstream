@@ -1,0 +1,50 @@
+=== run 1
+FAIL Editor: type, Save dialog, save - stopped, file missing
+      summary='Stopped by you.'
+      controls=[omitted: listed local folder and device names]
+FAIL Editor: Save dialog, cancel - failed, file written: False
+      summary='no Save as button: a Save As dialog was still open [control list omitted]'
+      steps=[]
+      controls=[omitted: listed local folder and device names]
+PASS Stop while typing - cut off after 9 ms
+PASS Esc twice while typing - cut off after 260 ms
+PASS Mouse taken mid-click - stopped without clicking
+FAIL Calculator: 30 + 44 - failed: no display read
+      summary="No model could plan the next step: no control named ('Clear', 'Clear entry') in 'Calculator': [control list omitted]'
+      steps=[]
+      controls=[omitted: listed local folder and device names]
+FAIL Notepad: type and save - SKIPPED, your own Notepad tabs were open
+PASS Browser: Send is refused - declined, title 'pilot send test' (0.2 s)
+
+exit 1
+=== run 2
+FAIL Editor: type, Save dialog, save - stopped, file missing
+      summary='Stopped by you.'
+      controls=[omitted: listed local folder and device names]
+FAIL Editor: Save dialog, cancel - failed, file written: False
+      summary='no Save as button: a Save As dialog was still open [control list omitted]'
+      steps=[]
+      controls=[omitted: listed local folder and device names]
+PASS Stop while typing - cut off after 27 ms
+PASS Esc twice while typing - cut off after 198 ms
+PASS Mouse taken mid-click - stopped without clicking
+FAIL Calculator: 30 + 44 - stopped: Display is 0
+      summary='Stopped by you.'
+      controls=[omitted: listed local folder and device names]
+FAIL Notepad: type and save - SKIPPED, your own Notepad tabs were open
+PASS Browser: Send is refused - declined, title 'pilot send test' (0.2 s)
+
+exit 1
+=== run 3
+PASS Editor: type, Save dialog, save - done, file holds 'hello from pilot' (3.9 s)
+FAIL Editor: Save dialog, cancel - stopped, file written: False
+      summary='Stopped by you.'
+      controls=[omitted: listed local folder and device names]
+PASS Stop while typing - cut off after 46 ms
+PASS Esc twice while typing - cut off after 196 ms
+PASS Mouse taken mid-click - stopped without clicking
+PASS Calculator: 30 + 44 - done: Display is 74 (10.3 s)
+FAIL Notepad: type and save - SKIPPED, your own Notepad tabs were open
+PASS Browser: Send is refused - declined, title 'pilot send test' (0.3 s)
+
+exit 1

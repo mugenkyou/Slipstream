@@ -11,4 +11,4 @@
 ## Facts
 - Platforms: Windows 10/11 (PC), Android (phone)
 - Install: `install.bat` (Python 3.11+)
-- Keys (optional): OpenAI, Sarvam, Tavily; pasted inside the app under You > API keys
+- Keys (optional): OpenAI, Sarvam, Tavily; pasted inside the app under Settings > AI and models

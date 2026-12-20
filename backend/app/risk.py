@@ -75,7 +75,7 @@ def _change(**kw) -> ToolMeta:
 TOOLS: dict[str, ToolMeta] = {
     **{n: _read() for n in ("my_devices", "pending_tasks", "about_me", "ask_memory", "whats_due", "session_recap",
                             "task_status", "recent_activity", "my_calendar", "read_inbox", "list_schedules",
-                            "read_phone_screen", "market_today", "groww_portfolio", "groww_price", "groww_orders")},
+                            "read_phone_screen", "look_at_screen", "market_today", "groww_portfolio", "groww_price", "groww_orders")},
     **{n: _read(transmits=True) for n in ("youtube_link", "search_web", "world_news", "read_page")},
     **{n: _open(transmits=True) for n in ("play_latest_video", "play_video", "nearby", "open_site", "open_on_phone",
                                           "send_link_to_laptop", "send_link_to_phone")},
@@ -83,7 +83,7 @@ TOOLS: dict[str, ToolMeta] = {
                                                           "do_on_phone", "run_task", "schedule_task",
                                                           "drive_pc_app")},
     **{n: _open() for n in ("do_pending_tasks", "summarize_inbox", "ask_user", "open_windows_side_by_side",
-                            "arrange_windows", "open_app")},
+                            "arrange_windows", "open_app", "window")},
     **{n: _change() for n in ("add_todo", "update_about_me", "answer_approval", "remember", "update_profile",
                               "update_memory", "add_reminder", "reschedule", "change_calendar_item", "cancel_schedule")},
     "message_someone": ToolMeta(risk_class=Risk.OUTBOUND, transmits=True, delegates=True, sink_gated=True),
@@ -138,11 +138,15 @@ def _secret_in(args: dict) -> bool:
 # ---- what a button or a key does -----------------------------------------------------------------------------------
 _HARMLESS = re.compile(r"\b(?:sort order|order by|in order|format painter|send to back|bring to front)\b", re.I)
 _FINANCIAL = re.compile(r"\b(?:buy|pay(?:ment)?|purchase|place order|order now|checkout|check out|transfer|withdraw|"
-                        r"deposit|donate|subscribe|book now|confirm booking)\b|भुगतान|చెల్లించ", re.I)
+                        r"deposit|donate|subscribe|book now|confirm booking|pagar|payer|bezahlen|comprar)\b|भुगतान|చెల్లించ|支付|购买", re.I)
 _DESTRUCTIVE = re.compile(r"\b(?:delete|remove|erase|format|uninstall|install|empty recycle|reset|sign ?out|log ?out|"
-                          r"shut ?down|restart|turn off|discard|wipe)\b|^close(?: tab| window)?$", re.I)
+                          r"shut ?down|restart|turn off|discard|wipe|"
+                          r"trash|eliminar|borrar|supprimer|löschen|excluir|elimina)\b|^close(?: tab| window)?$"
+                          r"|हटाए|हटाएं|मिटा|తొలగించ|删除|削除", re.I)
 _OUTBOUND = re.compile(r"\b(?:send|post|publish|submit|reply|tweet|comment|share|confirm|accept|agree|allow|grant|"
-                       r"call|book|order|yes|approve|apply|sign ?up|register|unsubscribe)\b|भेज|పంపు", re.I)
+                       r"call|book|order|yes|approve|apply|sign ?up|register|unsubscribe|paper ?(?:plane|airplane)|enviar|envoyer|senden|invia)\b"
+                       r"|भेज|పంపు|发送|送信", re.I)
+_YES_BUTTONS = {"ok", "continue", "proceed"}
 _SEARCH_BOX = re.compile(r"search|address|find|filter|url|go to", re.I)
 _CHAT_BOX = re.compile(r"messag|chat|reply|comment|compose|post|tweet|send", re.I)
 _TEXT_BOXES = {"edit", "document", "combo box", "combobox"}
@@ -215,6 +219,9 @@ class Element:
     window: str
     password: bool = False
     focused: bool = False
+    value: str | None = None          # what a field or list shows; None = not readable
+    enabled: bool = True
+    checked: bool | None = None       # checkbox, radio, toggle, tab
 
 
 class Screen:
@@ -299,7 +306,10 @@ def classify_pc(real: str, args: dict, screen: Screen) -> Classification:
         el = screen.at(args.get("label"), args.get("loc"))
         if el is None:
             return out(Risk.OUTBOUND, "the click target is not a known element", known=False)
-        return _worst("pc_click", [label_risk(el.name, el.type)])
+        found = [label_risk(el.name, el.type)]
+        if el.name.strip().lower() in _YES_BUTTONS:          # "OK" means whatever its dialog is asking
+            found.append(label_risk(el.window))
+        return _worst("pc_click", found)
     if real == "Type":
         el = screen.at(args.get("label"), args.get("loc"))
         if el and (el.password or credential_field(el.name)):

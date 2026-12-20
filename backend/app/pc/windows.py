@@ -13,11 +13,14 @@ from dataclasses import dataclass
 from .. import risk, win_input
 from . import control
 
-_PROPS = (30005, 30003, 30001, 30022, 30019, 30008)     # name, type, rectangle, offscreen, is-password, has-focus
+# name, type, rectangle, offscreen, is-password, has-focus, enabled, then (supported?, value) for Value, Toggle, Selection
+_PROPS = (30005, 30003, 30001, 30022, 30019, 30008, 30010, 30043, 30045, 30041, 30086, 30036, 30079)
+_VALUED = {"EditControl", "DocumentControl", "ComboBoxControl"}
 _KEEP = {"ButtonControl", "CheckBoxControl", "ComboBoxControl", "DocumentControl", "EditControl", "HyperlinkControl",
          "ListItemControl", "MenuItemControl", "RadioButtonControl", "SplitButtonControl", "TabItemControl",
          "TreeItemControl", "DataItemControl", "SliderControl", "SpinnerControl", "TextControl"}
 MAX_ELEMENTS = 150
+MAX_WALK = 500
 _worker: ThreadPoolExecutor | None = None
 _com = []
 
@@ -27,6 +30,7 @@ class Snapshot:
     hwnd: int
     window: str
     elements: list[risk.Element]
+    hidden: int = 0                  # controls read but left out, so the planner never assumes it saw everything
 
 
 def available() -> bool:
@@ -90,7 +94,7 @@ def read(hwnd: int = 0) -> Snapshot:
     found: list[risk.Element] = []
     try:                                                  # a window closing mid-read raises: keep what was read
         stack = [win.Element.BuildUpdatedCache(req)]
-        while stack and len(found) < MAX_ELEMENTS:
+        while stack and len(found) < MAX_WALK:
             e = stack.pop()
             kind = U.ControlTypeNames.get(e.CachedControlType, "")
             r = e.CachedBoundingRectangle
@@ -99,14 +103,27 @@ def read(hwnd: int = 0) -> Snapshot:
             visible = r.right > r.left and r.bottom > r.top and box.left <= x <= box.right and box.top <= y <= box.bottom
             if visible and kind in _KEEP and (name or kind in ("EditControl", "DocumentControl", "ButtonControl")):
                 password = bool(e.GetCachedPropertyValue(30019))
+                prop = e.GetCachedPropertyValue
+                value = str(prop(30045) or "")[:200] if kind in _VALUED and not password and prop(30043) else None
+                checked = bool(prop(30086) == 1) if prop(30041) else bool(prop(30079)) if prop(30036) else None
                 found.append(risk.Element(x, y, kind.removesuffix("Control").lower(), name, title, password,
-                                          bool(e.GetCachedPropertyValue(30008))))
+                                          bool(prop(30008)), value, bool(prop(30010)), checked))
             kids = e.GetCachedChildren()
             if kids:
                 stack += [kids.GetElement(i) for i in range(kids.Length - 1, -1, -1)]
     except Exception:  # noqa: BLE001 - a partial reading is still a reading
         pass
-    return Snapshot(hwnd, title, found)
+    kept = trim(found, MAX_ELEMENTS)
+    return Snapshot(hwnd, title, kept, len(found) - len(kept))
+
+
+def trim(found: list, limit: int) -> list:
+    """At most `limit`, in screen order. Plain text goes first: a control is worth more than a paragraph."""
+    extra = len(found) - limit
+    if extra <= 0:
+        return found
+    drop = set([i for i in range(len(found) - 1, -1, -1) if found[i].type == "text"][:extra])
+    return [e for i, e in enumerate(found) if i not in drop][:limit]
 
 
 def _on_top(hwnd: int, x: int, y: int) -> bool:
@@ -137,7 +154,7 @@ def type_text(hwnd: int, text: str) -> None:
     with control.drive():
         if not win_input.focus(hwnd):
             raise RuntimeError("Windows did not bring that window to the front")
-        win_input.type_text(text)
+        win_input.type_text(text, hwnd)
 
 
 def press(hwnd: int, combo: str) -> None:
