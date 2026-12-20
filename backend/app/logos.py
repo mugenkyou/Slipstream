@@ -92,11 +92,12 @@ def _normalise(raw: bytes) -> bytes | None:
 
 async def fetch(domain: str) -> bytes | None:
     base = await __import__("asyncio").to_thread(webintel.safe_url, f"https://{domain}")
-    async with httpx.AsyncClient(timeout=6, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 SlipstreamIcon"}) as c:
+    async with httpx.AsyncClient(timeout=6, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 SlipstreamIcon"},
+                                 event_hooks=webintel.PUBLIC_ONLY) as c:
         for path in ("/favicon.ico", "/apple-touch-icon.png"):
             try:
                 r = await c.get(base.rstrip("/") + path)
-            except httpx.HTTPError:
+            except (httpx.HTTPError, ValueError):
                 continue
             if r.status_code == 200 and 100 < len(r.content) <= MAX_BYTES:
                 png = _normalise(r.content)

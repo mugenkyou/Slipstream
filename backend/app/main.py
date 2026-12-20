@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel, Field
 
-from .origin_guard import OriginGuard
+from .origin_guard import OriginGuard, HideToken, token_ok
 from . import desktop_app
 from . import approvals, browser_runtime, browser_use_runner, context_ingest, db, keystore, slipstream, memory, seed, voice
 from .config import REPO_DIR, settings
@@ -129,7 +129,7 @@ except Exception as _e:  # backend still works without MCP
 @app.middleware("http")
 async def require_mcp_token(request: Request, call_next):
     if request.url.path == "/mcp" or request.url.path.startswith("/mcp/"):
-        if settings.app_token and request.headers.get("x-equal-token") != settings.app_token:
+        if settings.app_token and not token_ok(request.headers.get("x-equal-token")):
             return Response(status_code=401)
         from . import devices
         with devices.request_device(request.headers.get("x-equal-device", "")):
@@ -141,7 +141,7 @@ def auth(request: Request) -> None:
     if not settings.app_token:
         return
     token = request.headers.get("x-equal-token") or request.query_params.get("token")
-    if token != settings.app_token:
+    if not token_ok(token):
         raise HTTPException(401, "invalid or missing device token")
     from . import clients
     clients.touch(request)                      # remember which device used the token (see the You page)
@@ -762,7 +762,7 @@ def voice_token(request: Request, device: str = "desktop"):
 @app.websocket(f"{API}/stream")
 async def stream(ws: WebSocket, token: str | None = Query(None), task_id: str | None = Query(None),
                  after: int = Query(0)):
-    if settings.app_token and token != settings.app_token:
+    if settings.app_token and not token_ok(token):
         await ws.close(code=4401)
         return
     await ws.accept()
@@ -1422,6 +1422,8 @@ def run() -> None:
     # loop="none": keep asyncio's default loop (Proactor on Windows) so Playwright can spawn the browser.
     server = uvicorn.Server(uvicorn.Config(app, host=settings.host, port=settings.port, loop="none", ws="websockets",
                                           timeout_graceful_shutdown=5))
+    for name in ("uvicorn.access", "uvicorn.error"):
+        logging.getLogger(name).addFilter(HideToken())
     desktop_app.server = server
     desktop_app.adopt_existing_install()
     os.environ["SLIPSTREAM_SERVING"] = "1"

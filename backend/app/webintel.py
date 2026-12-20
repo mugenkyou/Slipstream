@@ -130,9 +130,17 @@ def safe_url(url: str) -> str:
         raise ValueError("That address doesn't resolve.") from e
     for info in infos:
         ip = ipaddress.ip_address(info[4][0])
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+        if not ip.is_global or ip.is_multicast:      # private, loopback, link-local, carrier NAT, reserved
             raise ValueError("That link points inside your own network, so I won't open it.")
     return u.geturl()
+
+
+async def check_hop(request: httpx.Request) -> None:
+    """An httpx request hook: it runs for every redirect too, so a public page cannot bounce us into the local network."""
+    await asyncio.to_thread(safe_url, str(request.url))
+
+
+PUBLIC_ONLY = {"request": [check_hop]}
 
 
 async def read(url: str) -> dict:
@@ -151,12 +159,13 @@ async def read(url: str) -> dict:
         except httpx.HTTPError as e:
             log.warning("Tavily extract failed: %s", type(e).__name__)
     try:                                           # fallback: fetch it ourselves and strip the markup
-        async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 SlipstreamReader"}) as c:
+        async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 SlipstreamReader"},
+                                     event_hooks=PUBLIC_ONLY) as c:
             r = await c.get(url)
         r.raise_for_status()
         html = re.sub(r"(?is)<(script|style|noscript|svg).*?</\1>", " ", r.text)
         text = re.sub(r"(?s)<[^>]+>", " ", html)
         return {"provider": "fallback", "url": url, "source": _domain(url), "text": _clip(text, PAGE_CHARS)}
-    except httpx.HTTPError as e:
+    except (httpx.HTTPError, ValueError) as e:
         return {"provider": "none", "url": url, "source": _domain(url), "text": "",
                 "error": f"Couldn't open that page ({type(e).__name__})."}

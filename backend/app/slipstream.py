@@ -3,6 +3,7 @@
 import os
 import subprocess
 import time
+from urllib.parse import urlsplit
 
 from . import db
 from .config import REPO_DIR
@@ -82,6 +83,9 @@ def open_url(url: str) -> bool:
     """Open a link on the user's PC. On this PC's own backend that is the local browser; on a hosted server the link goes to
     Slipstream bar, which picks it up on its next heartbeat (within a second) and opens it on the PC."""
     import sys
+    link = urlsplit(url)                          # the model supplies these: Windows would run a file path as a program
+    if link.scheme not in ("http", "https") or not link.hostname:
+        return False
     if sys.platform == "win32":                   # already open on this PC: bring that window up instead of opening it again
         try:
             from . import windows_layout

@@ -87,7 +87,9 @@ async def search(client: httpx.AsyncClient, q: str) -> list[dict]:
 
 
 async def fetch_text(client: httpx.AsyncClient, url: str, limit: int = 5000) -> str:
-    r = await client.get(url, headers={"User-Agent": UA}, follow_redirects=True, timeout=12)
+    from ..webintel import PUBLIC_ONLY          # search results are untrusted links: public addresses only, redirects too
+    async with httpx.AsyncClient(timeout=12, follow_redirects=True, event_hooks=PUBLIC_ONLY) as page:
+        r = await page.get(url, headers={"User-Agent": UA})
     r.raise_for_status()
     if "html" not in r.headers.get("content-type", "html"):
         return ""

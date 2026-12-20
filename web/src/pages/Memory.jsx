@@ -20,7 +20,7 @@ function Ask() {
     <div>
       <form className="askbox" onSubmit={submit}>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask your memory — “Rent entha Raj uncle ki?”" aria-label="Ask your memory" />
-        <button className="chip primary" disabled={busy}>{busy ? "…" : "Ask"}</button>
+        <button className="chip primary" disabled={busy || !q.trim()}>{busy ? "…" : "Ask"}</button>
       </form>
       {out && (
         <section className="answer">

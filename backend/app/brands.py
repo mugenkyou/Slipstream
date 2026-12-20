@@ -152,8 +152,8 @@ def step_info(tool: str, args: dict | None) -> dict:
     args = args if isinstance(args, dict) else {}
     template, brand = TOOLS.get(tool, (tool.replace("_", " ").capitalize(), None))
     fill = {**{k: str(v) for k, v in args.items()},          # any argument can be named in a label ({label}, {which})
-            "site": args.get("site") or "the site", "channel": args.get("channel") or "YouTube", "who": args.get("who") or "them", "app": str(args.get("app") or "the app").strip() or "the app",
-            "site": _site(str(args.get("url") or "")) or "a page", "device": args.get("device") or "device"}
+            "channel": args.get("channel") or "YouTube", "who": args.get("who") or "them", "app": str(args.get("app") or "the app").strip() or "the app",
+            "site": args.get("site") or _site(str(args.get("url") or "")) or "a page", "device": args.get("device") or "device"}
     try:
         label = template.format(**fill)
     except (KeyError, IndexError):

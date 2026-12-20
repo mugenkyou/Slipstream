@@ -6,14 +6,33 @@ local names: localhost, an IP address, a name without a dot, .local/.lan, or PUB
 Apps that are not browsers (Android service, voice agent, curl) send no Origin and are unaffected."""
 from __future__ import annotations
 
+import hmac
 import ipaddress
+import logging
+import re
 from urllib.parse import urlsplit
 
 from .config import settings
 
+_TOKEN = re.compile(r"([?&]token=)[^&\s\"']+")
 _LOOPBACK = {"localhost", "127.0.0.1", "::1"}
 # The Android floating head loads its page under this name. It is Google's reserved WebView domain: no website has it.
 _ANDROID_ASSETS = "https://appassets.androidplatform.net"
+
+
+def token_ok(given: str | None) -> bool:
+    """Compare in constant time, so the token cannot be guessed from how long a refusal takes."""
+    return hmac.compare_digest((given or "").encode(), settings.app_token.encode())
+
+
+class HideToken(logging.Filter):
+    """Keep ?token=... out of the request log (WebSockets and downloads have to carry it in the address)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(_TOKEN.sub(r"\1***", a) if isinstance(a, str) else a for a in record.args)
+        record.msg = _TOKEN.sub(r"\1***", record.msg) if isinstance(record.msg, str) else record.msg
+        return True
 
 
 def _name(netloc: str) -> str:
