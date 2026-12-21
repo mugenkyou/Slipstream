@@ -348,3 +348,40 @@ def test_a_window_that_cannot_be_read_ends_the_run_cleanly(monkeypatch):
     monkeypatch.setattr(settings, "pilot_settle_s", 0)
     out = asyncio.run(pilot.run("goal", "task_p", observe=observe))
     assert out["status"] == "failed" and "did not respond" in out["summary"]
+
+
+def test_focus_lost_partway_through_typing_is_not_reported_as_unsent(monkeypatch):
+    from app import win_input
+    batches, looks = [], []
+
+    async def inline(fn, *args):
+        return fn(*args)
+
+    def type_text(hwnd, text, target=None):
+        batches.append(text)
+        windows.require_focus(hwnd, target)                     # the guard between batches, now failing
+
+    async def observe():
+        return windows.Snapshot(1, NOTE.window, [NOTE])
+
+    async def brain(system, user):
+        looks.append(1)
+        return pilot.Moves(actions=[A(action="type", n=0, text="milk")])
+
+    async def authorize(c, args, **kw):
+        return args
+
+    class NoFocus:
+        def GetForegroundWindow(self):
+            return 2
+
+    monkeypatch.setattr(win_input, "user32", NoFocus(), raising=False)
+    monkeypatch.setattr(windows, "on_worker", inline)
+    monkeypatch.setattr(windows, "click", lambda *a: "pointer")
+    real = windows.require_focus
+    monkeypatch.setattr(windows, "require_focus", lambda hwnd, target, wait=0.0: None if wait else real(hwnd, target))
+    monkeypatch.setattr(windows, "type_text", type_text)
+    monkeypatch.setattr(risk, "authorize", authorize)
+    monkeypatch.setattr(settings, "pilot_settle_s", 0)
+    out = asyncio.run(pilot.run("write milk", "task_p", observe=observe, brain=brain))
+    assert out["status"] == "unverified" and len(batches) == 1 and len(looks) == 1

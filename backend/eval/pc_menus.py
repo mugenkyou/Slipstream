@@ -17,6 +17,7 @@ from app import risk, windows_layout                            # noqa: E402
 from app.pc import control, pilot, windows                      # noqa: E402
 
 A, TITLE, results = pilot.Action, "slipstream live check", []
+FRONT = False               # True: let the Pilot pick the front window, as a real request does
 
 
 async def authorize(c, args, **kw):
@@ -70,7 +71,7 @@ async def drive(hwnd, goal, *steps):
 
     async def observe():
         nonlocal view
-        view = await windows.on_worker(windows.read, hwnd)
+        view = await windows.on_worker(windows.read, 0 if FRONT else hwnd)
         return view
 
     async def brain(system, user):
@@ -167,6 +168,13 @@ async def main():
                     ("right_click", "Budget row"), ("click", "Rename row"))
     await menu_case("double click", "double click notes.txt to open it", ["open", "notes.txt"],
                     ("double_click", "notes.txt"))
+    global FRONT
+    FRONT = True
+    await menu_case("native menu, front window", "click File then Export report", ["export"],
+                    ("click", "File"), ("click", "Export report"))
+    await menu_case("context menu, front window", "right click Budget row and rename it", ["rename"],
+                    ("right_click", "Budget row"), ("click", "Rename row"))
+    FRONT = False
     for body in (stop_typing, stop_clicking, covered, window_commands):
         await with_app(body)
     print(f"{sum(results)}/{len(results)} passed")

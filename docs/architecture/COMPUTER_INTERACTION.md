@@ -23,7 +23,7 @@ A snapshot stores the window handle and title, observation time, owner for a res
 
 For a physical click, UIA bounds are screen pixels. The hit must belong to the exact root, except that menu items and dropdown items may sit in a popup of the same app (the element at the point must still match; a dialog locks its owner and never passes). The Pilot can click, right-click and double-click.
 
-A target refused before any input (covered, changed, no focus, window unreadable) raises `NotSent`: the Pilot looks again and replans, gives up after three, and never accepts `done` while the last input was refused. When the app's own non-activating popup (autofill, suggestions) covers a text field, the field is focused through UI Automation without a click.
+A target refused before any input (covered, changed, window not brought forward or unreadable) raises `NotSent`: the Pilot looks again and replans, gives up after three, and never accepts `done` while the last input was refused. When the app's own non-activating popup (autofill, suggestions) covers a text field, the field is focused through UI Automation without a click.
 
 The hit rule For visual input, image scaling and the signed origin are applied before checking a small live patch against the original capture. A risky visual target must also retain the same name and remain within eight pixels on the approval reread. Pixel drift can cause a conservative refusal. The model does not get a new screenshot for ordinary UIA actions.
 

@@ -265,7 +265,7 @@ async def run(goal: str, task_id: str, *, on_step=None, observe=None, brain=None
         if needs_edit_check and a.action not in ("wait", "scroll"):
             return finish("unverified", "I couldn't verify the edit. I stopped before the next input.")
         el = screen.at(a.n) if a.n is not None else None
-        if a.action == "type" and el and not el.value:
+        if a.action == "type" and el and el.value == "":
             a = a.model_copy(update={"replace": False})
         replacing = (a.action == "type" and a.replace) or (a.action == "key" and risk.normalize_combo(a.text) == "ctrl+a")
         if replacing and not re.search(r"\b(replace|overwrite|change|clear|instead|rename|set|select all)\b", goal, re.I):

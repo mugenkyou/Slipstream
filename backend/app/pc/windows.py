@@ -202,13 +202,14 @@ def _matches(node, target):
 
 
 def require_focus(hwnd, target, wait: float = 0.0):
-    """`wait` covers the moment between a click and the app moving focus."""
+    """`wait` covers the moment between a click and the app moving focus. Not `NotSent`: a click, and between batches
+    some of the text, may already have reached the app."""
     import uiautomation as auto
     end = time.monotonic() + wait
     while win_input.user32.GetForegroundWindow() != hwnd or not _matches(auto.GetFocusedControl(), target):
         control.check()
         if time.monotonic() >= end:
-            raise NotSent("The intended field does not have focus")
+            raise RuntimeError("The intended field does not have focus")
         time.sleep(0.05)
 
 
