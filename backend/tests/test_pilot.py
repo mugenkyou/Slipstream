@@ -237,3 +237,114 @@ def test_a_field_is_only_cleared_when_asked(monkeypatch, replace_it, selected):
     snap = windows.Snapshot(1, "Editor", [E(1, 1, "edit", "Body", "Editor", value="my notes")])
     asyncio.run(pilot._perform(A(action="type", n=0, text="one more line", replace=replace_it), snap))
     assert (("press", "ctrl+a") in keys) is selected
+
+
+def test_a_refused_click_that_sent_nothing_is_looked_at_again(monkeypatch):
+    tries = []
+
+    async def brain(system, user):
+        return pilot.Moves(actions=[A(action="type", n=0, text="milk")] if len(tries) < 2 else DONE)
+
+    async def perform(a, snap):
+        tries.append(a.action)
+        if len(tries) == 1:
+            raise windows.NotSent("another window is covering that spot")
+        screen[0] = replace(NOTE, value="milk")
+        return "typed"
+
+    screen = [NOTE]
+
+    async def observe():
+        return windows.Snapshot(1, NOTE.window, [screen[0]])
+
+    async def authorize(c, args, **kw):
+        return args
+
+    monkeypatch.setattr(risk, "authorize", authorize)
+    monkeypatch.setattr(settings, "pilot_settle_s", 0)
+    out = asyncio.run(pilot.run("write milk", "task_p", observe=observe, brain=brain, perform=perform))
+    assert out["status"] == "done" and len(tries) == 2 and len(out["records"]) == 1
+
+
+def test_a_target_that_stays_blocked_ends_with_the_reason_and_no_record(monkeypatch):
+    async def observe():
+        return windows.Snapshot(1, NOTE.window, [NOTE])
+
+    async def brain(system, user):
+        return pilot.Moves(actions=[A(action="type", n=0, text="milk")])
+
+    async def perform(a, snap):
+        raise windows.NotSent("another window is covering that spot")
+
+    async def authorize(c, args, **kw):
+        return args
+
+    monkeypatch.setattr(risk, "authorize", authorize)
+    monkeypatch.setattr(settings, "pilot_settle_s", 0)
+    out = asyncio.run(pilot.run("write milk", "task_p", observe=observe, brain=brain, perform=perform))
+    assert out["status"] == "failed" and "covering" in out["summary"] and not out["records"]
+
+
+@pytest.mark.parametrize("popup", [True, False])
+def test_typing_under_the_apps_own_popup_focuses_without_clicking(monkeypatch, popup):
+    calls = []
+
+    async def inline(fn, *args):
+        return fn(*args)
+
+    def click(*a):
+        raise windows.NotSent("another window is covering that spot")
+
+    def focus_field(*a):
+        if not popup:
+            raise windows.NotSent("another window is covering that spot")
+        calls.append("focus")
+
+    monkeypatch.setattr(windows, "on_worker", inline)
+    monkeypatch.setattr(windows, "click", click)
+    monkeypatch.setattr(windows, "focus_field", focus_field)
+    monkeypatch.setattr(windows, "require_focus", lambda *a: None)
+    monkeypatch.setattr(windows, "type_text", lambda *a: calls.append("type"))
+    act = pilot._perform(A(action="type", n=0, text="milk"), windows.Snapshot(1, NOTE.window, [NOTE]))
+    if popup:
+        asyncio.run(act)
+        assert calls == ["focus", "type"]
+    else:
+        with pytest.raises(windows.NotSent):
+            asyncio.run(act)
+        assert calls == []
+
+
+def test_done_is_not_accepted_when_the_last_input_was_refused(monkeypatch):
+    button = E(1, 1, "button", "Save", "App")
+    script = iter([A(action="key", text="ctrl+s"), A(action="click", n=0), A(action="done", text="saved")])
+    screens = [[button]]
+
+    async def observe():
+        return windows.Snapshot(1, "App", list(screens[0]))
+
+    async def brain(system, user):
+        return pilot.Moves(actions=[next(script)])
+
+    async def perform(a, snap):
+        if a.action == "click":
+            raise windows.NotSent("another window is covering that spot")
+        screens[0] = [button, E(2, 2, "text", "Saved", "App")]
+        return "pressed"
+
+    async def authorize(c, args, **kw):
+        return args
+
+    monkeypatch.setattr(risk, "authorize", authorize)
+    monkeypatch.setattr(settings, "pilot_settle_s", 0)
+    out = asyncio.run(pilot.run("save it", "task_p", observe=observe, brain=brain, perform=perform))
+    assert out["status"] == "failed" and "not sent" in out["summary"]
+
+
+def test_a_window_that_cannot_be_read_ends_the_run_cleanly(monkeypatch):
+    async def observe():
+        raise ValueError("UI Automation: the element is gone")            # COMError is a plain Exception too
+
+    monkeypatch.setattr(settings, "pilot_settle_s", 0)
+    out = asyncio.run(pilot.run("goal", "task_p", observe=observe))
+    assert out["status"] == "failed" and "did not respond" in out["summary"]

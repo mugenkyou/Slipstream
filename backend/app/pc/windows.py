@@ -42,6 +42,10 @@ class Snapshot:
     dpi: int = 0
 
 
+class NotSent(RuntimeError):
+    """Refused before any input reached the app, so looking again and replanning is safe."""
+
+
 def available() -> bool:
     if sys.platform != "win32":
         return False
@@ -114,7 +118,7 @@ def read(hwnd: int = 0, query: str = "") -> Snapshot:
             if visible and kind in _KEEP and (name or kind in ("EditControl", "DocumentControl", "ButtonControl")):
                 password = bool(e.GetCachedPropertyValue(30019))
                 prop = e.GetCachedPropertyValue
-                value = str(prop(30045) or "")[:200] if kind in _VALUED and not password and prop(30043) else None
+                value = str(prop(30045) or "")[:20000] if kind in _VALUED and not password and prop(30043) else None
                 checked = bool(prop(30086) == 1) if prop(30041) else bool(prop(30079)) if prop(30036) else None
                 found.append(risk.Element(x, y, kind.removesuffix("Control").lower(), name, title, password,
                                           bool(prop(30008)), value, bool(prop(30010)), checked, str(prop(30011) or ""),
@@ -157,14 +161,19 @@ def trim(found: list, limit: int, query: str = "") -> list:
 
 
 def _owned_choice(user32, hwnd, root, target):
-    """A dropdown may create its own native popup above its parent."""
-    if not root or not target or target.type != "listitem" or not target.name:
+    """Dropdowns and menus draw their items in their own popup above the parent. The caller still has to find exactly
+    this item at the point; a dialog of the app locks its owner, so it never passes."""
+    if not root or not target or target.type not in ("listitem", "menuitem") or not target.name:
         return False
     import ctypes
     pid, owner_pid = ctypes.c_ulong(), ctypes.c_ulong()
     user32.GetWindowThreadProcessId(root, ctypes.byref(pid))
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner_pid))
-    return bool(pid.value and pid.value == owner_pid.value and user32.GetWindow(root, 4) == hwnd)
+    if not pid.value or pid.value != owner_pid.value:
+        return False
+    if target.type == "listitem":
+        return user32.GetWindow(root, 4) == hwnd
+    return bool(user32.IsWindowEnabled(hwnd))
 
 
 def _on_top(hwnd: int, x: int, y: int, target=None) -> bool:
@@ -192,13 +201,68 @@ def _matches(node, target):
             and r.left <= target.x < r.right and r.top <= target.y < r.bottom)
 
 
-def require_focus(hwnd, target):
+def require_focus(hwnd, target, wait: float = 0.0):
+    """`wait` covers the moment between a click and the app moving focus."""
     import uiautomation as auto
-    if win_input.user32.GetForegroundWindow() != hwnd or not _matches(auto.GetFocusedControl(), target):
-        raise RuntimeError("The intended field does not have focus")
+    end = time.monotonic() + wait
+    while win_input.user32.GetForegroundWindow() != hwnd or not _matches(auto.GetFocusedControl(), target):
+        control.check()
+        if time.monotonic() >= end:
+            raise NotSent("The intended field does not have focus")
+        time.sleep(0.05)
 
 
-def click(hwnd: int, x: int, y: int, target=None) -> str:
+def _live(hwnd, target) -> list:
+    """The controls in `hwnd` that are exactly `target` right now, found by name, not by screen point."""
+    import uiautomation as auto
+    from uiautomation import uiautomation as provider
+    iu = provider._AutomationClient.instance().IUIAutomation
+    hits = auto.ControlFromHandle(hwnd).Element.FindAll(4, iu.CreatePropertyCondition(30005, target.name))
+    if hits.Length > 16:
+        return []
+    choices = [auto.Control.CreateControlFromElement(hits.GetElement(i)) for i in range(hits.Length)]
+    return [c for c in choices if _matches(c, target)]
+
+
+def _under_own_popup(hwnd: int, x: int, y: int) -> bool:
+    """Is the point covered by a suggestion list or tooltip of this same window? Those never take focus;
+    a dialog does, and locks its owner."""
+    import ctypes
+    from ctypes import wintypes
+
+    from ..screen_click import _Physical
+    user32 = ctypes.WinDLL("user32")
+    user32.WindowFromPoint.argtypes, user32.WindowFromPoint.restype = [wintypes.POINT], wintypes.HWND
+    user32.GetAncestor.restype = user32.GetWindow.restype = wintypes.HWND
+    with _Physical():
+        hit = user32.WindowFromPoint(wintypes.POINT(x, y))
+    root = user32.GetAncestor(wintypes.HWND(hit), 2) if hit else None
+    return bool(root and root != hwnd and user32.GetWindow(wintypes.HWND(root), 4) == hwnd
+                and user32.GetWindowLongW(wintypes.HWND(root), -20) & 0x08000000       # WS_EX_NOACTIVATE
+                and user32.IsWindowEnabled(wintypes.HWND(hwnd)))
+
+
+def focus_field(hwnd: int, target) -> None:
+    """Focus a field without clicking, for when the app's own popup lies over it."""
+    with control.drive():
+        if not win_input.focus(hwnd) or not _under_own_popup(hwnd, target.x, target.y):
+            raise NotSent("another window is covering that spot")
+        found = _live(hwnd, target)
+        if len(found) != 1:
+            raise NotSent("The covered field could not be identified")
+        control.check()
+        found[0].SetFocus()
+
+
+def click(hwnd: int, x: int, y: int, target=None, right: bool = False, times: int = 1) -> str:
+    """Every RuntimeError from here is raised before the button goes down."""
+    try:
+        return _click(hwnd, x, y, target, right, times)
+    except RuntimeError as exc:
+        raise NotSent(str(exc)) from exc
+
+
+def _click(hwnd: int, x: int, y: int, target, right: bool, times: int) -> str:
     from ..screen_click import _glide_click
     with control.drive():
         if not win_input.focus(hwnd):
@@ -215,14 +279,9 @@ def click(hwnd: int, x: int, y: int, target=None) -> str:
                     and node.FrameworkId == "Chrome" and not _on_top(hwnd, x, y)):
                 # Chromium exposes popup items under the document but returns the
                 # document for point hits. Resolve one exact live item at that point.
-                from uiautomation import uiautomation as provider
-                iu = provider._AutomationClient.instance().IUIAutomation
-                hits = auto.ControlFromHandle(hwnd).Element.FindAll(4, iu.CreatePropertyCondition(30005, target.name))
-                if hits.Length <= 16:
-                    choices = [auto.Control.CreateControlFromElement(hits.GetElement(i)) for i in range(hits.Length)]
-                    matched = [choice for choice in choices if _matches(choice, target)]
-                    if len(matched) == 1 and _on_top(hwnd, x, y, target):
-                        return matched[0]
+                matched = _live(hwnd, target)
+                if len(matched) == 1 and _on_top(hwnd, x, y, target):
+                    return matched[0]
             for _ in range(4):  # a nested label may receive the hit
                 if _matches(node, target):
                     return node
@@ -234,13 +293,13 @@ def click(hwnd: int, x: int, y: int, target=None) -> str:
         node = validate()
         # WinForms Invoke can synchronously wait for a modal dialog to close, wedging
         # the only UIA worker that could read it. Use the pointer for native controls.
-        if node is not None and target.type == "button" and node.FrameworkId == "Chrome":
+        if not right and times == 1 and node is not None and target.type == "button" and node.FrameworkId == "Chrome":
             pattern = node.GetInvokePattern()
             if pattern is not None:
                 control.check()
                 pattern.Invoke(waitTime=0)
                 return "invoke"
-        _glide_click(x, y, validate=validate)
+        _glide_click(x, y, validate=validate, right=right, times=times)
         return "pointer"
 
 

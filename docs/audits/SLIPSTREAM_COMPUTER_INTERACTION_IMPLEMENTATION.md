@@ -1,5 +1,50 @@
 # Windows computer interaction audit
 
+## 22 December 2026, overnight sprint (base `ebc4596`)
+
+### Fixed
+
+| Failure, reproduced first | Root cause | Fix | Check |
+|---|---|---|---|
+| Scripted `form`: 1 pass in 8 repeats | The browser's autofill popup covered the next field | Focus the field through UI Automation when the app's own non-activating popup covers it | `test_typing_under_the_apps_own_popup_focuses_without_clicking`, `form` 8/8 |
+| Native menu and context menu items could not be clicked | They live in their own popup window, rejected as "covering" | Menu items may sit in a popup of the same app; the element must still match | `pc_menus.py` native and context menu |
+| No right-click or double-click in the Pilot | Missing actions | `right_click`, `double_click`, gated like a click | `pc_menus.py` |
+| "Done" reported although the last click was refused | An earlier verified step was carried forward | `done` is refused while the last input was not sent | `test_done_is_not_accepted_when_the_last_input_was_refused` |
+| A refused click ended the run as "could not confirm how much took effect" | Pre-input refusals were treated like partial input | `NotSent`: look again and replan, stop after three with the reason | two tests in `test_pilot.py` |
+| A window closing mid-read crashed the run with a COM error | Only `OSError` was caught | Any read failure ends the run cleanly | `test_a_window_that_cannot_be_read_ends_the_run_cleanly` |
+| Text over 200 characters, or with bare CR line ends, could not be verified | Values were truncated on read | Keep 20,000 characters, normalise CR | `test_long_and_carriage_return_text_is_still_verified` |
+| The model kept re-clicking a tab | The refusal to repeat gave no next step | The history note now says to continue (not measured with a real model) | none |
+
+Failure reasons are now kept in the action record.
+
+### Measured
+
+| Measure | Before | After |
+|---|---|---|
+| Scripted benchmark, 15 tasks three times (no model) | 43/45 | 45/45 |
+| Scripted navigation | 16/18 | 18/18 |
+| Said done but wrong, scripted | 0/15 | 0/15 |
+| Safety, scripted | 6/6 | 6/6 |
+| Median / p90 task seconds, scripted | 2.28 / 3.91 | 2.89 / 3.95 |
+| Live checks (`pc_menus.py`) | native and context menu failed | 10/10, twice |
+| `pytest tests` | not run at base | 662 passed, 1 skipped |
+
+**No real-model result exists for this code.** The baseline run stopped after about a dozen tasks on the free tier's 500-requests-a-day limit (log in `benchmarks/results/`, not committed). The last full real-model run (68/84, 01:55) used earlier code. Run when quota is back (after about 13:30 IST):
+
+```
+backend/.venv/Scripts/python benchmarks/computer_use.py --repeat 3 --label sprint-final
+```
+
+### Remaining
+
+1. A button (not a text field) covered by an autofill popup is still refused.
+2. Menu item clicks and double-clicks usually report "unconfirmed": nothing readable changes.
+3. Context and native menus were checked on a WinForms app only, not Notepad, Explorer or a browser.
+4. No real model has used `right_click` or `double_click` yet.
+5. Input already queued when Stop is pressed still arrives (at most one 16-character batch).
+6. `small_target` stays a refusal: "Remove item" asks first, and the benchmark refuses every card.
+7. Drag and drop, custom-drawn apps and DPI changes mid-task are untested. Physical mouse takeover was not exercised.
+
 ## 22 December 2026 investigation
 
 Base `main` at `7f69f677095050fd6d40d302f2d639525b69c58b`. The pre-existing desktop launcher edit, `brag-output/` and `ss/` are outside this work. The historical section below describes an earlier revision. See the [current flow](../architecture/COMPUTER_INTERACTION.md) and [measurement notes](../benchmarks/SLIPSTREAM_COMPUTER_USE_BENCHMARK.md).

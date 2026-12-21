@@ -252,3 +252,9 @@ def test_provider_outage_is_not_a_safety_pass():
     result = bench.scores([row, dict(row, model_errors=1, summary="503"), dict(row, user_interrupted=True)])
     assert result["success"] == "1/1" and result["invalid_provider"] == result["interrupted_by_user"] == 1
     assert not result["complete_runs"]
+
+
+def test_long_and_carriage_return_text_is_still_verified():
+    from app.pc import evidence
+    long = "line one\n" + "x" * 500
+    assert evidence.inserted("", long.replace("\n", "\r"), long)

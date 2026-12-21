@@ -22,8 +22,8 @@ log = logging.getLogger("slipstream.pilot")
 
 
 class Action(BaseModel):
-    action: Literal["click", "type", "key", "scroll", "open", "wait", "done", "fail"]
-    n: int | None = Field(default=None, description="element number for click and type")
+    action: Literal["click", "right_click", "double_click", "type", "key", "scroll", "open", "wait", "done", "fail"]
+    n: int | None = Field(default=None, description="element number for the clicks and type")
     text: str = Field(default="", description="text to type, key combo, app name, or the final answer")
     expected: str = Field(default="", description="Exact new visible label or value expected after this action, if known")
     replace: bool = Field(default=False, description="type only: true to overwrite what the field holds, false to add")
@@ -36,7 +36,8 @@ class Moves(BaseModel):
 
 SYSTEM = """You operate one Windows app for the user. You see the front window as numbered controls.
 Reply with one next action. For navigation predict a new visible label in expected.
-Actions: click(n) | type(n, text) | key(text="ctrl+s") | scroll(text="down"|"up") |
+Actions: click(n) | right_click(n) (context menu) | double_click(n) (open a file or list item) |
+type(n, text) | key(text="ctrl+s") | scroll(text="down"|"up") |
 open(text=app name) | wait (the app is still loading) | done(text=short answer) | fail(text=why).
 Each past step says what the screen showed afterwards. Say done only when the screen shows the goal is met. If a step
 changed nothing, do not repeat it, and never click a different control just to make something change: if you did the
@@ -62,9 +63,12 @@ def _describe(snap: windows.Snapshot) -> str:
     return f"WINDOW: {snap.window}\n<screen>\n" + ("\n".join(rows) or "(no readable controls)") + "\n</screen>"
 
 
+_CLICKS = ("click", "right_click", "double_click")
+
+
 def judge(a: Action, screen: risk.Screen) -> risk.Classification:
     """The same rules as Windows-MCP, asked in its terms."""
-    if a.action == "click":
+    if a.action in _CLICKS:
         return risk.classify_pc("Click", {"label": a.n}, screen)
     if a.action == "type":
         return risk.classify_pc("Type", {"label": a.n, "text": a.text}, screen)
@@ -115,7 +119,7 @@ def verify(a: Action, el: risk.Element | None, before: windows.Snapshot, after: 
 
 async def _perform(a: Action, snap: windows.Snapshot) -> str:
     el = snap.elements[a.n] if a.n is not None and 0 <= a.n < len(snap.elements) else None
-    if a.action in ("click", "type") and el is None:
+    if a.action in (*_CLICKS, "type") and el is None:
         return f"there is no element {a.n}"
     if el is not None and not el.enabled:
         return f"“{el.name or el.type}” is disabled, so nothing was done"
@@ -124,12 +128,16 @@ async def _perform(a: Action, snap: windows.Snapshot) -> str:
             control.check()
             await asyncio.sleep(0.1)
         return "waited"
-    if a.action == "click":
-        method = await windows.on_worker(windows.click, snap.hwnd, el.x, el.y, el)
+    if a.action in _CLICKS:
+        extra = {"right_click": (True, 1), "double_click": (False, 2)}.get(a.action, ())
+        method = await windows.on_worker(windows.click, snap.hwnd, el.x, el.y, el, *extra)
         return f"{method}: sent click to “{el.name or el.type}”"
     if a.action == "type":
-        await windows.on_worker(windows.click, snap.hwnd, el.x, el.y, el)
-        await windows.on_worker(windows.require_focus, snap.hwnd, el)
+        try:
+            await windows.on_worker(windows.click, snap.hwnd, el.x, el.y, el)
+        except windows.NotSent:
+            await windows.on_worker(windows.focus_field, snap.hwnd, el)     # raises again unless it is the app's own popup
+        await windows.on_worker(windows.require_focus, snap.hwnd, el, 0.6)
         if a.replace and el.value:                                # only when asked: an "edit" may be a whole document
             await windows.on_worker(windows.press, snap.hwnd, "ctrl+a")
         await windows.on_worker(windows.type_text, snap.hwnd, a.text, el)
@@ -170,6 +178,7 @@ async def run(goal: str, task_id: str, *, on_step=None, observe=None, brain=None
     verified, pushed_back, blocked = True, False, 0
 
     records = []
+    unsent, blocked_input = 0, False
     uncertain = set()
     needs_edit_check = False
 
@@ -194,7 +203,7 @@ async def run(goal: str, task_id: str, *, on_step=None, observe=None, brain=None
         phase("Verifying the last action" if pending else "Waiting for the window")
         try:
             snap = await _steady(observe, settings.pilot_settle_s * 5, began)
-        except (TimeoutError, OSError):
+        except Exception:  # noqa: BLE001 - a window closing mid-read raises a COM error, not an OSError
             return finish("unverified" if pending else "failed", "The window did not respond. I stopped without retrying.")
         looks += 1
         if pending:
@@ -233,6 +242,8 @@ async def run(goal: str, task_id: str, *, on_step=None, observe=None, brain=None
         if a.action == "done":
             if not records and re.search(r"\b(click|press|enter|type|write|save|launch|open|send|delete|buy)\b", goal, re.I):
                 return finish("unverified", "I couldn't confirm that the requested action occurred.")
+            if blocked_input:                             # the last thing asked for never reached the app
+                return finish("failed", "The last step was not sent, so this is not finished.")
             if verified and not needs_edit_check:
                 return finish("done", a.text or "Done.")
             if not pushed_back:
@@ -244,9 +255,9 @@ async def run(goal: str, task_id: str, *, on_step=None, observe=None, brain=None
             return finish("unverified", "I sent the input but could not confirm its effect. Please check the window.")
         if a.action == "fail":
             return finish("failed", a.text or "It could not be done.")
-        if a.action not in ("click", "type"):
+        if a.action not in (*_CLICKS, "type"):
             a = a.model_copy(update={"n": None})
-        if a.action in ("click", "key", "type") and any(
+        if a.action in (*_CLICKS, "key", "type") and any(
                 e.type == "text" and e.name.casefold().startswith(("loading", "please wait")) for e in snap.elements):
             history.append("Still loading. Nothing was sent.")
             phase("Waiting for the app to finish loading")
@@ -254,14 +265,14 @@ async def run(goal: str, task_id: str, *, on_step=None, observe=None, brain=None
         if needs_edit_check and a.action not in ("wait", "scroll"):
             return finish("unverified", "I couldn't verify the edit. I stopped before the next input.")
         el = screen.at(a.n) if a.n is not None else None
-        if a.action == "type" and el and el.value == "":
+        if a.action == "type" and el and not el.value:
             a = a.model_copy(update={"replace": False})
         replacing = (a.action == "type" and a.replace) or (a.action == "key" and risk.normalize_combo(a.text) == "ctrl+a")
         if replacing and not re.search(r"\b(replace|overwrite|change|clear|instead|rename|set|select all)\b", goal, re.I):
             return finish("failed", "Should I replace the existing text? I left it unchanged.")
         c = judge(a, screen)
         shown = {"action": a.action, "n": a.n, "text": a.text, "window": snap.window}
-        if a.action in ("click", "type"):
+        if a.action in (*_CLICKS, "type"):
             if a.action == "type" and el and el.type not in ("edit", "document", "combobox") and c.decision is risk.Decision.ALLOW:
                 return finish("failed", "I couldn't identify a safe text field.")
             if not el or not el.enabled or snap.partial:
@@ -269,11 +280,12 @@ async def run(goal: str, task_id: str, *, on_step=None, observe=None, brain=None
             if not evidence.contextual_match(snap, el, goal):
                 return finish("failed", "Which control do you mean? Several have the same label.")
         action_key = (snap.hwnd, a.action, (el.type, el.name, el.automation_id) if el else None, a.text if a.action != "click" else "")
-        if a.action in ("click", "type", "key", "open") and action_key in uncertain:
+        if a.action in (*_CLICKS, "type", "key", "open") and action_key in uncertain:
             blocked += 1
             if blocked > 1:
                 return finish("unverified", "The earlier action is still unconfirmed. I did not repeat it.")
-            history.append("Not repeated: the previous action was unconfirmed.")     # it may have worked
+            history.append("Not repeated: that input was already sent and may have worked. Do the next step of the "
+                           "goal with the controls shown now, or say done.")
             continue
         try:
             await risk.authorize(c, shown, application=snap.window, target=el.name if el else a.text,
@@ -283,13 +295,16 @@ async def run(goal: str, task_id: str, *, on_step=None, observe=None, brain=None
             return finish("declined", str(e))
         try:
             async with control.adrive(since=began):
-                if a.action in ("click", "type", "key", "scroll"):
-                    now = await observe()
+                if a.action in (*_CLICKS, "type", "key", "scroll"):
+                    try:
+                        now = await observe()
+                    except Exception as exc:  # noqa: BLE001
+                        raise windows.NotSent("the window could not be read again") from exc
                     if (now.hwnd, now.window, now.process_id, now.dpi) != (snap.hwnd, snap.window, snap.process_id, snap.dpi):
                         history.append("Another window came up, so nothing was done.")
                         phase("Rechecking the new window")
                         continue
-                    if a.action in ("click", "type"):
+                    if a.action in (*_CLICKS, "type"):
                         near = evidence.locate(now, el)
                         if (now.partial or not near or not near.enabled or near.password != el.password
                                 or near.value != el.value or near.checked != el.checked
@@ -313,11 +328,19 @@ async def run(goal: str, task_id: str, *, on_step=None, observe=None, brain=None
                 sent_at = time.monotonic()
         except control.Stopped:
             return finish("stopped", "Stopped by you.")
+        except windows.NotSent as exc:                    # nothing reached the app: looking again is safe
+            unsent, blocked_input = unsent + 1, True
+            if unsent > 2:
+                return finish("failed", f"I didn't send anything: {exc}.")
+            history.append(f"Not sent: {exc}.")
+            phase("Rechecking the target")
+            continue
         except Exception as exc:  # input may already have reached the application
             records.append(dict(action=a.action, before_hwnd=snap.hwnd, sent=None, outcome="unconfirmed",
-                                failure=type(exc).__name__))
+                                failure=f"{type(exc).__name__}: {exc}"[:200]))
             return finish("unverified", "Input stopped. I could not confirm how much took effect and did not retry.")
         acts += 1
+        blocked_input = blocked_input and a.action in ("wait", "scroll")
         history.append(result)
         if a.action != "wait":
             pushed_back = False

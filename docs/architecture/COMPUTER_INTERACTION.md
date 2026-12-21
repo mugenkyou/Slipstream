@@ -19,9 +19,13 @@ Paths are relative to `backend/app`. The Windows client, voice and Talk share th
 
 ## Observation and evidence
 
-A snapshot stores the window handle and title, observation time, owner for a resolved popup, up to 500 retained UIA elements, a partial flag and a 150-element presentation. UIA builds its cache before the Python collection limit. It may still be expensive. Goal words with fewer matches and focused controls receive priority. Matching checks the larger inventory. Labels are limited to 120 characters and readable values to 200, with 80 shown to the planner. Password values are excluded. Offscreen controls and unrealized virtual items require another view. The model sees a bounded history, not the full inventory.
+A snapshot stores the window handle and title, observation time, owner for a resolved popup, up to 500 retained UIA elements, a partial flag and a 150-element presentation. UIA builds its cache before the Python collection limit. It may still be expensive. Goal words with fewer matches and focused controls receive priority. Matching checks the larger inventory. Labels are limited to 120 characters and readable values to 20,000 (verification compares the whole text), with 80 shown to the planner. Password values are excluded. Offscreen controls and unrealized virtual items require another view. The model sees a bounded history, not the full inventory.
 
-For a physical click, UIA bounds are screen pixels. The hit must belong to the exact root. For visual input, image scaling and the signed origin are applied before checking a small live patch against the original capture. A risky visual target must also retain the same name and remain within eight pixels on the approval reread. Pixel drift can cause a conservative refusal. The model does not get a new screenshot for ordinary UIA actions.
+For a physical click, UIA bounds are screen pixels. The hit must belong to the exact root, except that menu items and dropdown items may sit in a popup of the same app (the element at the point must still match; a dialog locks its owner and never passes). The Pilot can click, right-click and double-click.
+
+A target refused before any input (covered, changed, no focus, window unreadable) raises `NotSent`: the Pilot looks again and replans, gives up after three, and never accepts `done` while the last input was refused. When the app's own non-activating popup (autofill, suggestions) covers a text field, the field is focused through UI Automation without a click.
+
+The hit rule For visual input, image scaling and the signed origin are applied before checking a small live patch against the original capture. A risky visual target must also retain the same name and remain within eight pixels on the approval reread. Pixel drift can cause a conservative refusal. The model does not get a new screenshot for ordinary UIA actions.
 
 Action records distinguish send status, action, grounded index/type and point when applicable, dispatch method, approval, before/after handles, timings, observed effect or failure. They deliberately omit typed content. A dispatch can remain unconfirmed even if a fixture later proves success. An observed effect does not independently certify a complete natural-language objective. Pilot still uses the model for final interpretation. In particular, confirmation of a later navigation step is not a proof of every earlier step. Browser DOM actions, native window replies and vision do not expose every Pilot record field.
 
@@ -38,4 +42,4 @@ Windows-MCP remains a separate process. Its own snapshot supplies labels. The fa
 
 ## Diagnostics
 
-`benchmarks/computer_use.py` records each run's model calls, actions, history with verification notes, stop reason and whether a real mouse was touched. See `docs/benchmarks/`.
+`backend/eval/pc_menus.py` checks menus, double-click, Stop, a covered window and window commands on the live desktop without a model. `benchmarks/computer_use.py` records each run's model calls, actions, history with verification notes, stop reason and whether a real mouse was touched. See `docs/benchmarks/`.

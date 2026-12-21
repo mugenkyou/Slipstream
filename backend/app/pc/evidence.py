@@ -41,7 +41,7 @@ def locate(snap, target):
 def inserted(old, new, text, replace=False):
     if new is None or not text:
         return False
-    old, new, text = (v.replace("\r\n", "\n") for v in (old or "", new, text))
+    old, new, text = (v.replace("\r\n", "\n").replace("\r", "\n") for v in (old or "", new, text))
     if new == old:
         return False
     if replace or not old:
@@ -65,6 +65,9 @@ def effect(kind, before, after, target=None, text="", replace=False, expected=""
             box = locate(after, boxes[0])
             if box and not box.password and box.value == target.name:
                 return True, "focused dropdown now shows the chosen option"
+    if kind in ("click", "right_click") and same:
+        if any(e.type == "menuitem" and not candidates(before, e) for e in controls(after)):
+            return True, "a menu opened"
     if kind == "click" and target and target.checked is not None:
         if target.type == "tabitem" and same and not (current and current.checked):
             if any(e.type == "edit" and e.enabled and not e.password and not candidates(before, e)

@@ -94,7 +94,7 @@ def _input_tick() -> int | None:
     return last[1] if ask and ask(ctypes.byref(last)) else None
 
 
-def _glide_click(x: int, y: int, dur: float = 0.45, *, validate=None) -> None:
+def _glide_click(x: int, y: int, dur: float = 0.45, *, validate=None, right: bool = False, times: int = 1) -> None:
     with _Physical():
         p = (ctypes.c_long * 2)()
         _u.GetCursorPos(ctypes.byref(p))
@@ -127,9 +127,12 @@ def _glide_click(x: int, y: int, dur: float = 0.45, *, validate=None) -> None:
         if validate:
             validate()
             still_ours()
-        _u.mouse_event(0x0002, 0, 0, 0, 0)
-        time.sleep(0.05)
-        _u.mouse_event(0x0004, 0, 0, 0, 0)
+        down, up = (0x0008, 0x0010) if right else (0x0002, 0x0004)
+        for _ in range(times):                  # two presses this close together are one double-click
+            _u.mouse_event(down, 0, 0, 0, 0)
+            time.sleep(0.05)
+            _u.mouse_event(up, 0, 0, 0, 0)
+            time.sleep(0.02)
 
 
 async def locate(hwnd: int, target: str) -> tuple[int, int, str] | None:
