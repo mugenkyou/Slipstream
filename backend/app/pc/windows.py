@@ -120,9 +120,11 @@ def read(hwnd: int = 0, query: str = "") -> Snapshot:
                 prop = e.GetCachedPropertyValue
                 value = str(prop(30045) or "")[:20000] if kind in _VALUED and not password and prop(30043) else None
                 checked = bool(prop(30086) == 1) if prop(30041) else bool(prop(30079)) if prop(30036) else None
-                found.append(risk.Element(x, y, kind.removesuffix("Control").lower(), name, title, password,
-                                          bool(prop(30008)), value, bool(prop(30010)), checked, str(prop(30011) or ""),
-                                          (r.left, r.top, r.right, r.bottom)))
+                item = risk.Element(x, y, kind.removesuffix("Control").lower(), name, title, password,
+                                    bool(prop(30008)), value, bool(prop(30010)), checked, str(prop(30011) or ""),
+                                    (r.left, r.top, r.right, r.bottom))
+                if item not in found:       # Explorer lists a context menu twice; the same thing twice is not a choice
+                    found.append(item)
             kids = e.GetCachedChildren()
             if kids:
                 stack += [kids.GetElement(i) for i in range(kids.Length - 1, -1, -1)]
@@ -283,10 +285,13 @@ def _click(hwnd: int, x: int, y: int, target, right: bool, times: int) -> str:
                 matched = _live(hwnd, target)
                 if len(matched) == 1 and _on_top(hwnd, x, y, target):
                     return matched[0]
+            inside = ["TextControl", "ImageControl", "PaneControl"]
+            if target.type in ("listitem", "dataitem"):
+                inside.append("EditControl")            # Explorer exposes each column of a file row as an edit
             for _ in range(4):  # a nested label may receive the hit
                 if _matches(node, target):
                     return node
-                if not node or node.ControlTypeName not in ("TextControl", "ImageControl", "PaneControl"):
+                if not node or node.ControlTypeName not in inside:
                     break
                 node = node.GetParentControl()
             raise RuntimeError("The control at the click point changed")

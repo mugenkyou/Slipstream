@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 WORK = Path(tempfile.mkdtemp(prefix="slipstream-live-"))
 os.environ.update(LLM_PROVIDERS="", DATA_DIR=str(WORK / "data"))
 
-from app import risk, windows_layout                            # noqa: E402
+from app import risk, screen_click, windows_layout                            # noqa: E402
 from app.pc import control, pilot, windows                      # noqa: E402
 
 A, TITLE, results = pilot.Action, "slipstream live check", []
@@ -132,12 +132,19 @@ async def covered(hwnd):
     button = next(e for e in view.elements if e.name == "Budget row" and e.type == "button")
     cover = subprocess.Popen(["powershell", "-NoProfile", "-STA", "-Command",
         "Add-Type -AssemblyName System.Windows.Forms; $f=New-Object Windows.Forms.Form; $f.Text='slipstream cover';"
-        "$f.TopMost=$true; $f.WindowState='Maximized'; [void]$f.ShowDialog()"], creationflags=subprocess.CREATE_NO_WINDOW)
+        "$f.TopMost=$true; [void]$f.ShowDialog()"], creationflags=subprocess.CREATE_NO_WINDOW)
     try:
-        end = time.time() + 15
-        while time.time() < end and not any(t == "slipstream cover" for _, t in windows_layout.visible_windows()):
-            await asyncio.sleep(0.2)
-        await asyncio.sleep(0.8)
+        end, on_top = time.time() + 20, False
+        while time.time() < end and not on_top:                 # judge nothing until the cover really is over the button
+            await asyncio.sleep(0.3)
+            front = next((h for h, t in windows_layout.visible_windows() if t == "slipstream cover"), 0)
+            if front:       # put it over the button, on top: a new window may open on another screen or underneath
+                with screen_click._Physical():
+                    ctypes.windll.user32.SetWindowPos(ctypes.c_void_p(front), ctypes.c_void_p(-1),
+                                                      button.x - 200, button.y - 150, 400, 300, 0x10)
+            on_top = bool(front) and not windows._on_top(hwnd, button.x, button.y)
+        if not on_top:
+            return check("covered window is not clicked", False, "the cover never appeared, nothing was tested")
         try:
             with control.drive():
                 await windows.on_worker(windows.click, hwnd, button.x, button.y, button)
@@ -148,6 +155,29 @@ async def covered(hwnd):
         check("covered window is not clicked", bool(refused) and log() == [], f"{refused!r}, log {log()}")
     finally:
         cover.kill()
+
+
+async def explorer_menu():
+    """A real Explorer window: file rows are made of cells, and its context menu is listed twice."""
+    folder = WORK / "slipstream live folder"
+    folder.mkdir()
+    (folder / "alpha.txt").write_text("alpha")
+    opened = lambda part: next((h for h, t in windows_layout.visible_windows() if part in t.lower()), 0)
+    subprocess.Popen(["explorer.exe", str(folder)])
+    end = time.time() + 15
+    while not opened("slipstream live folder") and time.time() < end:
+        await asyncio.sleep(0.3)
+    hwnd = opened("slipstream live folder")
+    await asyncio.sleep(2)
+    view = await windows.on_worker(windows.read, hwnd)
+    row = next((e.name for e in view.elements if e.type == "listitem" and e.name.startswith("alpha")), "alpha")
+    await drive(hwnd, "right click alpha and choose Properties", ("right_click", row), ("click", "Properties"))
+    await asyncio.sleep(1.5)
+    dialog = opened("alpha properties") or opened("alpha.txt properties")
+    check("Explorer context menu", bool(dialog))
+    for h in (dialog, hwnd):
+        if h:
+            ctypes.windll.user32.PostMessageW(h, 0x10, 0, 0)          # WM_CLOSE: only the two windows opened here
 
 
 async def window_commands(hwnd):
@@ -177,6 +207,7 @@ async def main():
     FRONT = False
     for body in (stop_typing, stop_clicking, covered, window_commands):
         await with_app(body)
+    await explorer_menu()
     print(f"{sum(results)}/{len(results)} passed")
     return 0 if all(results) else 1
 

@@ -96,6 +96,7 @@ def test_trim_prioritizes_focus_and_goal():
 def test_stop_and_focus_guard_on_unicode_batches(monkeypatch):
     sent = []
     monkeypatch.setattr(win_input, "_send", sent.append)
+    monkeypatch.setattr(win_input, "_pace", lambda hwnd: (16, 0.005))        # whatever is really in front
     def guard():
         if sent:
             raise RuntimeError("lost focus")
@@ -258,3 +259,33 @@ def test_long_and_carriage_return_text_is_still_verified():
     from app.pc import evidence
     long = "line one\n" + "x" * 500
     assert evidence.inserted("", long.replace("\n", "\r"), long)
+
+
+@pytest.mark.parametrize("kind,hits", [("listitem", True), ("button", False)])
+def test_a_column_cell_counts_as_its_row_but_never_as_a_button(monkeypatch, kind, hits):
+    import contextlib
+    import sys
+    import types
+
+    from app import screen_click, win_input
+    from app.pc import windows
+
+    def node(type_name, name, parent=None):
+        return types.SimpleNamespace(ControlTypeName=type_name, Name=name, AutomationId="", IsEnabled=True,
+                                     IsOffscreen=False, IsPassword=False, FrameworkId="Win32",
+                                     BoundingRectangle=types.SimpleNamespace(left=0, top=0, right=99, bottom=99),
+                                     GetParentControl=lambda: parent)
+
+    row = node(kind.capitalize().replace("item", "Item") + "Control", "alpha")
+    cell = node("EditControl", "Date modified", row)
+    monkeypatch.setitem(sys.modules, "uiautomation", types.SimpleNamespace(ControlFromPoint=lambda x, y: cell))
+    monkeypatch.setattr(win_input, "focus", lambda h: True)
+    monkeypatch.setattr(windows, "_on_top", lambda *a: True)
+    monkeypatch.setattr(windows.control, "drive", contextlib.nullcontext)
+    monkeypatch.setattr(screen_click, "_glide_click", lambda *a, **k: None)
+    target = risk.Element(5, 5, kind, "alpha", "Explorer")
+    if hits:
+        assert windows.click(1, 5, 5, target) == "pointer"
+    else:
+        with pytest.raises(windows.NotSent):
+            windows.click(1, 5, 5, target)

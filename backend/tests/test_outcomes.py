@@ -41,6 +41,7 @@ class Keyboard:
 def test_typing_stops_when_another_window_takes_the_focus(monkeypatch):
     sent = []
     monkeypatch.setattr(win_input, "user32", Keyboard([7, 99]), raising=False)
+    monkeypatch.setattr(win_input, "_pace", lambda hwnd: (16, 0.005))
     monkeypatch.setattr(win_input, "_send", sent.append)
     with pytest.raises(RuntimeError, match="after 16 of 40"):
         win_input.type_text("x" * 40, 7)

@@ -122,3 +122,22 @@ def test_screenshots_go_to_the_cloud_only_when_allowed(monkeypatch):
     assert llm.for_screen() == [local]
     monkeypatch.setattr(screen_click.llm.for_screen.__globals__["settings"], "vision_cloud", True)
     assert llm.for_screen() == [local, cloud]
+
+
+@pytest.mark.parametrize("window_class,sizes", [("Notepad", [1] * 40), ("Chrome_WidgetWin_1", [16, 16, 8])])
+def test_apps_that_read_keys_late_get_one_character_at_a_time(monkeypatch, window_class, sizes):
+    from app import win_input
+
+    class User:
+        def GetClassNameW(self, hwnd, buf, n):
+            buf.value = window_class
+
+        def GetForegroundWindow(self):
+            return 7
+
+    sent = []
+    monkeypatch.setattr(win_input, "user32", User(), raising=False)
+    monkeypatch.setattr(win_input, "_send", lambda events: sent.append(len(events) // 2))
+    monkeypatch.setattr(win_input.time, "sleep", lambda s: None)
+    win_input.type_text("a" * 40, 7)
+    assert sent == sizes

@@ -54,11 +54,25 @@ def key(*names: str) -> None:
     _send([(c, 0, 0) for c in codes] + [(c, 0, KEYEVENTF_KEYUP) for c in reversed(codes)])
 
 
+# Windows 11 Notepad and other WinUI/Store apps read typed characters late and repeat the newest one over the ones they
+# have not read yet (measured: 16-character bursts garbled most of the text; one character per 30 ms garbled none).
+# shortcut: known window classes only; use the clipboard or UI Automation if long notes become too slow.
+_SLOW_CLASSES = {"Notepad", "WinUIDesktopWin32WindowClass", "ApplicationFrameWindow"}
+
+
+def _pace(hwnd: int) -> tuple[int, float]:
+    """(characters per burst, pause after it) for the window being typed into."""
+    name = ctypes.create_unicode_buffer(80)
+    user32.GetClassNameW(hwnd or user32.GetForegroundWindow(), name, 80)
+    return (1, 0.03) if name.value in _SLOW_CLASSES else (16, 0.005)
+
+
 def type_text(text: str, hwnd: int = 0, check_focus=None) -> None:
     """Type into the window in front. With `hwnd`, stop as soon as another window takes the focus: the rest of the text
     would land in whatever is now in front."""
     events = []
     start = 0
+    burst, pause = _pace(hwnd)
     for i, ch in enumerate(text):
         if ch == "\n":
             units = [(VK["enter"], 0, 0), (VK["enter"], 0, KEYEVENTF_KEYUP)]
@@ -67,7 +81,7 @@ def type_text(text: str, hwnd: int = 0, check_focus=None) -> None:
             units = [(0, int.from_bytes(raw[j:j+2], "little"), KEYEVENTF_UNICODE | flag)
                      for j in range(0, len(raw), 2) for flag in (0, KEYEVENTF_KEYUP)]
         events.extend(units)
-        if len(events) < 32 and ch != "\n" and i + 1 < len(text):
+        if i + 1 - start < burst and ch != "\n" and i + 1 < len(text):
             continue
         control.check()
         if check_focus:
@@ -76,7 +90,7 @@ def type_text(text: str, hwnd: int = 0, check_focus=None) -> None:
             raise RuntimeError(f"another window took the focus after {start} of {len(text)} characters, so typing stopped")
         _send(events)
         start, events = i + 1, []
-        time.sleep(0.005)
+        time.sleep(pause)
 
 
 def title(hwnd: int) -> str:
