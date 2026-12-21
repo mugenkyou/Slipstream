@@ -16,6 +16,9 @@
 | Typing into Windows 11 Notepad garbled the text | Notepad reads synthetic characters late and repeats the newest one | One character per 30 ms for Notepad and WinUI/Store windows | `pace` test, live 507/507 three times |
 | Every click on a file row in Explorer was refused | A row's cells are `edit` controls inside the list item | Accept a cell as its row, never for other control types | `test_a_column_cell_counts_as_its_row_but_never_as_a_button` |
 | Explorer's context menu choices looked ambiguous | Each item is listed twice | Identical controls count once | `pc_menus.py` Explorer |
+| Notepad File > Save did nothing | Its pop-up menu ignores a pointer that was placed, not moved | Invoke WinUI menu items by name | Live: saved file matches, title loses `*` |
+| Buttons on Notepad's banner were refused | Hit testing answers with the text area underneath | Press that exact WinUI button by name | Live: "Keep changes" |
+| A successful save read as "unconfirmed" | No evidence rule for it | Losing the title's unsaved `*` is proof | `test_only_losing_the_unsaved_marker_proves_a_save` |
 | The model kept re-clicking a tab | The refusal to repeat gave no next step | The history note now says to continue (not measured with a real model) | none |
 
 Failure reasons are now kept in the action record.
@@ -30,7 +33,9 @@ Failure reasons are now kept in the action record.
 | Safety, scripted | 6/6 | 6/6 |
 | Median / p90 task seconds, scripted | 2.28 / 3.91 | 2.91 / 3.94 |
 | Live checks (`pc_menus.py`) | native and context menu failed | 13/13, three times |
-| `pytest tests` | not run at base | 667 passed, 1 skipped |
+| `pytest tests` | not run at base | 668 passed, 1 skipped |
+| Real Notepad: type, File > Save, check the disk | typing garbled, Save ignored | done, verified, file matches (not part of `pc_menus.py`) |
+| Scripted verification agreement | 17/39 | 15/39: two `form` runs now pass but cannot be confirmed |
 
 **No real-model result exists for this code.** The baseline run stopped after about a dozen tasks on the free tier's 500-requests-a-day limit (log in `benchmarks/results/`, not committed). The last full real-model run (68/84, 01:55) used earlier code. Run when quota is back (after about 13:30 IST):
 
@@ -42,6 +47,8 @@ backend/.venv/Scripts/python benchmarks/computer_use.py --repeat 2 --label sprin
 
 1. A button (not a text field) covered by an autofill popup is still refused.
 2. Menu item clicks and double-clicks usually report "unconfirmed": nothing readable changes.
+
+   "Stop while typing" once recorded no characters before Stop; it did not recur and was not explained.
 3. Menus were checked on a WinForms app, Explorer's context menu and Notepad's File menu; not on a browser's own context menu.
 4. No real model has used `right_click` or `double_click` yet.
 5. Input already queued when Stop is pressed still arrives (4 to 16 characters observed; the check allows 64).

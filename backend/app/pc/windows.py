@@ -193,6 +193,16 @@ def _on_top(hwnd: int, x: int, y: int, target=None) -> bool:
     return bool(root and (root == hwnd or _owned_choice(user32, hwnd, root, target)))
 
 
+def _under_xaml_overlay(hwnd, x, y, target) -> bool:
+    """A WinUI banner or prompt is drawn over the app's text area, yet hit testing still answers with that text area.
+    The button can then only be pressed by name, never by point."""
+    if target is None or target.type != "button" or not _on_top(hwnd, x, y):
+        return False
+    import uiautomation as auto
+    node = auto.ControlFromPoint(x, y)
+    return bool(node and node.ControlTypeName == "DocumentControl")
+
+
 def _matches(node, target):
     if not node or not node.IsEnabled or node.IsOffscreen or node.IsPassword:
         return False
@@ -296,10 +306,19 @@ def _click(hwnd: int, x: int, y: int, target, right: bool, times: int) -> str:
                 node = node.GetParentControl()
             raise RuntimeError("The control at the click point changed")
 
+        if not right and times == 1 and _under_xaml_overlay(hwnd, x, y, target):
+            found = _live(hwnd, target)
+            pattern = found[0].GetInvokePattern() if len(found) == 1 and found[0].FrameworkId == "XAML" else None
+            if pattern is not None:
+                control.check()
+                pattern.Invoke(waitTime=0)
+                return "invoke"
         node = validate()
         # WinForms Invoke can synchronously wait for a modal dialog to close, wedging
         # the only UIA worker that could read it. Use the pointer for native controls.
-        if not right and times == 1 and node is not None and target.type == "button" and node.FrameworkId == "Chrome":
+        # WinUI pop-up menus (Notepad's File menu) ignore a pointer that was placed rather than moved
+        if (not right and times == 1 and node is not None
+                and (target.type, node.FrameworkId) in (("button", "Chrome"), ("menuitem", "XAML"))):
             pattern = node.GetInvokePattern()
             if pattern is not None:
                 control.check()

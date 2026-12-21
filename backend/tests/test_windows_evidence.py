@@ -289,3 +289,11 @@ def test_a_column_cell_counts_as_its_row_but_never_as_a_button(monkeypatch, kind
     else:
         with pytest.raises(windows.NotSent):
             windows.click(1, 5, 5, target)
+
+
+def test_only_losing_the_unsaved_marker_proves_a_save():
+    from app.pc import evidence
+    dirty = windows.Snapshot(1, "*note.txt - Notepad", [])
+    assert evidence.effect("click", dirty, windows.Snapshot(1, "note.txt - Notepad", []))[0]
+    assert not evidence.effect("click", dirty, windows.Snapshot(1, "other.txt - Notepad", []))[0]
+    assert not evidence.effect("click", dirty, windows.Snapshot(2, "note.txt - Notepad", []))[0]

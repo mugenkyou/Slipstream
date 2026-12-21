@@ -56,6 +56,8 @@ def effect(kind, before, after, target=None, text="", replace=False, expected=""
         return False, "incomplete observation"
     same = before.hwnd == after.hwnd
     current = locate(after, target) if same and target else None
+    if kind in ("click", "key") and same and before.window.startswith("*") and after.window == before.window[1:]:
+        return True, "the window no longer shows unsaved changes"
     if kind == "type":
         ok = bool(current and not current.password and inserted(target.value, current.value, text, replace))
         return ok, "the field shows the text" if ok else "the field does NOT show the expected edit"
