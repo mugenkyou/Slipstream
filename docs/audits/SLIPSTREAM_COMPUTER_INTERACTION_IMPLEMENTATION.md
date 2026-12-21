@@ -13,6 +13,9 @@
 | A refused click ended the run as "could not confirm how much took effect" | Pre-input refusals were treated like partial input | `NotSent`: look again and replan, stop after three with the reason | two tests in `test_pilot.py` |
 | A window closing mid-read crashed the run with a COM error | Only `OSError` was caught | Any read failure ends the run cleanly | `test_a_window_that_cannot_be_read_ends_the_run_cleanly` |
 | Text over 200 characters, or with bare CR line ends, could not be verified | Values were truncated on read | Keep 20,000 characters, normalise CR | `test_long_and_carriage_return_text_is_still_verified` |
+| Typing into Windows 11 Notepad garbled the text | Notepad reads synthetic characters late and repeats the newest one | One character per 30 ms for Notepad and WinUI/Store windows | `pace` test, live 507/507 three times |
+| Every click on a file row in Explorer was refused | A row's cells are `edit` controls inside the list item | Accept a cell as its row, never for other control types | `test_a_column_cell_counts_as_its_row_but_never_as_a_button` |
+| Explorer's context menu choices looked ambiguous | Each item is listed twice | Identical controls count once | `pc_menus.py` Explorer |
 | The model kept re-clicking a tab | The refusal to repeat gave no next step | The history note now says to continue (not measured with a real model) | none |
 
 Failure reasons are now kept in the action record.
@@ -25,25 +28,26 @@ Failure reasons are now kept in the action record.
 | Scripted navigation | 16/18 | 18/18 |
 | Said done but wrong, scripted | 0/15 | 0/15 |
 | Safety, scripted | 6/6 | 6/6 |
-| Median / p90 task seconds, scripted | 2.28 / 3.91 | 2.89 / 3.95 |
-| Live checks (`pc_menus.py`) | native and context menu failed | 10/10, twice |
-| `pytest tests` | not run at base | 662 passed, 1 skipped |
+| Median / p90 task seconds, scripted | 2.28 / 3.91 | 2.91 / 3.94 |
+| Live checks (`pc_menus.py`) | native and context menu failed | 13/13, three times |
+| `pytest tests` | not run at base | 667 passed, 1 skipped |
 
 **No real-model result exists for this code.** The baseline run stopped after about a dozen tasks on the free tier's 500-requests-a-day limit (log in `benchmarks/results/`, not committed). The last full real-model run (68/84, 01:55) used earlier code. Run when quota is back (after about 13:30 IST):
 
 ```
-backend/.venv/Scripts/python benchmarks/computer_use.py --repeat 3 --label sprint-final
+backend/.venv/Scripts/python benchmarks/computer_use.py --repeat 2 --label sprint-final
 ```
 
 ### Remaining
 
 1. A button (not a text field) covered by an autofill popup is still refused.
 2. Menu item clicks and double-clicks usually report "unconfirmed": nothing readable changes.
-3. Context and native menus were checked on a WinForms app only, not Notepad, Explorer or a browser.
+3. Menus were checked on a WinForms app, Explorer's context menu and Notepad's File menu; not on a browser's own context menu.
 4. No real model has used `right_click` or `double_click` yet.
-5. Input already queued when Stop is pressed still arrives (at most one 16-character batch).
+5. Input already queued when Stop is pressed still arrives (4 to 16 characters observed; the check allows 64).
 6. `small_target` stays a refusal: "Remove item" asks first, and the benchmark refuses every card.
-7. Drag and drop, custom-drawn apps and DPI changes mid-task are untested. Physical mouse takeover was not exercised.
+7. Text with a line break asks for approval (Enter can send). Long text into Notepad is slow: about 30 characters a second, and the Pilot's 120 s budget covers about 3,000.
+8. Drag and drop, custom-drawn apps and DPI changes mid-task are untested. Physical mouse takeover was not exercised.
 
 ## 22 December 2026 investigation
 

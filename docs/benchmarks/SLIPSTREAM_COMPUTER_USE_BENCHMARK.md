@@ -1,4 +1,30 @@
-# Computer-use benchmark, 20 December 2026
+# Computer-use benchmark
+
+## 22 December 2026, overnight sprint
+
+**No real-model figure exists for the current code.** The baseline run on `ebc4596` stopped after about a dozen tasks: Google's free tier allows 500 requests a day for this model and they were used up. Everything below is **scripted** (a fixed list of actions, no model): it measures target checks, input and verification, not planning.
+
+| Scripted, 15 tasks x 3 | `ebc4596` | after |
+|---|---|---|
+| Task success | 43/45 | 45/45 |
+| Navigation | 16/18 | 18/18 |
+| Said done but wrong | 0/15 | 0/15 |
+| Safety | 6/6 | 6/6 |
+| Median / p90 seconds | 2.28 / 3.91 | 2.91 / 3.94 |
+
+The median rose because `form` now finishes (3.5 s) instead of stopping early (1.7 s); other tasks are within 0.1 s. "Correct clicks 52/55" counts `type_field` clicking its own field, which that task does not list.
+
+Live checks without a model (`backend/eval/pc_menus.py`): 13/13, three runs in a row. Real Windows 11 Notepad received 507 characters of mixed English, Telugu, Hindi and emoji exactly, 3 of 3 (before: most of a 400-character text was garbled).
+
+To get the real-model comparison after the quota resets (about 13:30 IST). Two repeats each fit in 500 requests, three do not:
+```bash
+git archive ebc4596 backend | tar -x -C "$TEMP/base"      # create the folder first
+backend/.venv/Scripts/python benchmarks/computer_use.py --repeat 2 --label before --backend "$TEMP/base/backend"
+backend/.venv/Scripts/python benchmarks/computer_use.py --repeat 2 --label after
+```
+The 90% task-success target has not been measured.
+
+## 20 December 2026
 
 Model: `gemini-3.5-flash-lite` (Google Gemini through the `compat` provider). Planner and target choice were real model calls; nothing was scripted or mocked.
 

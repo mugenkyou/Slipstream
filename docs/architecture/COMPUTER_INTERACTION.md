@@ -42,4 +42,6 @@ Windows-MCP remains a separate process. Its own snapshot supplies labels. The fa
 
 ## Diagnostics
 
+Typing goes 16 characters at a time, except into Notepad and WinUI/Store windows, which read late and get one character per 30 ms (`win_input._pace`). Identical controls listed twice count once.
+
 `backend/eval/pc_menus.py` checks menus, double-click, Stop, a covered window and window commands on the live desktop without a model. `benchmarks/computer_use.py` records each run's model calls, actions, history with verification notes, stop reason and whether a real mouse was touched. See `docs/benchmarks/`.
