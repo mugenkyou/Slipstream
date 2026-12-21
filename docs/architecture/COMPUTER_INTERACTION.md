@@ -1,37 +1,31 @@
 # Computer interaction
 
-What the code does today. Not a plan.
+## Execution map
 
-## Control paths
+Paths are relative to `backend/app`. The Windows client, voice and Talk share the task endpoint. The planner can request an action. Its description alone is insufficient evidence to report that action as complete.
 
-| Path | Entry | Sees the screen by | Checks the effect |
-|---|---|---|---|
-| Instant rules | `router.py` → `instant.try_handle` | window titles | some commands only |
-| Agent + Windows-MCP `pc_*` | `agent.run` | Windows-MCP snapshot (9,000 characters) | **no** |
-| Pilot | `agents/pilot_agent.py` → `pc/pilot.py` | UI Automation (`pc/windows.py`) | **yes, see below** |
-| Vision click | `instant._screen_pick` → `screen_click.py` | screenshot (off unless `VISION_CLOUD=1` or a local vision model) | no |
-| Browser agent | `agents/browser_agent.py` | page DOM, separate browser | no |
+| Stage | Entry and output | Policy, failure and coverage |
+|---|---|---|
+| Understand | `main._run_task` → `router.handle` opens a turn, binds task context and tries instant, app launch, layout and chain rules. | A deterministic match needs no model. Device selection precedes tool selection. See test_instant, test_lifecycle and test_mixed_request. |
+| Plan | `agent.run` consumes the request and tool schemas. `mcp_tools.drive_pc_app` creates a Pilot PlanStep via `supervisor.submit`. The router returns that task for polling. | Six agent steps, 12 calls, normally 25 seconds per tool. Only read-only transient errors retry after 0.4 and 0.8 seconds. Timeout on a write leaves the effect unknown. The Pilot role has no automatic retry or restart replay. |
+| Select | Prefer `desktop_cmd.arrange` and `windows_layout.window_action` for layout, `app_launch._calculator_type` for arithmetic, `instant._named_control` for literal clicks and Pilot for in-app plans. | Desktop model tool list omits overlapping click, edit and shortcut calls when Pilot is available. MCP remains available for specialized operations. DOM work in `agents/browser_agent.run` uses a separate browser and its own gates. |
+| Observe | `pc.windows.read` on a COM worker resolves an enabled modal popup and builds a Snapshot. `pc.pilot._steady` samples every 250 ms until two signatures match with controls present. | Default settle budget 4 s, individual Pilot reads bounded at 5 s. A hung COM call may continue on the worker after the await times out. Calculator requires a readable cleared display before input. |
+| Ground | `pilot._describe` presents numbered visible controls. `pc.evidence.contextual_match` checks repeated labels against preceding text. `locate` compares type, name and available automation ID. | Duplicates need a unique context clue. A partial tree blocks Pilot control input. Exact-name conflicts ask for clarification. No numeric score is calibrated. See test_windows_evidence. |
+| Authorize | `pilot.judge`, `mcp_hub._gate` and `screen_click._judge` use `risk.authorize` and `approvals.request`. | Credential refusals, explicit approval for risky actions and no dispatch on rejection or expiry. The deadline is configured by approval_timeout_s. The desktop input lock is acquired again for validation. See test_risk and test_redteam. |
+| Execute | `control.adrive` carries the epoch onto the worker. `pilot._perform` uses UIA or physical input, `win_input` sends stamped UTF-16 key batches. | Recheck target under ownership, check exact root HWND and hit before pointer down. A focus change aborts guarded typing. Input that may already have reached the app is not replayed on error. |
+| Verify | `pilot.verify` and MCP use `pc.evidence.effect`. Native window code checks handles and geometry. `instant._screen_pick` treats a visual click as unconfirmed. | Selection, exact field delta, newly predicted label/value, focus, scroll movement, modal return and Calculator display are distinct evidence types. A changed region alone is weak evidence. See test_outcomes, test_pilot and test_input_owner. |
+| Recover | Stale snapshots trigger a fresh look and a new plan. A premature done gets a second reading. Repeated uncertain clicks, edits, opens and keys are suppressed. | Default 12 looks, 25 actions, 120 s per Pilot budget. Only user approval extends it. A failed edit blocks subsequent submission. No automatic destructive recovery. |
+| Report | Pilot returns status, summary, history and action records. `agents/pilot_agent`, `supervisor._synthesize`, `timeline.outcome` and `brands.activity` propagate evidence to the app and overlay. | Pilot's legacy unverified maps to unconfirmed. Terminal task status describes job lifecycle. Read result.outcome for the action verdict. The task list exposes outcome directly. No new database or service. |
 
-The verification below applies to the **Pilot path only**. Most on-screen requests still go to the Windows-MCP path, which has none of it.
+## Observation and evidence
 
-## The Pilot loop
+A snapshot stores the window handle and title, observation time, owner for a resolved popup, up to 500 retained UIA elements, a partial flag and a 150-element presentation. UIA builds its cache before the Python collection limit. It may still be expensive. Goal words with fewer matches and focused controls receive priority. Matching checks the larger inventory. Labels are limited to 120 characters and readable values to 200, with 80 shown to the planner. Password values are excluded. Offscreen controls and unrealized virtual items require another view. The model sees a bounded history, not the full inventory.
 
-1. **Wait for the app** (`pilot._steady`): read until there is something beyond the title bar and two readings match, at most 5 × `pilot_settle_s`. Stop ends the wait.
-2. **Observe** (`windows.read`): up to 500 nodes walked, 150 kept. Plain text is dropped first; screen order is preserved. Each control carries value, enabled and selected state. Password values are never read.
-3. **Plan**: the model gets the numbered list, marks for disabled and selected, and "N more items are not listed".
-4. **Judge** (`risk.py`): sends, deletes, payments, unnamed controls and unrecognised fields need the user's Yes. "OK" or "Continue" take their dialog title's risk.
-5. **Act**: a disabled control is not clicked.
-6. **Verify** (`pilot.verify`) at the next reading:
-   - typing: the field's value must contain the text; if the value cannot be read, the screen must have changed
-   - everything else: title, controls, positions, values or states must differ. Focus is ignored.
-7. **Finish**: "done" is accepted only if the last action was confirmed. Otherwise the model is told once; a second "done" ends as `unverified` with a plain message.
-8. **No blind repeat**: a click that changed nothing is not issued again on the same control.
+For a physical click, UIA bounds are screen pixels. The hit must belong to the exact root. For visual input, image scaling and the signed origin are applied before checking a small live patch against the original capture. A risky visual target must also retain the same name and remain within eight pixels on the approval reread. Pixel drift can cause a conservative refusal. The model does not get a new screenshot for ordinary UIA actions.
 
-`wait` lets the model pause 1.5 s for a loading app. Limits on looks, actions and seconds are unchanged.
+Action records distinguish send status, action, grounded index/type and point when applicable, dispatch method, approval, before/after handles, timings, observed effect or failure. They deliberately omit typed content. A dispatch can remain unconfirmed even if a fixture later proves success. An observed effect does not independently certify a complete natural-language objective. Pilot still uses the model for final interpretation. In particular, confirmation of a later navigation step is not a proof of every earlier step. Browser DOM actions, native window replies and vision do not expose every Pilot record field.
 
-## What verification does not do
-
-"The screen changed" proves something happened, not that it was the intended thing. Task-level success is only independently checked by the benchmark.
+Windows-MCP remains a separate process. Its own snapshot supplies labels. The fast agent prompt marks truncation at 9,000 characters. Live UIA corroborates supported input before dispatch and reads again after 500 ms. Missing or incompatible metadata can block legitimate targets. Batch MultiEdit and MultiSelect cannot revalidate between actions and are refused. A transport timeout cannot recall already sent input. External tools outside the desktop paths retain their own semantics.
 
 ## Stop and correction
 

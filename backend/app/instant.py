@@ -125,15 +125,26 @@ def _keys(*names: str) -> None:
 
 def _wheel(hwnd: int, notches: int) -> None:
     """Move the real pointer to the window's centre (so you can see it) and turn the wheel."""
-    rect = (ctypes.c_long * 4)()
-    _u.GetWindowRect(hwnd, ctypes.byref(rect))
-    cx, cy = (rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2
-    _u.SetCursorPos(cx, cy)
-    step = 1 if notches > 0 else -1
-    for _ in range(abs(notches)):
+    from .pc import windows
+    from .screen_click import _Physical
+    with _Physical():
+        rect = (ctypes.c_long * 4)()
+        if not _u.GetWindowRect(hwnd, ctypes.byref(rect)):
+            raise RuntimeError("Cannot locate the window")
+        cx, cy = (rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2
         control.check()
-        _u.mouse_event(0x0800, 0, 0, 120 * step, 0)
-        time.sleep(0.03)
+        if not windows._on_top(hwnd, cx, cy):
+            raise RuntimeError("The scroll point is covered")
+        _u.SetCursorPos(cx, cy)
+        pos = (ctypes.c_long * 2)()
+        step = 1 if notches > 0 else -1
+        for _ in range(abs(notches)):
+            control.check()
+            if (not _u.GetCursorPos(ctypes.byref(pos)) or (pos[0], pos[1]) != (cx, cy)
+                    or _u.GetForegroundWindow() != hwnd or not windows._on_top(hwnd, cx, cy)):
+                raise control.Stopped("The pointer or scroll target changed")
+            _u.mouse_event(0x0800, 0, 0, 120 * step, 0)
+            time.sleep(0.03)
 
 
 def run(action: tuple, hwnd: int, title: str) -> bool:
@@ -157,9 +168,12 @@ def _run(action: tuple, hwnd: int, title: str) -> bool:
             other = _previous_window(hwnd)
             return bool(other) and focus(other)
         from .windows_layout import window_action
-        return window_action(hwnd, arg)
-    focus(hwnd)
+        return window_action(hwnd, arg, restore_recent=True)
+    if not focus(hwnd):
+        return False
     time.sleep(0.08)
+    if _u.GetForegroundWindow() != hwnd:
+        return False
     if kind == "wheel":
         _wheel(hwnd, arg)
     elif kind == "keys":
@@ -221,6 +235,51 @@ def screen_request(text: str) -> str | None:
     return None
 
 
+async def _named_control(hwnd: int, words: str):
+    """Ground a literal control name locally before permitting a visual search."""
+    from .pc import evidence, pilot, windows
+    requested = re.fullmatch(r"(?:click|press|tap)(?: on)? (?:the )?(.+?)(?: button)?", _norm(words))
+    if not requested or not windows.available():
+        return None
+    label = requested.group(1)
+
+    async def read():
+        return await windows.on_worker(windows.read, hwnd, label)
+
+    initial = await asyncio.wait_for(read(), 5)
+
+    def candidates(view):
+        return [e for e in evidence.controls(view) if e.type not in ("text", "document") and _norm(e.name) == label]
+
+    found = candidates(initial)
+    if initial.partial:
+        raise risk.Refused("The control list is incomplete. Please bring the target into view.")
+    if not found:
+        return None
+    if len(found) != 1:
+        raise risk.Refused("Which control do you mean? Please include its window or section.")
+    target = found[0]
+    current = initial
+    sent = False
+
+    async def observe():
+        nonlocal current
+        current = await read()
+        return current
+
+    async def choose(*_):
+        nonlocal sent
+        if sent:
+            return pilot.Moves(actions=[pilot.Action(action="done", text=f"Selected {target.name}.")])
+        if (current.hwnd != initial.hwnd or current.window != initial.window or candidates(current) != [target]
+                or target not in current.elements):
+            return pilot.Moves(actions=[pilot.Action(action="fail", text="The control changed. Nothing was sent.")])
+        sent = True
+        return pilot.Moves(actions=[pilot.Action(action="click", n=current.elements.index(target))])
+
+    return await pilot.run(words, risk.current_task.get() or "", observe=observe, brain=choose)
+
+
 async def _screen_pick(text: str) -> str | None:
     words = screen_request(text)
     if not words:
@@ -238,24 +297,27 @@ async def _screen_pick(text: str) -> str | None:
     done = _step("screen_click", {"target": _norm(words)[:50]})
     t0 = time.perf_counter()
     try:
+        local = await _named_control(hwnd, words)
+        if local:
+            done(local["status"] == "done", unconfirmed=local["status"] == "unverified")
+            return local["summary"]
         what = await screen_click.act(hwnd, words)
     except risk.Refused as e:
         done(False)
         return str(e)
-    except Exception as e:  # noqa: BLE001
-        log.warning("INSTANT screen %r failed: %s", words, e)
-        what = None
-    missed = bool(what) and _norm(words).startswith(("click", "tap", "press")) and screen_click.last_changed is False
+    except control.Stopped:
+        done(False, unconfirmed=True)
+        return "Stopped. An earlier click may have taken effect."
+    except Exception:  # never fall through to a second action after possible dispatch
+        done(False, unconfirmed=True)
+        return "I couldn't confirm the target or the click. I stopped there."
+    missed = bool(what) and what != screen_click.ALREADY_TEXT
     done(bool(what) and not missed, unconfirmed=missed)
     log.info("INSTANT screen %r on %r -> %r in %d ms", words[:60], title[:50], what, (time.perf_counter() - t0) * 1000)
     if what == screen_click.ALREADY_TEXT:
         return "It's already open."
     if what:
-        if not _norm(words).startswith(("click", "tap", "press")):
-            return f"Opened {what}."
-        if screen_click.last_changed is False:            # a click that changed nothing is not a success
-            return f"I clicked {what}, but nothing changed there, so please check."
-        return f"Clicked {what}."
+        return f"I sent a click to {what}, but couldn't confirm the result. Please check the window."
     if re.search(r"\b(?:this|that|it|one|first|second|third|fourth|fifth|last|next|top)\b", _norm(words)):
         return "I can't see that on your screen."    # a pure pointer to the screen: say so at once, no 30 s detour
     return await _play_named(words)                   # a name not on screen: find it (a video) or let the normal route search
@@ -360,7 +422,7 @@ async def _type_into(text: str) -> str | None:
     words, app = m.group(1).strip(" '\""), m.group(2).strip()
     from .chain import _step
     from .windows_layout import find_by_title
-    from .win_input import focus, type_text
+    from .win_input import focus
     hwnd = await asyncio.to_thread(find_by_title, app, 5.0)
     if not hwnd:
         log.info("INSTANT type: no %r window", app)
@@ -386,28 +448,49 @@ async def _type_into(text: str) -> str | None:
         done(False)
         return "That looks like a password or a key, so I won't type it."
 
-    def go() -> bool:
-        with control.drive():
-            return _go()
-
-    def _go() -> bool:
-        if not focus(hwnd):
-            return False
-        time.sleep(0.25)
-        if foreign:
-            key("ctrl", "t")                          # Notepad: a new blank tab
-            time.sleep(0.6)
-            if not re.match(r"^\*?\s*untitled", (win_title(hwnd) or "").lower()):
-                return False                          # the blank tab did not come up: type nothing
-        try:
-            type_text(words, hwnd)
-        except RuntimeError:
-            return False
-        return True
-    ok = await asyncio.to_thread(go)
-    done(ok)
-    log.info("INSTANT typed %r into %r: %s", words[:60], app, ok)
-    return f"Typed it in {app.title()}." if ok else None
+    from . import desktop_cmd
+    from .pc import evidence, windows
+    matches = desktop_cmd.matching(app, desktop_cmd.app_windows())
+    if len(matches) != 1 or matches[0][0] != hwnd:
+        done(False)
+        return "Which window should I type in? Please specify one open app."
+    began = control.epoch()
+    sent = False
+    try:
+        async with control.adrive(since=began):
+            if risk.approval_pending() or not await asyncio.to_thread(focus, hwnd):
+                raise risk.Refused("I couldn't safely focus that window.")
+            if foreign:
+                if _u.GetForegroundWindow() != hwnd:
+                    raise risk.Refused("The editor lost focus.")
+                key("ctrl", "t")
+                await asyncio.sleep(0.6)
+                if not re.match(r"^\*?\s*untitled", (win_title(hwnd) or "").lower()):
+                    raise risk.Refused("I couldn't confirm a blank tab.")
+            before = await windows.on_worker(windows.read, hwnd)
+            field = next((e for e in before.elements if e.focused), None)
+            if (before.hwnd != hwnd or not field or field.type not in ("edit", "document")
+                    or field.password or risk.credential_field(field.name) or not field.enabled):
+                raise risk.Refused("I couldn't verify the focused text field. Nothing was typed.")
+            screen = risk.Screen()
+            screen.elements = [field]
+            args = {"label": 0, "text": words}
+            await risk.authorize(risk.classify_pc("Type", args, screen), args, application=before.window,
+                                 target=field.name, title="Type into this field?")
+            control.check()
+            sent = True
+            await windows.on_worker(windows.type_text, hwnd, words, field)
+            after = await windows.on_worker(windows.read, hwnd)
+            ok, _ = evidence.effect("type", before, after, field, words)
+    except risk.Refused as exc:
+        done(False)
+        return str(exc)
+    except (RuntimeError, OSError, control.Stopped):
+        ok = False
+    done(ok, unconfirmed=sent and not ok)
+    if ok:
+        return f"Typed it in {app.title()}."
+    return "I couldn't verify the text. Please check the field." if sent else "I couldn't focus that field."
 
 
 _OPEN_FILE = re.compile(r"^(?:open|show(?: me)?)\s+(?:my\s+|the\s+)?(.+?)\s+(?:file|document|doc|pdf|sheet|spreadsheet|notes?|presentation|deck)$")
@@ -460,9 +543,8 @@ async def _open_file(text: str) -> str | None:
     except OSError as e:
         log.warning("INSTANT open file %s FAILED: %s", path, e)
         ok = False
-    done(ok)
-    log.info("INSTANT opened file %s", path)
-    return f"Opened {Path(path).name}." if ok else None
+    done(ok, unconfirmed=ok)
+    return f"I asked Windows to open {Path(path).name}. Please check the window." if ok else "Windows couldn't open the file."
 
 
 async def try_handle(text: str) -> str | None:
@@ -488,13 +570,36 @@ async def try_handle(text: str) -> str | None:
     from .chain import _step
     done = _step("instant_command", {"label": label, "window": title[:60]})
     t0 = time.perf_counter()
+    from .pc import evidence, windows
+    before = None
+    kind, arg = action
     try:
+        if risk.approval_pending():
+            raise risk.Refused("An approval is pending. Nothing was sent.")
+        if kind != "window" and windows.available():
+            before = await asyncio.wait_for(windows.on_worker(windows.read, hwnd), 5)
+            if before.hwnd != hwnd:
+                raise risk.Refused("A dialog needs attention first.")
+        if kind == "video":
+            field = next((e for e in before.elements if e.focused), None) if before else None
+            if not field or field.type in ("edit", "button", "combobox") or field.password:
+                raise risk.Refused("Focus the video player before using playback keys.")
         ok = await asyncio.to_thread(run, action, hwnd, title)
-    except Exception as e:  # noqa: BLE001
-        log.warning("INSTANT %s FAILED on %r: %s", label, title[:60], e)
+        confirmed = ok and kind == "window"
+        if ok and before and kind != "video":
+            await asyncio.sleep(0.2)
+            after = await asyncio.wait_for(windows.on_worker(windows.read, hwnd), 5)
+            confirmed, _ = evidence.effect("scroll" if kind == "wheel" else "key", before, after,
+                                           text="+".join(arg) if kind == "keys" else "")
+    except risk.Refused as exc:
         done(False)
-        return None
-    done(ok)
+        return str(exc)
+    except Exception:  # do not route a partially executed shortcut a second time
+        done(False, unconfirmed=True)
+        return "I stopped because I couldn't verify the window or input."
+    done(ok, unconfirmed=ok and not confirmed)
+    if ok and not confirmed:
+        return "I sent the input but couldn't verify the result."
     log.info("INSTANT %s on %r: %s in %d ms", label, title[:60], "ok" if ok else "FAILED", (time.perf_counter() - t0) * 1000)
     if not ok:                                  # never report a move or a key that did not happen
         return f"I couldn't do that on {title[:50]}."

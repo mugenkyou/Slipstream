@@ -232,12 +232,12 @@ def calculator_type(expr: str) -> bool:
         return _calculator_type(expr)
 
 
-def calculator_shows() -> str | None:
+def calculator_shows(hwnd: int = 0) -> str | None:
     """What Calculator's own display reads, or None when it could not be read."""
     from uiautomation import uiautomation as U
     from . import win_input
     from .pc import windows
-    hwnd = win_input.find("Calculator")
+    hwnd = hwnd or win_input.find("Calculator")
     if not hwnd:
         return None
     try:
@@ -263,23 +263,26 @@ def _calculator_type(expr: str) -> bool:
     if not hwnd:
         open_app("calculator")
         hwnd = win_input.wait_for("Calculator", 6.0)
-        time.sleep(0.6)                                   # the app draws its keypad a moment after the window appears
-    if hwnd and not win_input.focus(hwnd):
-        time.sleep(0.4)                                   # Windows sometimes refuses the first focus: try once more
-        hwnd = win_input.find("Calculator") or hwnd
-        if not win_input.focus(hwnd):
-            return False
-    if not hwnd:
+    if not hwnd or not win_input.focus(hwnd):
         return False
-    if not win_input.focus(hwnd):
-        time.sleep(0.3)
-        win_input.focus(hwnd)
-    win_input.key("esc")
-    # A Calculator waking from minimized (or with old input) drops keys: type only once its display says it is clear.
-    end = time.monotonic() + 3.0
-    while calculator_shows() not in ("0", None) and time.monotonic() < end:
-        win_input.key("esc")
-        time.sleep(0.2)
+    end = time.monotonic() + 5
+    cleared = False
+    while time.monotonic() < end:
+        control.check()
+        if win_input.user32.GetForegroundWindow() != hwnd:
+            return False
+        display = calculator_shows(hwnd)
+        if display is not None:
+            if cleared and display == "0":
+                break
+            if not cleared:
+                if win_input.user32.GetForegroundWindow() != hwnd:
+                    return False
+                win_input.key("esc")
+                cleared = True
+        time.sleep(0.12)
+    else:
+        return False
     try:
         win_input.type_text(expr + "\n", hwnd)
     except RuntimeError:

@@ -70,7 +70,7 @@ async def drive(name: str, hwnd: int, steps, check):
         out = await pilot.run(name, "task_live", observe=look, brain=brain)
         ok, note = check(out, await observe())
         if not ok:
-            note += f"\n      summary={out['summary']!r}\n      steps={out['history']}\n      controls={[e.name for e in state['snap'].elements][:30]}"
+            note += f" actions={out['actions']} evidence={out.get('records', [])}"
     except Exception as e:  # noqa: BLE001
         ok, note = False, f"{type(e).__name__}: {e}"
     finally:
@@ -96,8 +96,19 @@ def running(name: str) -> bool:
 
 async def editor_checks() -> None:
     """Typing, a real Save dialog (saved and cancelled), Stop while typing, and the mouse being taken."""
+    import ctypes
     from app import win_input
     from app.pc import control
+
+    def external_escape():
+        # Deliberately untagged. win_input._send stamps OURS, which the escape hook must ignore.
+        for _ in range(2):
+            if win_input.user32.GetForegroundWindow() != app:
+                raise RuntimeError("test editor lost focus")
+            ctypes.windll.user32.keybd_event(0x1B, 0, 0, 0)
+            ctypes.windll.user32.keybd_event(0x1B, 0, 2, 0)
+            time.sleep(0.12)
+
     script = Path(__file__).with_name("test_editor.ps1")
     proc = subprocess.Popen(["powershell", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", str(script), str(WORK)],
                             creationflags=subprocess.CREATE_NO_WINDOW)
@@ -123,8 +134,10 @@ async def editor_checks() -> None:
         box = next(e for e in snap.elements if e.type in ("edit", "document"))
         await windows.on_worker(windows.click, app, box.x, box.y)
         for name, interrupt in (("Stop while typing", lambda: control.stop("live test")),
-                                ("Esc twice while typing", lambda: [(win_input._send([(0x1B, 0, 0), (0x1B, 0, 2)]), time.sleep(0.15)) for _ in range(2)])):
+                                ("Esc twice while typing", external_escape)):
             with control.drive():
+                if win_input.user32.GetForegroundWindow() != app:
+                    raise RuntimeError("test editor lost focus")
                 win_input.key("ctrl", "a")
                 win_input.key("delete")
             stopped = []
@@ -132,7 +145,7 @@ async def editor_checks() -> None:
             def long_typing():
                 try:
                     with control.drive():
-                        win_input.type_text("x" * 4000)
+                        win_input.type_text("x" * 4000, app)
                 except control.Stopped:
                     stopped.append(time.perf_counter())
 
@@ -145,9 +158,8 @@ async def editor_checks() -> None:
             results.append((name, bool(stopped), f"cut off after {ms:.0f} ms" if stopped else "typing ran to the end"))
             await asyncio.sleep(1.5)
 
-        import ctypes
         import threading
-        threading.Timer(0.2, lambda: ctypes.windll.user32.SetCursorPos(5, 5)).start()     # as if the user grabbed it
+        threading.Timer(0.2, lambda: ctypes.windll.user32.mouse_event(1, 150, 100, 0, 0)).start()     # as if the user grabbed it
         try:
             await windows.on_worker(windows.click, app, box.x, box.y)
             results.append(("Mouse taken mid-click", False, "it clicked anyway"))
@@ -164,6 +176,11 @@ async def main() -> int:
     from app.windows_layout import browser_exe
 
     await editor_checks()
+    if "--editor-only" in sys.argv:
+        shutil.rmtree(WORK, ignore_errors=True)
+        for name, ok, text in results:
+            print(("PASS" if ok else "FAIL"), name, "-", text)
+        return 0 if all(ok for _, ok, _ in results) else 1
     calc_was_open = running("CalculatorApp.exe")
     subprocess.Popen(["explorer.exe", "shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"])
     calc = await wait_window("Calculator")
@@ -194,7 +211,7 @@ async def main() -> int:
         return next(i for i, e in enumerate(s.elements) if e.type in ("document", "edit"))
 
     if others:                                     # the user's own work is in this window: leave it completely alone
-        results.append(("Notepad: type and save", False, f"SKIPPED, your tabs are open there: {others}"))
+        results.append(("Notepad: type and save", False, "SKIPPED, Notepad already in use"))
     else:
         await drive("Notepad: type and save", pad,
                     [lambda s: A(action="type", n=editor(s), text="milk and eggs"), lambda s: A(action="key", text="ctrl+s")],

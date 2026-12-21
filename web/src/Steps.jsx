@@ -33,9 +33,9 @@ function Light({ color, status }) {
 
 const norm = (item, kind) => kind === "step"
   ? { key: `s${item.id}`, kind, brand: item.brand, color: item.color, logo: item.logo, sources: item.sources || [], label: item.label, detail: item.ms != null ? `${item.ms >= 1000 ? (item.ms / 1000).toFixed(1) + " s" : item.ms + " ms"}` : "",
-      status: item.status === "running" ? "running" : item.status === "ok" ? "done" : "failed" }
+      status: item.status === "ok" ? "done" : item.status }
   : { key: `a${item.id}`, kind, brand: item.brand, color: item.color, logo: item.logo, label: `${item.role_label} agent`, sub: clip(item.error || item.summary || item.operation || item.title, 110),
-      status: !TERMINAL.has(item.status) ? (item.status === "QUEUED" ? "queued" : "running") : item.status === "COMPLETED" ? "done" : "failed",
+      status: item.unconfirmed ? "unconfirmed" : item.status === "CANCELLED" ? "stopped" : !TERMINAL.has(item.status) ? (item.status === "QUEUED" ? "queued" : "running") : item.status === "COMPLETED" ? "done" : "failed",
       detail: item.status === "WAITING" ? "waiting for you" : "" };
 
 // What Slipstream is doing, for EVERY request: tool steps and team agents with logos and brand-colored lights.
@@ -52,11 +52,13 @@ export function Progress({ thinking = false }) {
   const done = rows.filter((r) => r.status === "done").length;
   const failed = rows.filter((r) => r.status === "failed").length;
   const total = feed.steps.length ? Math.max(0, Math.max(...feed.steps.map((s) => s.ts + (s.ms || 0) / 1000)) - first) : 0;   // first start to last finish
-  const headline = now ? now.label : thinking && !rows.length ? "Thinking" :
+  const unresolved = rows.some(r => r.status === "unconfirmed");
+  const stopped = rows.some(r => r.status === "stopped");
+  const headline = now ? now.label : thinking ? "Thinking" : stopped ? "Stopped" : unresolved ? "Result unconfirmed" :
     failed ? `${done} done · ${failed} didn’t work` : `Done · ${rows.length} step${rows.length === 1 ? "" : "s"}`;
   const lead = now || rows.at(-1);
   const brand = lead?.brand || "slipstream";
-  const status = now || (thinking && !rows.length) ? "running" : failed ? "failed" : "done";
+  const status = now || thinking ? "running" : stopped ? "stopped" : unresolved ? "unconfirmed" : failed ? "failed" : "done";
 
   return (
     <section className={`progress ${now || thinking ? "live" : "settled"}`} aria-live="polite">
@@ -83,7 +85,7 @@ export function Progress({ thinking = false }) {
               <div><strong>{r.label}</strong>
                 {r.sources?.length ? <span className="sources" title={r.sources.map((s) => s.domain).join(", ")}>{r.sources.map((s) => <Logo key={s.domain} brand={s.brand} src={s.logo} size={14} />)}</span> : null}
                 {r.sub ? <p>{r.sub}</p> : null}</div>
-              <em>{r.status === "queued" ? "waiting" : r.detail}</em>
+              <em>{r.status === "queued" ? "waiting" : ["unconfirmed", "stopped"].includes(r.status) ? r.status : r.detail}</em>
             </li>
           ))}
           {total > 0 && !now && <li className="total"><span>Took {total.toFixed(1)} s</span></li>}

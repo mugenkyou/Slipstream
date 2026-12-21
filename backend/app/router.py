@@ -200,8 +200,10 @@ async def _handle(text: str, *, device: str, source: str, language: str | None, 
                 if out["reply"]:
                     from .textutil import plain
                     out["reply"] = plain(out["reply"])           # replies are read aloud and shown in chat: no markdown syntax
-                    return {"understood": {**u, "tier": "agent", "halted": out["halted"]}, "reply": out["reply"], "task_ids": [],
-                            "plan_task": None, "desktop_urls": [], "agent": out}
+                    # Follow the supervisor's job through completion instead of closing a second turn at submission.
+                    plan = db.get("tasks", "id", out["plan_id"]) if out.get("plan_id") else None
+                    return {"understood": {**u, "tier": "agent", "halted": out["halted"]}, "reply": out["reply"],
+                            "task_ids": [plan["id"]] if plan else [], "plan_task": plan, "desktop_urls": [], "agent": out}
             except Exception as e:      # model unreachable etc.: fall back to the rule-based router below
                 bus.publish("agent.error", {"error": f"{type(e).__name__}: {str(e)[:200]}"}, actor="agent")
     else:

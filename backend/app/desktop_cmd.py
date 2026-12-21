@@ -13,6 +13,7 @@ import time
 from ctypes import wintypes
 
 from . import risk, windows_layout as wl
+from .pc import control
 from .llm import Image, llm
 
 _u = ctypes.WinDLL("user32", use_last_error=True) if sys.platform == "win32" else None
@@ -121,6 +122,8 @@ def matching(name: str, windows: list[tuple[int, str, str]]) -> list[tuple[int, 
 def _gone(hwnds: list[int], wait: float = 3.0) -> list[int]:
     """Ask each window to close (as its own X button does, so it can ask about unsaved work); returns those still open."""
     for h in hwnds:
+        if control.stopped():
+            break
         _u.PostMessageW(h, 0x0010, 0, 0)
     end = time.monotonic() + wait
     while time.monotonic() < end:
@@ -131,15 +134,22 @@ def _gone(hwnds: list[int], wait: float = 3.0) -> list[int]:
     return left
 
 
-async def close(found: list[tuple[int, str, str]], *, ask: bool) -> str:
+async def close(found: list[tuple[int, str, str]], *, ask: bool, all_windows: bool = False) -> str:
+    # A homogeneous group can come from a single app name. Only explicit bulk commands may close it.
+    if len(found) > 1 and not all_windows and (len({exe for _, _, exe in found}) == 1
+                                                or len({t for _, t, _ in found}) < len(found)):
+        return Reply("Which window should I close? Bring it to the front and say ‘close this window’.", "failed")
     names = ", ".join(sorted({t[:40] for _, t, _ in found}))
-    if ask:
+    if ask or len(found) > 1:
         c = risk.Classification("close_windows", risk.Risk.DESTRUCTIVE, "unsaved work in these windows could be lost")
         try:
             await risk.authorize(c, {"windows": [t for _, t, _ in found]}, application="This PC",
                                  target=f"{len(found)} windows", title=f"Close {len(found)} windows?")
         except risk.Refused as e:
             return Reply(str(e), "failed")
+        current = app_windows()
+        if any(w not in current for w in found):
+            return Reply("The windows changed during approval. I did not close them.", "failed")
     left = await asyncio.to_thread(_gone, [h for h, _, _ in found])
     if not left:
         return Reply(f"Closed {names}.")
@@ -175,12 +185,14 @@ async def arrange(action: str, app: str = "", other: str = "") -> str:
     windows = app_windows()
     if action == "close_all":
         found = matching(app, windows) if app else windows
-        return await close(found, ask=True) if found else Reply("There are no windows to close.", "failed")
+        return await close(found, ask=True, all_windows=True) if found else Reply("There are no windows to close.", "failed")
     if action == "split":
         a = matching(app, windows) if app else windows[:1]
         b = matching(other, windows) if other else [w for w in windows if not a or w[0] != a[0][0]][:1]
         if not a or not b:
             return Reply(f"I don't see an open window for {app if not a else other or 'a second app'}.", "failed")
+        if len(a) != 1 or len(b) != 1 or a[0][0] == b[0][0]:
+            return Reply("Which two windows should I split? Bring them to the front and say ‘split these two windows’.", "failed")
         ok = await asyncio.to_thread(split, a[0][0], b[0][0])
         return (Reply(f"{a[0][1][:40]} is on the left and {b[0][1][:40]} on the right.") if ok
                 else Reply("One of those windows would not take that size, so they may not be side by side.", "unconfirmed"))
@@ -192,8 +204,9 @@ async def arrange(action: str, app: str = "", other: str = "") -> str:
     if not found:
         return Reply(f"I don't see an open window for {app or 'that'}.", "failed")
     if action == "close":
-        found = found[:1] if not app or app.lower().endswith(" window") else found
-        return await close(found, ask=len(found) > 1)          # "close chrome" with several windows open: ask
+        return await close(found, ask=len(found) > 1)
+    if len(found) > 1:
+        return Reply("Which window do you mean? Bring it to the front and try again.", "failed")
     ok = await asyncio.to_thread(wl.window_action, found[0][0], action)
     if ok and action in ("maximize", "restore"):
         from .win_input import focus

@@ -519,7 +519,7 @@ def _set_visible_rect(hwnd, x: int, y: int, w: int, h: int) -> None:
 _minimized: list[int] = []           # what "restore the window" brings back after "minimize"
 
 
-def window_action(hwnd: int, verb: str) -> bool:
+def window_action(hwnd: int, verb: str, *, restore_recent: bool = False) -> bool:
     """verb: minimize, maximize, restore, monitor (the next one) or a REGIONS name (on the window's own monitor).
     True only if the window really ended up that way (apps with a minimum size, or running as admin, may refuse)."""
     if not _user32:
@@ -530,7 +530,7 @@ def window_action(hwnd: int, verb: str) -> bool:
     except Exception:
         pass
     try:
-        if verb == "restore" and _minimized and _user32.IsWindow(_minimized[-1]) and _user32.IsIconic(_minimized[-1]):
+        if verb == "restore" and restore_recent and _minimized and _user32.IsWindow(_minimized[-1]) and _user32.IsIconic(_minimized[-1]):
             hwnd = _minimized.pop()
         if not hwnd or not _user32.IsWindow(hwnd):
             return False

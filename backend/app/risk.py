@@ -222,6 +222,8 @@ class Element:
     value: str | None = None          # what a field or list shows; None = not readable
     enabled: bool = True
     checked: bool | None = None       # checkbox, radio, toggle, tab
+    automation_id: str = ""
+    bounds: tuple[int, int, int, int] | None = None
 
 
 class Screen:
@@ -323,6 +325,12 @@ def classify_pc(real: str, args: dict, screen: Screen) -> Classification:
         combo = normalize_combo(str(args.get("shortcut", "")))
         if combo in _RISKY_KEYS:
             return out(Risk.DESTRUCTIVE, f"{combo} can close or delete things")
+        if combo == "space":
+            f = screen.focus
+            if not f:
+                return out(Risk.OUTBOUND, "Space can activate the focused control", known=False)
+            return _worst("pc_shortcut", [label_risk(f.name, f.type), label_risk(f.window)]
+                          if f.name.lower() in _YES_BUTTONS else [label_risk(f.name, f.type)])
         if is_submit(combo):
             f = screen.focus
             return _worst("pc_shortcut", [enter_risk(f.name if f else "", f.type if f else "", f.window if f else "")])

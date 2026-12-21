@@ -85,15 +85,18 @@ def check() -> None:
 
 def _enter(since: int | None):
     start = since if since is not None else _began.get() if _began.get() is not None else _epoch
-    if start != _epoch:
+    if start != _epoch or stopped():
         _lock.release()
         raise Stopped("Stopped by the user.")
     token = _mine.set(start)
-    threading.Thread(target=_watch_escape, args=(start,), daemon=True).start()
-    return token
+    released = threading.Event()
+    threading.Thread(target=_watch_escape, args=(start, released), daemon=True).start()
+    return token, released
 
 
-def _leave(token) -> None:
+def _leave(owner) -> None:
+    token, released = owner
+    released.set()
     _mine.reset(token)
     _lock.release()
 
@@ -169,7 +172,7 @@ def stop(reason: str = "stop button") -> None:
             log.warning("stop handler failed: %s", e)
 
 
-def _watch_escape(start: int) -> None:
+def _watch_escape(start: int, released: threading.Event) -> None:
     """While the assistant is driving, two presses of Esc within 0.6 s stop it.
 
     A keyboard hook sees every press; asking for the key's state every few ms misses quick taps."""
@@ -211,11 +214,11 @@ def _watch_escape(start: int) -> None:
         return
     message = wintypes.MSG()
     try:
-        while _epoch == start and _lock.locked():
+        while _epoch == start and not released.is_set():
             user32.MsgWaitForMultipleObjects(0, None, False, 30, 0x04FF)      # wakes as soon as a key arrives
             while user32.PeekMessageW(ctypes.byref(message), None, 0, 0, 1):
                 pass
-            if len(presses) > 1 and presses[-1] - presses[-2] < 0.6:
+            if not released.is_set() and _epoch == start and len(presses) > 1 and presses[-1] - presses[-2] < 0.6:
                 stop("Esc twice")
                 return
     finally:

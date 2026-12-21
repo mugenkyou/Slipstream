@@ -1,4 +1,41 @@
-# Computer interaction: what was implemented, 20 December 2026
+# Windows computer interaction audit
+
+## 22 December 2026 investigation
+
+Base `main` at `7f69f677095050fd6d40d302f2d639525b69c58b`. The pre-existing desktop launcher edit, `brag-output/` and `ss/` are outside this work. The historical section below describes an earlier revision. See the [current flow](../architecture/COMPUTER_INTERACTION.md) and [measurement notes](../benchmarks/SLIPSTREAM_COMPUTER_USE_BENCHMARK.md).
+
+### Evidence and priorities
+
+| Priority | Reproduction or inspection | Cause and consequence | Decision and test |
+|---|---|---|---|
+| Critical | Existing value “old”, request “old”, unchanged window. Baseline verify returned true. Adding an unrelated element also certified a click. | Substring matching and a global screen signature misattributed changes. In baseline search_open run 3, the search field got “March”, a suggestion changed the screen and Pilot claimed the invoice opened. Only the field click reached the page. | Check edit deltas, selection and specific expected state. Report uncertainty for generic button clicks. See test_windows_evidence. |
+| Critical | Two identically named controls and a replacement at the same center. Restore used a global minimized stack even for explicit handles. | Nearest-name matching, shared process identity and title matching can redirect approved input. Code and synthetic reproductions, no evidence for the population frequency. | Use per-window identity, row context and point checks. Distinguish named Restore from recent Restore. Block ambiguous single-app closure and split. |
+| Critical | The older hub could restart and replay a write after a broken indicator. Its timeout claimed the work stopped. | Receipt of a transport error does not establish whether an external operation was executed. | Restrict replay to read-only calls. Stop the plan on uncertain input. Remove the extra MCP cursor glide that ignored takeover. |
+| High | A returned Pilot job ID ended a separate quick turn. Supervisor synthesis overwrote unconfirmed output. Activity and the overlay collapsed states. | Execution and presentation used different completion criteria. | Follow the supervisor task through the API and display the recorded outcome. The lifecycle regression exercises the task and list endpoints. |
+| High | One native editor test stalled inside Invoke on a modal Save As. Both fixture dialogs needed external cancellation. | The UIA worker could not inspect the child while blocked on the parent. | Restrict button Invoke to Chrome providers. Keep guarded pointer input for native dialogs. Three subsequent editor trials saved the exact file and cancelled a second dialog. |
+| High | A first test run logged two Escape stops for one pair of untagged keys. The old live fixture injected Escape with the application's own stamp. | A previous watcher could outlive its lock ownership. Synthetic Escape was intentionally ignored. | Per-owner watcher lifetime and untagged test input. Pointer takeover uses an injected motion event, not a human trial. |
+| Medium | Goal-relevant controls after 150 items and inputs above the BMP. | Trimming kept early controls regardless of intent. A single 16-bit scan field lost supplementary Unicode characters. | Prefer focus and rare request words, disclose partial trees, encode UTF-16 units together. |
+
+Already present in this baseline were modal discovery, a 20-second MCP freshness threshold, stale-label checks, checking after approvals, disabled-control filtering, shared input ownership, Escape tagging, pointer bounce handling, visible window geometry checks and external fixture oracles. The earlier note that MCP had no verification was stale. It compared before and after signatures for Click and Type. No live failure was assumed from an older report alone.
+
+### Comparator evidence
+
+The reference in this repository's comparison page is OpenAI **Skydive in ChatGPT for Windows**. [OpenAI's release and demonstrations](https://openai.com/index/meet-skydive/) describe continuous desktop video and audio, live steering and action review. [The usage guide](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows) distinguishes pointer pauses from Stop. Its Windows app identity here is OpenAI.Codex's Skydive entry. I could not verify public source or commit history for that released executor. [The Codex issue tracker](https://github.com/openai/codex/issues/69321) contains user reports, not a published implementation. [Futr1/skydive-windows](https://github.com/Futr1/skydive-windows) describes a different Freefall-based product. None of its features are attributed to OpenAI.
+
+The inspectable comparator is Microsoft UFO. Its [control receiver](https://github.com/microsoft/UFO/blob/main/ufo/automator/ui_control/controller.py) exposes control and coordinate input, text-setting strategies and keyboard fallback. Its [detection documentation](https://github.com/microsoft/UFO/blob/main/documents/docs/ufo2/core_features/control_detection/overview.md) covers native and visual detection. [History](https://github.com/microsoft/UFO/commits/main/) and a [dropdown issue](https://github.com/microsoft/UFO/issues/246) give context, not a guarantee about the current release. No competing implementation or assets were imported.
+
+| Capabilities | Evidence from comparators | Slipstream baseline and decision | Measure, complexity and risk |
+|---|---|---|---|
+| 1–3 perception, detection, selection | Skydive streams the desktop. UFO documents UIA and visual detection. No published Skydive identity algorithm verified. | Periodic UIA and separate screenshots. Keep local target metadata, rank controls and inspect all cached duplicates. | Fewer wrong targets, medium. Partial trees increase abstention. |
+| 4–6 coordinates, semantic clicks, pointer | Skydive documents cursor speed and intervention. UFO implements coordinate and control clicks. | Center clicks could go stale during a glide. Recheck at dispatch and invoke supported buttons. | Wrong-hit and takeover tests, high. Native modal blocking reproduced. |
+| 7–9 keyboard, editing, scrolling | Skydive demonstrates edits. UFO implements text setting, clearing and key injection. No exact Skydive wheel or replacement guarantees found. | Previously checked HWND per batch. Check focused control and exact edit, keep replacement explicit. Scroll evidence follows an item. | Zero wrong-field batches in synthetic tests, medium. UIA support varies. |
+| 10–13 menus, launch, window management, multiple windows | Published app navigation, no verified Skydive HWND or duplicate-title policy. | Native layout checks already existed. Keep native paths, verify a usable Calculator, block ambiguous layout. | Navigation and named restore tests, medium. Menus can be separate popups. |
+| 14–18 multi-step work, changes, waiting, verification, recovery | Continuous perception can see intermediate screens. No public proof of Skydive postconditions or retries. | Pilot previously chained edits and trusted generic changes. Observe between actions and replan stale targets. | Fewer false completions, high. More calls and unconfirmed results on silent controls. |
+| 19–22 interruption, language, voice, security | Skydive accepts speech and typing, supports double Escape and review pauses. | Keep explicit approvals and task cancellation. Use the same job for chat and voice, no speculative input during speech. | No unauthorized fixture action, medium. Already dispatched external work may finish. |
+
+OpenAI reports OSWorld 2.1 task time against its earlier computer use product. UFO documents [a different Windows task suite](https://github.com/microsoft/UFO/blob/main/documents/docs/ufo2/evaluation/benchmark/overview.md). Neither supplies a comparable percentage on these fixtures. Public descriptions do not establish internal coordinate precision, OCR, retry budgets, or a universal approval guarantee.
+
+## Historical implementation report, 20 December 2026
 
 Base commit `70349ac`. Uncommitted. No Android changes, no new dependencies, no new agents.
 

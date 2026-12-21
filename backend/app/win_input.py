@@ -43,7 +43,9 @@ def _send(events: list[tuple[int, int, int]]) -> None:
     for i, (vk, scan, flags) in enumerate(events):
         arr[i].type = INPUT_KEYBOARD
         arr[i].u.ki = KEYBDINPUT(vk, scan, flags, 0, OURS)
-    user32.SendInput(len(events), arr, ctypes.sizeof(INPUT))
+    sent = user32.SendInput(len(events), arr, ctypes.sizeof(INPUT))
+    if sent is not None and sent != len(events):
+        raise RuntimeError("Windows accepted only part of the input")
 
 
 def key(*names: str) -> None:
@@ -52,20 +54,29 @@ def key(*names: str) -> None:
     _send([(c, 0, 0) for c in codes] + [(c, 0, KEYEVENTF_KEYUP) for c in reversed(codes)])
 
 
-def type_text(text: str, hwnd: int = 0) -> None:
+def type_text(text: str, hwnd: int = 0, check_focus=None) -> None:
     """Type into the window in front. With `hwnd`, stop as soon as another window takes the focus: the rest of the text
     would land in whatever is now in front."""
     events = []
-    for ch in text:
+    start = 0
+    for i, ch in enumerate(text):
         if ch == "\n":
-            events += [(VK["enter"], 0, 0), (VK["enter"], 0, KEYEVENTF_KEYUP)]
+            units = [(VK["enter"], 0, 0), (VK["enter"], 0, KEYEVENTF_KEYUP)]
         else:
-            events += [(0, ord(ch), KEYEVENTF_UNICODE), (0, ord(ch), KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)]
-    for i in range(0, len(events), 32):          # in short batches, so Stop cuts long text off part-way
+            raw = ch.encode("utf-16-le")
+            units = [(0, int.from_bytes(raw[j:j+2], "little"), KEYEVENTF_UNICODE | flag)
+                     for j in range(0, len(raw), 2) for flag in (0, KEYEVENTF_KEYUP)]
+        events.extend(units)
+        if len(events) < 32 and ch != "\n" and i + 1 < len(text):
+            continue
+        control.check()
+        if check_focus:
+            check_focus()
         if hwnd and user32.GetForegroundWindow() != hwnd:
-            raise RuntimeError(f"another window took the focus after {i // 2} of {len(events) // 2} characters, so typing stopped")
-        _send(events[i:i + 32])
-        time.sleep(0.005)                        # paced, so there is something left for Stop to cut
+            raise RuntimeError(f"another window took the focus after {start} of {len(text)} characters, so typing stopped")
+        _send(events)
+        start, events = i + 1, []
+        time.sleep(0.005)
 
 
 def title(hwnd: int) -> str:

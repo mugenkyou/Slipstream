@@ -512,7 +512,7 @@ def drive_pc_app(goal: str) -> str:
     shopping list and save it". Sending, buying and deleting wait for the user's Yes. Returns a task id at once."""
     plan = Plan(language="en-IN", intent_english=goal,
                 steps=[PlanStep(id="s1", agent="pilot", title="Work in the app", instruction=goal)])
-    t = supervisor.submit(goal, source="voice", plan=plan, session_id=sessions.current_id())
+    t = supervisor.submit(goal, source="voice", plan=plan, session_id=sessions.current_id(), record_reply=True)
     return _j({"task_id": t["id"], "status": "started on the PC"})
 
 

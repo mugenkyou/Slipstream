@@ -256,7 +256,8 @@ class Supervisor:
         result = await self._synthesize(task, plan, runs, results)
         failed = [r for r in runs.values() if results[r["step_id"]]["status"] != "COMPLETED"]
         status = "COMPLETED" if len(failed) < len(runs) else "FAILED"
-        result["outcome"] = "failed" if status == "FAILED" else "partial" if failed else "completed"
+        if result.get("outcome") != "unconfirmed":
+            result["outcome"] = "failed" if status == "FAILED" else "partial" if failed else "completed"
         self._set_task(task, status=status, result=result,
                        error=None if status == "COMPLETED" else "All workers failed")
         if (record_reply or task["source"] != "voice") and result.get("spoken"):
@@ -429,6 +430,16 @@ class Supervisor:
         agents = [{"agent_id": runs[sid]["id"], "role": r["role"], "title": r["title"], "status": r["status"],
                    "summary": (r["output"] or {}).get("summary") if r["output"] else r["error"]}
                   for sid, r in results.items()]
+        if len(agents) == 1 and agents[0]["role"] == "pilot":
+            worker = next(iter(results.values()))
+            summary = agents[0]["summary"] or "I couldn't confirm the desktop action."
+            return {"spoken": summary, "details_markdown": summary, "follow_ups": [], "agents": agents,
+                    "outcome": "unconfirmed" if (worker["output"] or {}).get("status") == "unverified" else "completed",
+                    "artifacts": artifacts, "provider": llm.last_provider}
+        if any(r["role"] == "pilot" and (r["output"] or {}).get("status") == "unverified" for r in results.values()):
+            summary = " ".join(a["summary"] for a in agents if a["summary"])
+            return {"spoken": summary, "details_markdown": summary, "follow_ups": [], "agents": agents,
+                    "outcome": "unconfirmed", "artifacts": artifacts, "provider": llm.last_provider}
         if task["source"] == "background" and len(agents) == 1 and agents[0]["role"] == "email":
             summary = agents[0]["summary"] or "The email agent returned no summary."
             return {"spoken": summary, "details_markdown": summary, "follow_ups": [], "agents": agents,

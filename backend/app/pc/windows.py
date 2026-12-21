@@ -7,14 +7,16 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import sys
+import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .. import risk, win_input
 from . import control
 
 # name, type, rectangle, offscreen, is-password, has-focus, enabled, then (supported?, value) for Value, Toggle, Selection
-_PROPS = (30005, 30003, 30001, 30022, 30019, 30008, 30010, 30043, 30045, 30041, 30086, 30036, 30079)
+_PROPS = (30011, 30005, 30003, 30001, 30022, 30019, 30008, 30010, 30043, 30045, 30041, 30086, 30036, 30079)
 _VALUED = {"EditControl", "DocumentControl", "ComboBoxControl"}
 _KEEP = {"ButtonControl", "CheckBoxControl", "ComboBoxControl", "DocumentControl", "EditControl", "HyperlinkControl",
          "ListItemControl", "MenuItemControl", "RadioButtonControl", "SplitButtonControl", "TabItemControl",
@@ -31,6 +33,13 @@ class Snapshot:
     window: str
     elements: list[risk.Element]
     hidden: int = 0                  # controls read but left out, so the planner never assumes it saw everything
+    partial: bool = False
+    observed_at: float = field(default_factory=time.monotonic)
+    inventory: list[risk.Element] = field(default_factory=list, repr=False)
+    owner: int = 0
+    process_id: int = 0
+    monitor: int = 0
+    dpi: int = 0
 
 
 def available() -> bool:
@@ -73,7 +82,7 @@ def active_dialog(hwnd: int) -> int:
     return popup if popup and popup != hwnd and user32.IsWindowVisible(popup) else hwnd
 
 
-def read(hwnd: int = 0) -> Snapshot:
+def read(hwnd: int = 0, query: str = "") -> Snapshot:
     """The named controls of the front-most app window that is not Slipstream's own."""
     from uiautomation import uiautomation as U
 
@@ -92,6 +101,7 @@ def read(hwnd: int = 0) -> Snapshot:
     req.TreeFilter = iu.CreateAndCondition(iu.RawViewCondition, iu.CreatePropertyCondition(30022, False))
     box = win.BoundingRectangle
     found: list[risk.Element] = []
+    partial = False
     try:                                                  # a window closing mid-read raises: keep what was read
         stack = [win.Element.BuildUpdatedCache(req)]
         while stack and len(found) < MAX_WALK:
@@ -107,27 +117,58 @@ def read(hwnd: int = 0) -> Snapshot:
                 value = str(prop(30045) or "")[:200] if kind in _VALUED and not password and prop(30043) else None
                 checked = bool(prop(30086) == 1) if prop(30041) else bool(prop(30079)) if prop(30036) else None
                 found.append(risk.Element(x, y, kind.removesuffix("Control").lower(), name, title, password,
-                                          bool(prop(30008)), value, bool(prop(30010)), checked))
+                                          bool(prop(30008)), value, bool(prop(30010)), checked, str(prop(30011) or ""),
+                                          (r.left, r.top, r.right, r.bottom)))
             kids = e.GetCachedChildren()
             if kids:
                 stack += [kids.GetElement(i) for i in range(kids.Length - 1, -1, -1)]
     except Exception:  # noqa: BLE001 - a partial reading is still a reading
-        pass
-    kept = trim(found, MAX_ELEMENTS)
-    return Snapshot(hwnd, title, kept, len(found) - len(kept))
+        partial = True
+    else:
+        partial = bool(stack)
+    kept = trim(found, MAX_ELEMENTS, query)
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.WinDLL("user32")
+    user32.MonitorFromWindow.restype = wintypes.HANDLE
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(wintypes.HWND(hwnd), ctypes.byref(pid))
+    monitor = user32.MonitorFromWindow(wintypes.HWND(hwnd), 2)
+    return Snapshot(hwnd, title, kept, len(found) - len(kept), partial, inventory=found, owner=app if app != hwnd else 0,
+                    process_id=pid.value, monitor=monitor, dpi=user32.GetDpiForWindow(wintypes.HWND(hwnd)))
 
 
-def trim(found: list, limit: int) -> list:
+def trim(found: list, limit: int, query: str = "") -> list:
     """At most `limit`, in screen order. Plain text goes first: a control is worth more than a paragraph."""
     extra = len(found) - limit
     if extra <= 0:
         return found
-    drop = set([i for i in range(len(found) - 1, -1, -1) if found[i].type == "text"][:extra])
-    return [e for i, e in enumerate(found) if i not in drop][:limit]
+    words = {w for w in query.casefold().split() if len(w) > 2}
+
+    terms = [words.intersection(e.name.casefold().split()) for e in found]
+    counts = Counter(w for row in terms for w in row)
+
+    def priority(i):
+        e = found[i]
+        return (e.focused, sum(1 / counts[w] for w in terms[i]), e.type != "text")
+
+    keep = sorted(range(len(found)), key=priority, reverse=True)[:limit]
+    return [found[i] for i in sorted(keep)]
 
 
-def _on_top(hwnd: int, x: int, y: int) -> bool:
-    """Would a click here land in this window (or a dialog it owns)?"""
+def _owned_choice(user32, hwnd, root, target):
+    """A dropdown may create its own native popup above its parent."""
+    if not root or not target or target.type != "listitem" or not target.name:
+        return False
+    import ctypes
+    pid, owner_pid = ctypes.c_ulong(), ctypes.c_ulong()
+    user32.GetWindowThreadProcessId(root, ctypes.byref(pid))
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner_pid))
+    return bool(pid.value and pid.value == owner_pid.value and user32.GetWindow(root, 4) == hwnd)
+
+
+def _on_top(hwnd: int, x: int, y: int, target=None) -> bool:
+    """Would a click here land in this exact top-level window?"""
     import ctypes
     from ctypes import wintypes
 
@@ -137,24 +178,76 @@ def _on_top(hwnd: int, x: int, y: int) -> bool:
     user32.GetAncestor.restype = wintypes.HWND
     with _Physical():
         hit = user32.WindowFromPoint(wintypes.POINT(x, y))
-    return bool(hit) and user32.GetAncestor(hit, 3) == user32.GetAncestor(wintypes.HWND(hwnd), 3)
+    root = user32.GetAncestor(wintypes.HWND(hit), 2) if hit else None
+    return bool(root and (root == hwnd or _owned_choice(user32, hwnd, root, target)))
 
 
-def click(hwnd: int, x: int, y: int) -> None:
+def _matches(node, target):
+    if not node or not node.IsEnabled or node.IsOffscreen or node.IsPassword:
+        return False
+    r = node.BoundingRectangle
+    return (node.ControlTypeName.removesuffix("Control").lower() == target.type
+            and (node.Name or "").strip()[:120] == target.name
+            and (node.AutomationId or "") == target.automation_id
+            and r.left <= target.x < r.right and r.top <= target.y < r.bottom)
+
+
+def require_focus(hwnd, target):
+    import uiautomation as auto
+    if win_input.user32.GetForegroundWindow() != hwnd or not _matches(auto.GetFocusedControl(), target):
+        raise RuntimeError("The intended field does not have focus")
+
+
+def click(hwnd: int, x: int, y: int, target=None) -> str:
     from ..screen_click import _glide_click
     with control.drive():
         if not win_input.focus(hwnd):
             raise RuntimeError("Windows did not bring that window to the front")
-        if not _on_top(hwnd, x, y):
-            raise RuntimeError("another window is covering that spot")
-        _glide_click(x, y)
+
+        def validate():
+            if not _on_top(hwnd, x, y, target):
+                raise RuntimeError("another window is covering that spot")
+            if target is None:
+                return None
+            import uiautomation as auto
+            node = auto.ControlFromPoint(x, y)
+            if (target.type == "listitem" and node and node.ControlTypeName == "DocumentControl"
+                    and node.FrameworkId == "Chrome" and not _on_top(hwnd, x, y)):
+                # Chromium exposes popup items under the document but returns the
+                # document for point hits. Resolve one exact live item at that point.
+                from uiautomation import uiautomation as provider
+                iu = provider._AutomationClient.instance().IUIAutomation
+                hits = auto.ControlFromHandle(hwnd).Element.FindAll(4, iu.CreatePropertyCondition(30005, target.name))
+                if hits.Length <= 16:
+                    choices = [auto.Control.CreateControlFromElement(hits.GetElement(i)) for i in range(hits.Length)]
+                    matched = [choice for choice in choices if _matches(choice, target)]
+                    if len(matched) == 1 and _on_top(hwnd, x, y, target):
+                        return matched[0]
+            for _ in range(4):  # a nested label may receive the hit
+                if _matches(node, target):
+                    return node
+                if not node or node.ControlTypeName not in ("TextControl", "ImageControl", "PaneControl"):
+                    break
+                node = node.GetParentControl()
+            raise RuntimeError("The control at the click point changed")
+
+        node = validate()
+        # WinForms Invoke can synchronously wait for a modal dialog to close, wedging
+        # the only UIA worker that could read it. Use the pointer for native controls.
+        if node is not None and target.type == "button" and node.FrameworkId == "Chrome":
+            pattern = node.GetInvokePattern()
+            if pattern is not None:
+                control.check()
+                pattern.Invoke(waitTime=0)
+                return "invoke"
+        _glide_click(x, y, validate=validate)
+        return "pointer"
 
 
-def type_text(hwnd: int, text: str) -> None:
+def type_text(hwnd: int, text: str, target=None) -> None:
     with control.drive():
-        if not win_input.focus(hwnd):
-            raise RuntimeError("Windows did not bring that window to the front")
-        win_input.type_text(text, hwnd)
+        guard = (lambda: require_focus(hwnd, target)) if target else None
+        win_input.type_text(text, hwnd, guard)
 
 
 def press(hwnd: int, combo: str) -> None:
@@ -163,15 +256,16 @@ def press(hwnd: int, combo: str) -> None:
     if missing:
         raise ValueError(f"unknown key: {', '.join(missing)}")
     with control.drive():
-        if not win_input.focus(hwnd):
-            raise RuntimeError("Windows did not bring that window to the front")
+        if win_input.user32.GetForegroundWindow() != hwnd:
+            raise RuntimeError("The window lost focus")
         win_input.key(*keys)
 
 
 def scroll(hwnd: int, notches: int) -> None:
     from ..instant import _wheel
     with control.drive():
-        win_input.focus(hwnd)
+        if not win_input.focus(hwnd):
+            raise RuntimeError("Cannot scroll without focus")
         _wheel(hwnd, max(-20, min(20, notches)))
 
 

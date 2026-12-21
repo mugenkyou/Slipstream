@@ -94,7 +94,7 @@ def _input_tick() -> int | None:
     return last[1] if ask and ask(ctypes.byref(last)) else None
 
 
-def _glide_click(x: int, y: int, dur: float = 0.45) -> None:
+def _glide_click(x: int, y: int, dur: float = 0.45, *, validate=None) -> None:
     with _Physical():
         p = (ctypes.c_long * 2)()
         _u.GetCursorPos(ctypes.byref(p))
@@ -124,6 +124,9 @@ def _glide_click(x: int, y: int, dur: float = 0.45) -> None:
             time.sleep(dur / n)
         time.sleep(0.08)
         still_ours()
+        if validate:
+            validate()
+            still_ours()
         _u.mouse_event(0x0002, 0, 0, 0, 0)
         time.sleep(0.05)
         _u.mouse_event(0x0004, 0, 0, 0, 0)
@@ -141,13 +144,16 @@ async def locate(hwnd: int, target: str) -> tuple[int, int, str] | None:
                    'thing to click. If it is not visible, reply {"x": null}.', small)
     if d is None or d.x is None or d.y is None:
         return None
-    return ox + round(d.x * scale), oy + round(d.y * scale), d.what
+    x, y = ox + round(d.x * scale), oy + round(d.y * scale)
+    await asyncio.to_thread(_check_patch, hwnd, img, ox, oy, x, y)
+    return x, y, d.what
 
 
 async def click(hwnd: int, target: str) -> str | None:
     """Find `target` in the window and click it with the real pointer. Returns what was clicked, or None."""
     from .win_input import focus
-    await asyncio.to_thread(focus, hwnd)
+    if not await asyncio.to_thread(focus, hwnd):
+        raise risk.Refused("Windows did not bring the intended window forward.")
     await asyncio.sleep(0.15)
     spot = await locate(hwnd, target)
     if not spot:
@@ -176,10 +182,7 @@ def covering(hwnd: int, x: int, y: int) -> str:
     at.argtypes, at.restype, root.restype = [wintypes.POINT], wintypes.HWND, wintypes.HWND
     with _Physical():
         top = root(at(wintypes.POINT(x, y)), 2)
-    mine, theirs = wintypes.DWORD(), wintypes.DWORD()
-    _u.GetWindowThreadProcessId(hwnd, ctypes.byref(mine))
-    _u.GetWindowThreadProcessId(top, ctypes.byref(theirs))
-    if top == hwnd or mine.value == theirs.value:            # its own menus and dialogs are fine
+    if top == hwnd:
         return ""
     name = ctypes.create_unicode_buffer(80)
     _u.GetWindowTextW(top, name, 80)
@@ -202,13 +205,48 @@ def _seen(hwnd: int, x: int, y: int) -> tuple | None:
         return None
 
 
+def _corroborate(snap, x, y, what):
+    """An accessible button's own name outranks a model's description of it."""
+    from .pc import evidence
+    hits = [e for e in evidence.controls(snap) if e.bounds and e.type not in ("text", "document")
+            and e.bounds[0] <= x < e.bounds[2] and e.bounds[1] <= y < e.bounds[3]]
+    if not hits:
+        return None
+    if len(hits) != 1 or not hits[0].enabled or hits[0].password or snap.partial:
+        raise risk.Refused("The control at that point is ambiguous or unavailable.")
+    el = hits[0]
+    if not el.name:
+        return None
+    if not what.strip() or what.strip().casefold() not in el.name.casefold():
+        raise risk.Refused("The visible label and the Windows control disagree. Please identify the control.")
+    return el
+
+
 async def _gated_click(x: int, y: int, what: str, words: str, again, hwnd: int = 0) -> None:
+    from .pc import windows
+    began = control.epoch()
     c = _judge(what, words)
+    native = bool(hwnd and hasattr(_u, "WindowFromPoint"))
+    target = None
+    if native:
+        if windows.available():
+            snap = await asyncio.wait_for(windows.on_worker(windows.read, hwnd), 5)
+            if snap.hwnd != hwnd:
+                raise risk.Refused("A dialog replaced the window. Please check it.")
+            target = _corroborate(snap, x, y, what)
+        if target:
+            screen = risk.Screen()
+            screen.elements = [target]
+            c = risk._worst("screen_click", [c, risk.classify_pc("Click", {"label": 0}, screen)])
+        elif c.decision is risk.Decision.ALLOW:
+            c = risk.Classification("screen_click", risk.Risk.OUTBOUND, "Only pixels identify this control")
+    if risk.approval_pending():
+        raise risk.Refused("An approval is pending. Nothing was clicked.")
     if c.decision is not risk.Decision.ALLOW:
         await risk.authorize(c, {"click": what, "asked": words, "x": x, "y": y}, application="This PC",
                              target=what or "an unnamed control", title=f"Click “{(what or 'unnamed')[:60]}”?")
         spot = await again()                                     # the screen may have moved while we waited
-        if not isinstance(spot, tuple) or abs(spot[0] - x) > 40 or abs(spot[1] - y) > 40:
+        if not isinstance(spot, tuple) or spot[2] != what or abs(spot[0] - x) > 8 or abs(spot[1] - y) > 8:
             raise risk.Refused("The screen changed after you approved, so nothing was clicked.")
 
     def click_now() -> None:
@@ -222,16 +260,35 @@ async def _gated_click(x: int, y: int, what: str, words: str, again, hwnd: int =
             home = (ctypes.c_long * 2)()
             with _Physical():
                 _u.GetCursorPos(ctypes.byref(home))
-        with control.drive():
-            _glide_click(x, y)
+        def validate():
+            if risk.approval_pending() or _u.GetForegroundWindow() != hwnd:
+                raise risk.Refused("Focus changed before the click.")
+            if target:
+                import uiautomation as auto
+                if not windows._matches(auto.ControlFromPoint(x, y), target):
+                    raise risk.Refused("The control under the pointer changed.")
+            if covering(hwnd, x, y):
+                raise risk.Refused("A window covered that spot before the click.")
+
+        with control.drive(since=began):
+            if native:
+                _glide_click(x, y, validate=validate)
+            else:
+                _glide_click(x, y)
         time.sleep(0.6)
-        if home is not None:                       # pointer away again: a hover highlight proves nothing
+        if home is not None and not control.stopped():                       # pointer away again: a hover highlight proves nothing
             with _Physical():
-                _u.SetCursorPos(home[0], home[1])
+                current = (ctypes.c_long * 2)()
+                _u.GetCursorPos(ctypes.byref(current))
+                if (current[0], current[1]) == (x, y):
+                    _u.SetCursorPos(home[0], home[1])
             time.sleep(0.3)
         after = _seen(hwnd, x, y)
         last_changed = None if before is None or after is None else before != after
-    await asyncio.to_thread(click_now)
+    if native and target:
+        await windows.on_worker(click_now)
+    else:
+        await asyncio.to_thread(click_now)
 
 
 async def act(hwnd: int, words: str) -> str | None:
@@ -241,7 +298,8 @@ async def act(hwnd: int, words: str) -> str | None:
     from .win_input import focus
     if not can_look():
         return None
-    await asyncio.to_thread(focus, hwnd)
+    if not await asyncio.to_thread(focus, hwnd):
+        raise risk.Refused("Windows did not bring the intended window forward.")
     await asyncio.sleep(0.15)
     for attempt in (1, 2):           # a page that is still loading gets a second look a moment later
         spot = await _find(hwnd, words)
@@ -268,7 +326,7 @@ async def _find(hwnd: int, words: str) -> tuple[int, int, str] | None:
                else "The mouse pointer is not over this window.")
     prompt = (f'The user is looking at this window  and said: "{words}". '
               "Work out the ONE thing on screen they want clicked: a video, a channel name, a link, a button, a tab. "
-              f"{pointer} 'This', 'that' or 'it' means the item under or nearest the pointer, or the most prominent one "
+              f"{pointer} 'This', 'that' or 'it' means the item under or nearest the pointer, return null "
               "if the pointer is not on an item. 'First', 'second' and so on count the normal items of the main list, "
               "top to bottom then left to right (skip ads; skip Shorts only when normal videos are also shown). If the screen already IS what they asked for (that page or video is already open), reply {\"x\": null, \"already\": true}. A name ('the art of "
               "delegation video', 'Varun Mayya channel') means the item whose title or name best matches it. "
@@ -289,8 +347,21 @@ async def _find(hwnd: int, words: str) -> tuple[int, int, str] | None:
     if fine:
         log.info("ACT refine %r: (%d, %d) -> (%d, %d) in %.2f s", what[:40], x, y, fine[0], fine[1], time.perf_counter() - t1)
         x, y = fine
-    log.info("ACT %r -> click (%d, %d) %r in %.2f s", words[:60], x, y, what[:60], time.perf_counter() - t0)
+    log.info("ACT localized in %.2f s", time.perf_counter() - t0)
+    await asyncio.to_thread(_check_patch, hwnd, img, ox, oy, x, y)
     return x, y, what
+
+
+def _check_patch(hwnd, image, ox, oy, x, y):
+    from PIL import ImageGrab
+    dx, dy = x - ox, y - oy
+    if not (0 <= dx < image.width and 0 <= dy < image.height):
+        raise risk.Refused("The proposed point was outside the window.")
+    box = (max(0, dx - 14), max(0, dy - 10), min(image.width, dx + 15), min(image.height, dy + 11))
+    with _Physical():
+        live = ImageGrab.grab(bbox=tuple(v + offset for v, offset in zip(box, (ox, oy, ox, oy))), all_screens=True)
+    if covering(hwnd, x, y) or live.convert("RGB").tobytes() != image.crop(box).convert("RGB").tobytes():
+        raise risk.Refused("That target moved or changed. Please point it out again.")
 
 
 async def _refine(img, origin, point, what: str, words: str) -> tuple[int, int] | None:

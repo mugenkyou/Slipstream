@@ -27,7 +27,7 @@ function rows(tr) {
       case "mcp.result": {
         const key = d.call_id || d.tool, pending = calls.get(key);
         const i = pending?.shift();
-        const result = { ms: d.ms, result: d.result, ok: d.ok };
+        const result = { ms: d.ms, result: d.result, ok: d.ok, unconfirmed: d.unconfirmed };
         if (i === undefined) push("Tool", "tool", d.tool, "", result);
         else Object.assign(out[i], result);
         if (!pending?.length) calls.delete(key);
@@ -130,7 +130,7 @@ export default function Trace() {
                 {r.args != null || r.result != null ?
                   <button className="t" aria-expanded={open === r.key} onClick={() => setOpen(open === r.key ? null : r.key)}>{clip(r.title, 160)}</button>
                   : <span className="t">{clip(r.title, 160)}</span>}
-                {(r.ms != null || r.device || r.ok === false) && <small> · {joined(r.ms != null && duration(r.ms), r.device, r.ok === false && "Failed")}</small>}
+                {(r.ms != null || r.device || r.ok === false) && <small> · {joined(r.ms != null && duration(r.ms), r.device, r.unconfirmed ? "Unconfirmed" : r.ok === false && "Failed")}</small>}
                 {(r.cat === "tool" || r.cat === "route") && <Flag request={askedBefore(r.key)} decision={r.title} />}
                 {r.detail && <small className="d">{clip(r.detail, 200)}</small>}
                 {open === r.key && (r.args || r.result) && <pre>{JSON.stringify({ args: r.args, result: r.result }, null, 1)}</pre>}

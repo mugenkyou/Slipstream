@@ -424,7 +424,7 @@ def list_tasks(limit: int = 30, current_session: bool = False):
         conditions = "WHERE session_id = ? AND source != 'system' "
         args = [session["id"]]
     return db.query("SELECT id, instruction, language, source, origin_device, status, error, created_at, updated_at, "
-                    f"json_extract(result, '$.spoken') AS spoken FROM tasks {conditions}ORDER BY created_at DESC LIMIT ?",
+                    f"json_extract(result, '$.spoken') AS spoken, json_extract(result, '$.outcome') AS outcome FROM tasks {conditions}ORDER BY created_at DESC LIMIT ?",
                     [*args, limit])
 
 
@@ -1095,6 +1095,7 @@ def session_activity(after: float = 0, window_s: int = 900):
             summary = (a["output"] or {}).get("summary") if isinstance(a.get("output"), dict) else ""
             agents.append({"id": a["id"], "title": a["title"], "status": a["status"], "operation": a.get("current_operation") or "",
                            "summary": summary or "", "error": a.get("error") or "",
+                           "unconfirmed": isinstance(a["output"], dict) and a["output"].get("status") == "unverified",
                            **brands.agent_info(a["role"], a["title"], a.get("instruction") or "")})
     pending = [{"id": r["id"], "kind": r["kind"], "title": r["title"], "target": r.get("target") or "", "risk": r.get("risk") or "",
                 "payload": r.get("payload") or {}, "options": r.get("options") or [], "action_type": r.get("action_type") or "",

@@ -7,10 +7,14 @@ const FILTERS = [["all", "All"], ["live", "Running"], ["wait", "Waiting"], ["don
 
 // One plain word for where a request stands: [group, label]. A pending question from it outranks "running".
 function statusOf(t, asks) {
+  const outcome = t.outcome ?? t.result?.outcome;
   const ask = asks.find((a) => a.task_id === t.id);
   if (ask && LIVE.has(t.status)) return ["wait", ask.kind === "clarification" ? "Needs your answer" : "Needs your OK"];
   if (LIVE.has(t.status)) return ["live", "Running"];
   if (t.status === "WAITING_DEVICE") return ["wait", "Waiting for your device"];
+  if (outcome === "unconfirmed") return ["other", "Unconfirmed"];
+  if (outcome === "failed") return ["failed", "Failed"];
+  if (outcome === "partial") return ["failed", "Partly done"];
   if (t.status === "COMPLETED") return ["done", "Completed"];
   if (t.status === "FAILED") return ["failed", "Failed"];
   if (t.status.startsWith("PARTIAL")) return ["failed", "Partly done"];

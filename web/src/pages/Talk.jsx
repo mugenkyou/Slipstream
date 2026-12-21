@@ -187,7 +187,8 @@ export default function Talk({ visible, go }) {
       if (id !== reqId.current) return;
       lastExchange.current = Date.now();
       setMood(convoOn.current ? "listening" : "done");
-      setStatus(task.error || (task.status === "WAITING_DEVICE" ? "Queued for the device" :
+      const outcome = { partial: "Partly done", unconfirmed: "Unconfirmed", failed: "Failed", cancelled: "Stopped" };
+      setStatus(task.status === "CANCELLED" ? "Stopped" : outcome[task.result?.outcome] || task.error || (task.status === "WAITING_DEVICE" ? "Queued for the device" :
         ACTIVE_TASKS.has(task.status) ? "See progress in Activity" : "Done"));
     } catch (e) {
       setMood("idle");

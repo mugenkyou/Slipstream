@@ -479,7 +479,7 @@ const logoSrc = (src) => (src && token && src.startsWith("/api/") ? src + (src.i
 // (looking at the screen, clicking, waiting, searching) shares ONE row that shows the step happening now.
 const OWN_ROW = new Set(["open_site", "open_app", "move_window", "open_on_phone", "send_link_to_phone"]);
 function feedRows(d) {
-  const all = d.steps.map((s) => ({ tool: s.tool, sources: s.sources || [], state: s.status === "running" ? "running" : s.status === "ok" ? "done" : "failed", label: s.label,
+  const all = d.steps.map((s) => ({ tool: s.tool, sources: s.sources || [], state: s.status === "ok" ? "done" : s.status, label: s.label + (s.status === "unconfirmed" ? " · unconfirmed" : ""),
     color: s.color, logo: s.logo, detail: s.ms != null ? (s.ms >= 1000 ? (s.ms / 1000).toFixed(1) + " s" : s.ms + " ms") : "" }));
   const steps = [];
   let work = null;
@@ -490,8 +490,8 @@ function feedRows(d) {
     Object.assign(work, running.length ? running[running.length - 1] : st, { key: "work",
       sources: [...work.sources, ...st.sources].slice(-4), state: running.length ? "running" : st.state });
   }
-  const agents = d.agents.map((a) => ({ state: !TERMINAL.has(a.status) ? (a.status === "QUEUED" ? "queued" : "running") : a.status === "COMPLETED" ? "done" : "failed",
-    label: `${a.role_label} agent` + (!TERMINAL.has(a.status) && a.operation ? ` · ${a.operation}` : a.status === "FAILED" ? " · failed" : a.status === "CANCELLED" ? " · stopped" : ""), color: a.color, logo: a.logo, detail: "" }));
+  const agents = d.agents.map((a) => ({ state: a.unconfirmed ? "unconfirmed" : !TERMINAL.has(a.status) ? (a.status === "QUEUED" ? "queued" : "running") : a.status === "COMPLETED" ? "done" : "failed",
+    label: `${a.role_label} agent` + (a.unconfirmed ? " · unconfirmed" : !TERMINAL.has(a.status) && a.operation ? ` · ${a.operation}` : a.status === "FAILED" ? " · failed" : a.status === "CANCELLED" ? " · stopped" : ""), color: a.color, logo: a.logo, detail: "" }));
   return [...steps, ...agents];
 }
 function renderSteps() {
@@ -1143,7 +1143,10 @@ async function showResult(result) {
   tr("ui.finish", { status: result.status, failed, reply: (reply || "").slice(0, 120) });
   if (failed) showError(result.error || "Couldn't finish");
   else {
-    status("✓ " + (shortLine(reply) || "Done"), "idle");     // a tick and a few words
+    const outcome = result.result?.outcome;
+    const label = result.status === "CANCELLED" ? "Stopped" :
+      ({ unconfirmed: "Unconfirmed", partial: "Partly done", failed: "Failed" })[outcome];
+    status(label || shortLine(reply) || "Finished", "idle");
     if (reply && reply.length > 28) {                        // the full result, folding away unless you are reading it
       showAnswer(reply);
       const mine = turnNumber;

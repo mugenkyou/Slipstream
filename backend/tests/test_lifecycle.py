@@ -142,6 +142,28 @@ def test_a_stopped_request_is_not_recorded_as_done(agent_path, monkeypatch):
     assert task["status"] == "CANCELLED" and task["result"]["outcome"] == "cancelled"
 
 
+def test_desktop_job_keeps_its_unconfirmed_result_through_the_api(agent_path, monkeypatch):
+    import time
+    from app.pc import pilot, windows
+
+    async def attempt(*args, **kwargs):
+        return {"status": "unverified", "summary": "Please check the form.", "last_action": "click"}
+
+    monkeypatch.setattr(windows, "available", lambda: True)
+    monkeypatch.setattr(pilot, "run", attempt)
+    agent_path(("tools", [tool_call("c1", "drive_pc_app", {"goal": "Inspect the form"})]))
+    with TestClient(app) as c:
+        task = ask(c)
+        for _ in range(60):
+            task = c.get(f"/api/v1/tasks/{task['id']}").json()
+            if task["status"] in ("COMPLETED", "FAILED"):
+                break
+            time.sleep(0.05)
+        assert task["result"]["outcome"] == "unconfirmed"
+        assert task["result"]["spoken"] == "Please check the form."
+        assert next(t for t in c.get("/api/v1/tasks").json() if t["id"] == task["id"])["outcome"] == "unconfirmed"
+
+
 def test_a_question_card_belongs_to_the_request_that_asked():
     db.conn()
     from app import groww

@@ -183,7 +183,7 @@ def activity(events: list[dict]) -> list[dict]:
             queue = open_by_tool.get(d.get("tool", ""))
             if queue:
                 step = queue.pop(0)
-                step["status"] = "ok" if d.get("ok") else "failed"
+                step["status"] = "unconfirmed" if d.get("unconfirmed") else "ok" if d.get("ok") else "failed"
                 step["ms"] = d.get("ms")
     return steps
 

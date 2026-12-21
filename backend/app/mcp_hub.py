@@ -26,7 +26,7 @@ from . import risk
 from .config import settings
 from .redact import redact
 
-from .pc import control
+from .pc import control, evidence, windows
 
 log = logging.getLogger("slipstream.mcp_hub")
 
@@ -239,7 +239,7 @@ async def _send(server: str, real: str, args: dict, timeout: float) -> tuple[boo
         r = await asyncio.wait_for(asyncio.wrap_future(fut), timeout)
     except asyncio.TimeoutError:
         fut.cancel()
-        return False, f"ERROR: {real} took longer than {int(timeout)} s and was stopped."
+        return False, f"NOT CONFIRMED: {real} timed out after {int(timeout)} s. Already dispatched work may still complete. Do not repeat it."
     except Exception as e:                                  # the server crashed or the pipe broke: say so, never hang
         return False, f"ERROR: PC control failed on {real}: {type(e).__name__}: {e}"
     parts = []
@@ -257,31 +257,43 @@ async def _send(server: str, real: str, args: dict, timeout: float) -> tuple[boo
 
 
 async def call(name: str, args: dict, timeout: float = 120) -> str:
-    """Run a hub tool from any event loop. Returns the text the server sent back. If PC control reports that its
-    on-screen indicator broke (it then refuses every later call), restart it and try the call once more."""
-    server = _tools[name][0]
+    """Restart a broken server, replaying only reads."""
+    server, _, spec = _tools[name]
     text = await _call_once(name, args, timeout)
-    if any(b in text for b in _BROKEN) and await restart(server):
+    if any(b in text for b in _BROKEN) and await restart(server) and (spec or {}).get('readonly') and not args.get('save_path'):
         text = await _call_once(name, args, timeout)
     return text
 
 
-async def _controls() -> tuple | None:
+async def _controls() -> windows.Snapshot | None:
     """What the window in front shows right now, for telling whether an action changed it. None = could not read."""
     try:
-        from .pc import pilot, windows
         if not windows.available():
             return None
-        snap = await windows.on_worker(windows.read)
-        return pilot._signature(snap) if snap.elements else None
+        snap = await asyncio.wait_for(windows.on_worker(windows.read), timeout=5)
+        return snap if snap.elements else None
     except Exception:  # noqa: BLE001
         return None
+
+
+def _live_target(snap, loc, judged):
+    if (not snap or not judged or snap.partial or not loc or judged.window != snap.window
+            or not isinstance(loc, (list, tuple)) or len(loc) != 2):
+        raise risk.Refused("I couldn't verify the target. Read the window again.")
+    matches = [e for e in evidence.controls(snap) if e.bounds and e.bounds[0] <= loc[0] < e.bounds[2]
+               and e.bounds[1] <= loc[1] < e.bounds[3] and e.name == judged.name
+               and e.type == judged.type.lower().replace(" ", "")]
+    if (len(matches) != 1 or not matches[0].enabled or matches[0].password
+            or len(evidence.candidates(snap, matches[0])) != 1):
+        raise risk.Refused("The control changed or is ambiguous. Nothing was sent.")
+    return matches[0]
 
 
 async def _call_once(name: str, args: dict, timeout: float) -> str:
     if name not in _tools:
         return json.dumps({"status": "unavailable", "message": "PC control is restarting; try again in a moment."})
     server, real, _ = _tools[name]
+    began = control.epoch()
     try:
         args = await _gate(server, real, name, args)
     except risk.Refused as e:
@@ -290,29 +302,72 @@ async def _call_once(name: str, args: dict, timeout: float) -> str:
     from . import db, sessions
     from .events import bus
     sid, cid, t0 = sessions.current_id(), db.new_id("call"), time.perf_counter()
-    bus.publish("mcp.call", {"tool": name, "args": {k: str(v)[:200] for k, v in (args or {}).items()}, "call_id": cid,
+    public = {k: redact(str(v))[:200] if k not in ("text", "command", "locs") else "[private]"
+              for k, v in (args or {}).items()}
+    bus.publish("mcp.call", {"tool": name, "args": public, "call_id": cid,
                              "device": "desktop"}, actor="mcp", session_id=sid)
-    check = server == PC_SERVER and real.lower() in ("click", "type")
-    before = await _controls() if check else None
+    check = server == PC_SERVER and real in ("Click", "Type", "Shortcut", "Scroll")
+    before = after = target = None
+    judged = screen.at(loc=args.get("loc")) if check else None
     try:
         if server == PC_SERVER and real not in _LOOK_ONLY:
-            async with control.adrive():
+            async with control.adrive(since=began):
+                if real in ("MultiEdit", "MultiSelect"):
+                    raise risk.Refused("Use one verified control at a time. Batch input can't be rechecked between actions.")
+                if check:
+                    before = await _controls()
+                    if before is None:
+                        raise risk.Refused("Cannot inspect the active window. No input was sent.")
+                    if isinstance(before, windows.Snapshot):
+                        if real in ("Click", "Type"):
+                            loc = args.get("loc")
+                            if isinstance(loc, str):
+                                loc = json.loads(loc)
+                            target = _live_target(before, loc, judged)
+                            if real == "Type" and target.value != "":
+                                raise risk.Refused("Use the app driver to edit existing or unreadable text without clearing it.")
+                            if not windows._on_top(before.hwnd, *loc):
+                                raise risk.Refused("Another window covers the target.")
+                            if real == "Type" and (target.type not in ("edit", "document", "combobox")
+                                                   or risk.credential_field(target.name)):
+                                raise risk.Refused("This is not a verified text field.")
+                        elif real == "Shortcut" and risk.is_submit(str(args.get("shortcut", ""))):
+                            focused = next((e for e in before.elements if e.focused), None)
+                            if (not focused or not screen.focus or focused.name != screen.focus.name or focused.password
+                                    or before.window != screen.focus.window or focused.type != screen.focus.type
+                                    or (focused.x, focused.y) != (screen.focus.x, screen.focus.y)):
+                                raise risk.Refused("Cannot verify the submission field.")
+                control.check()
+                if real in risk.PC_INPUT and risk.approval_pending():
+                    raise risk.Refused("A new approval appeared. Nothing was sent.")
                 ok, text = await _send(server, real, args, timeout)
+                if check and ok:
+                    await asyncio.sleep(0.5)
+                    after = await _controls()
         else:
             ok, text = await _send(server, real, args, timeout)
+    except risk.Refused as e:
+        ok, text = False, e.reply()
     except control.Stopped as e:
         ok, text = False, f"ERROR: {e}"
     if server == PC_SERVER:                       # a failed or timed-out action may still have acted
         _remember_screen(real, args, text if ok else "")
-    unconfirmed = False
-    if check and ok:                               # the same proof the Pilot asks for: did the window change?
-        await asyncio.sleep(0.5)
-        after = await _controls()
-        unconfirmed = before is None or after is None or before == after
+    unconfirmed = text.startswith("NOT CONFIRMED")
+    if check and ok:
+        confirmed = after is not None and before != after
+        if isinstance(before, windows.Snapshot):
+            kind = "key" if real == "Shortcut" else real.lower()
+            confirmed, _ = evidence.effect(kind, before, after, target, args.get("text") or args.get("shortcut", ""))
+            if args.get("press_enter"):
+                confirmed = False
+        unconfirmed = not confirmed
         if unconfirmed:
-            text += "\nNOT CONFIRMED: nothing visible changed. Do not say it was done; look again or say it could not be confirmed."
+            text = "NOT CONFIRMED: input sent, effect unknown. Inspect before continuing. Do not repeat it.\n" + text
     text = redact(text)
     ms = round((time.perf_counter() - t0) * 1000)
-    bus.publish("mcp.result", {"tool": name, "call_id": cid, "ok": ok and not unconfirmed, "unconfirmed": unconfirmed, "ms": ms, "result": text[:600]}, actor="mcp", session_id=sid)
-    (log.info if ok else log.warning)("pc tool %s %s in %d ms: %s", name, "ok" if ok else "FAILED", ms, text[:200].replace("\n", " "))
+    outcome = evidence.outcome(ok or unconfirmed, ok and not unconfirmed)
+    bus.publish("mcp.result", {"tool": name, "call_id": cid, "outcome": outcome, "ok": ok and not unconfirmed,
+                              "unconfirmed": unconfirmed, "ms": ms, "result": outcome if server == PC_SERVER else text[:600]},
+                actor="mcp", session_id=sid)
+    log.info("pc tool %s returned in %d ms (ok=%s, unconfirmed=%s)", name, ms, ok, unconfirmed)
     return text
