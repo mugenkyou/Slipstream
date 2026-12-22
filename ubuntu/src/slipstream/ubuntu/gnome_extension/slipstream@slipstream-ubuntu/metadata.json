@@ -1,0 +1,7 @@
+{
+  "uuid": "slipstream@slipstream-ubuntu",
+  "name": "Slipstream",
+  "description": "Lets Slipstream list, focus and close windows and use its talk and stop shortcuts on Wayland.",
+  "shell-version": ["45", "46", "47", "48", "49", "50"],
+  "version": 1
+}

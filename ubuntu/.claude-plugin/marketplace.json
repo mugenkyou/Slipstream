@@ -1,0 +1,13 @@
+{
+  "name": "slipstream-ubuntu-marketplace",
+  "owner": {
+    "name": "mugenkyou"
+  },
+  "plugins": [
+    {
+      "name": "slipstream-ubuntu",
+      "source": "./",
+      "description": "Control and visually guide an Ubuntu desktop safely through Slipstream's MCP server (AT-SPI2, X11/Wayland portals, SafetyGate)."
+    }
+  ]
+}

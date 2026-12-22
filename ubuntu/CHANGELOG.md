@@ -1,0 +1,144 @@
+# Changelog
+
+All notable changes to **Slipstream** (called Slipstream Ubuntu up to 0.2.3) are documented in this file.
+
+## [Unreleased]
+
+### Changed
+- **Slipstream Ubuntu is now called Slipstream.** There is a new `slipstream` command and a new wake phrase, "Hey Slipstream". `slipstream` and "Hey Slipstream" still work. The package (`slipstream-ubuntu`), the settings folder, saved keys, `SLIPSTREAM_*` variables and the `slipstream_*` MCP tools keep their names, so updates work as before and nothing is lost. With a source checkout, run `./scripts/install.sh` once to get the `slipstream` command.
+
+## [0.2.3] - 2026-12-20
+
+**Install on Ubuntu 24.04:** download `slipstream-ubuntu_0.2.3_amd64.deb` below, then run `sudo apt install ./slipstream-ubuntu_0.2.3_amd64.deb`. It downloads Python packages, so this takes a few minutes. If you have 0.2.2, click "Update now" in Slipstream instead.
+
+### Security
+- **The Antigravity CLI can no longer use its own tools while it plans for Slipstream.** If your Antigravity setting was "always proceed", it could run shell commands, write files and call MCP servers without Slipstream's confirmation, so text on a web page might have tricked it into that. Versions up to 0.2.2 are affected.
+- The Antigravity CLI kept a copy of each Slipstream request, with the screenshot, in `~/.gemini/antigravity-cli/conversations`. Slipstream now deletes its own copies after each request. Copies made by older versions are still there.
+
+### Changed
+- **Faster with Gemini through the Antigravity CLI**: the screenshot now goes inside the request. Before, the model had to open it as a file first.
+- **Fewer questions**: in a spoken conversation, Slipstream no longer asks "Should I do that?" before sending, replying or uploading. It still asks before deleting, paying, publishing, passwords and turning the computer off.
+- **Longer tasks**: a task may now take 100 steps and 15 minutes by default, instead of 40 steps and 5 minutes.
+- **Downloads are found at once**: the model is told the full path of every file downloaded during the task, also when Firefox saves it in its own snap folder.
+
+### Fixed
+- **Words said over a spoken reply were lost** with headphones or quiet speakers.
+- **A noise could cut off a spoken reply for good**: Slipstream now goes on with the rest if nobody said anything.
+- A task that was finished by its very last step was reported as failed.
+- "So stop" was taken for a new request, and dates were read out as if they were file paths.
+
+## [0.2.2] - 2026-12-19
+
+**Install on Ubuntu 24.04:** download `slipstream-ubuntu_0.2.2_amd64.deb` below, then run `sudo apt install ./slipstream-ubuntu_0.2.2_amd64.deb`. It downloads Python packages, so this takes a few minutes.
+
+### Added
+- **Updates in one click**: Slipstream looks for a new version once a day and shows "Version … is available". "Update now" downloads it, compares it with its checksum, asks for your password, installs it and starts again. Also as `slipstream update` and in the tray menu. The check sends nothing about you and can be turned off in Settings.
+- Updating the `.deb` keeps voice on the graphics card; `sudo slipstream setup gpu` is no longer needed after it.
+
+### Fixed
+- **A used-up Gemini limit looked like a freeze**: with the Antigravity CLI, Slipstream retried without end and showed "reading desktop…". It now stops at once and says "Usage limit reached", on screen and aloud. Other errors are retried once.
+- **"Stop" during a long task was not heard**: after about a minute of silence the voice detector no longer noticed a short word, so neither "stop" nor a quick correction reached the running task. It now stays alert however long the silence is.
+- **A window opened by a click stayed hidden**: after choosing a Chrome profile, for example, GNOME left the new window behind the others and only said it "is ready". Slipstream now brings it to the front, and waits for it if the clicked window closes first.
+- **Background noise turned into requests** ("go to the next video", "see you in the next one") and even started tasks. Whisper no longer guesses when it is unsure; what it is not sure of is dropped.
+- **Someone else talking in the room could start a task**: after a spoken request, follow-ups need no "Hey Slipstream", and a faint voice in the background counted as one. Slipstream now knows how loud you are and ignores much quieter speech, also as a "yes". "Stop" and "Hey Slipstream" count at any volume.
+- **Half a text was left in a field** when the app was busy and showed the first letters more than a second late: Slipstream took the typing for failed. It now waits longer, and otherwise says how far it got.
+- Noise between "Should I do that?" and your "yes" threw the request away.
+- A quick "yes" to "Should I do that?" could be heard as "that. Yes." and became a request of its own, so that the model went back to the task you had just stopped instead of doing the new one.
+- After "stop", the conversation stays open: what you say next is a request again, without "Hey Slipstream".
+- **Buttons that stay pressed, such as "Stop Recording" in OBS**, only changed their look and the app did nothing, while Slipstream reported success. They now get a real click in Drive mode.
+- On Wayland, positions in Qt apps (OBS, VLC) were one title bar too high.
+- In dark themes, a click could land on something else when a notification closed at that moment.
+- Saying a request again while it is running no longer queues it a second time.
+- "Open the chat of Anna" was first looked up as an app, which cost a few seconds.
+- A list that ended in a question mark made Slipstream read out its last line instead of the first.
+- Slipstream no longer says "Done" while you pause in the middle of a sentence, or takes the echo of it for you.
+- **API keys got lost**: a key typed in Settings was dropped unless its own small Save button was pressed, and a key saved as `claude` or `google` was never found. `slipstream key set` now refuses misspelled names.
+- **The first-run setup** could show one model and use another, and went on without a needed API key.
+- **Replies of newer Claude and GPT models could be cut off**, because their thinking used up the reply limit. They now think briefly and have room to answer.
+- The preset for the Anthropic API had a wrong model name.
+- "Test" in the model browser said "Connected" when the model sent nothing back.
+- The privacy notice now also names a command line model used for the optional safety checks.
+
+### Changed
+- The model list is shorter. Every other model still works: type it or pick it under "Browse…".
+
+## [0.2.1] - 2026-12-19
+
+**Install on Ubuntu 24.04:** download `slipstream-ubuntu_0.2.1_amd64.deb` below, then run `sudo apt install ./slipstream-ubuntu_0.2.1_amd64.deb`. It downloads the Python packages it needs, so it takes a few minutes and needs internet.
+
+### Changed
+- **Talk over Slipstream**: when you start to speak, it stops speaking and listens (`barge_in`, now on by default). Before, everything said while it spoke was lost, also the first half of a sentence that its reply had cut into. Slipstream subtracts what the speakers play from the microphone. Known limit: an echo can still make it cut its own reply short now and then; a headset avoids that.
+- A spoken reply waits until you have finished talking. The spoken question before a risky step is now "Should I do that?", so that an echo of it can never count as a yes.
+- **Faster voice**: speech is transcribed during the pause, so a request starts about 0.75 s after you stop talking (was 1.24 s). Short built-in commands such as "scroll down" no longer wait for the full pause.
+
+### Fixed
+- During a spoken task, everything said before its first action was ignored without "Hey Slipstream". It is now the next request, or a correction if it sounds like one ("no, the other one").
+- Complete requests such as "log in", "zoom in" or "open that" waited four seconds for more words.
+- The spoken answer to a question was skipped when the next request was already waiting.
+- "Not this, stop, stop" was taken as a new request instead of a stop.
+- Other people talking nearby no longer hold a spoken request open (it could take about 20 seconds).
+- Words said after a longer pause, up to 2 seconds, are added to the request instead of being dropped.
+- A spoken reply could fail when two were prepared at the same moment.
+- The next request was ignored while Slipstream was still checking a task that already looked finished. After a spoken task has done something on screen, you can say the next request without "Hey Slipstream": it is shown as "Next: …" and starts as soon as the check ends. The model is told that you are waiting, so it does not add extra steps.
+- A correction given at the very end of a task could be lost, and a new request given during a task had to share that task's time limit.
+
+## [0.2.0] - 2026-12-18
+
+**Install on Ubuntu 24.04:** download `slipstream-ubuntu_0.2.0_amd64.deb` below, then run `sudo apt install ./slipstream-ubuntu_0.2.0_amd64.deb`. It downloads the Python packages it needs, so it takes a few minutes and needs internet.
+
+**Known limits:** loud talk nearby can hold a spoken request open for about 20 seconds, and a pause of a second or more ends the request early.
+
+### Changed
+- **Gemini Helium is the default model** for new installs with a signed-in `agy` CLI (was Gemini 4 Hydrogen). Existing settings are kept.
+
+### Added
+- **Native GNOME Wayland support**: XDG Desktop Portal (`ScreenCast` + `RemoteDesktop`) over PipeWire with persisted `restore_token` (`0600`), bundled GNOME Shell extension (`slipstream@slipstream-ubuntu`) for window listing, focus/close, pointer tracking, temporary clipboard for Unicode pasting, and global shortcuts (`Ctrl+Space` talk, `Ctrl+Shift+Esc` emergency stop), plus `slipstream setup wayland`.
+- **Automatic Privacy Shield**: masks password managers (KeePassXC, Bitwarden, 1Password, Seahorse, etc.), separate `polkit`/sudo prompt windows, and user-configured window titles out of screenshots and blocks agent input while a protected window is active.
+- **Last check before a click**: hides Slipstream's overlay during screenshot capture and compares the screen around a click target immediately before clicking.
+- **Confirmation next to the target**: appears near the action target with a zoomed crop preview and hover-to-pause countdown.
+- **Kokoro CPU fallback**: Kokoro-82M ONNX automatically uses NVIDIA CUDA when available and falls back cleanly to multi-threaded CPU (`CPUExecutionProvider`) on laptops without an NVIDIA GPU.
+- **Mid-task steering & optional voice barge-in**: steer a running task mid-flight by voice (`"Hey Slipstream …"`) or text; opt-in `barge_in = true` uses echo-cancelled capture and stops speech when you speak.
+- **Offline numbered targets & Undo**: `"show numbers"` / `"click 12"` / `"hide numbers"` offline overlay targeting, plus `"undo last step"` and tray Undo for reversible actions.
+- **Opt-in Browser CDP bridge (`slipstream browser`) & pluggable click grounder (`grounder = "vendor:model"`)**.
+- **ChatGPT / Codex CLI provider (`chatgpt:default`)** using read-only ephemeral `codex exec --json`.
+- **Voice-to-coding-agent delegation (`delegate`)**: delegate tasks in a project folder to `claude`, `codex`, or `agy` behind an always-ask SafetyGate confirmation.
+- **Upgraded MCP server & Claude Code plugin**: `slipstream_annotate`, `slipstream_run_batch`, `screenshot_after` on `slipstream_act`, `slipstream mcp --print-config`, fixed error status reporting in `execute_lines`, and `.claude-plugin/` metadata.
+- **GUI Session Replay Timeline & Offline Practice Sandbox**: `ReplayDialog` with optional local frame recording (`record_frames = true`) and scrubbed JSON export, plus `PracticeSandboxWindow` (`slipstream sandbox`) for zero-key safe testing.
+- **Setup, Benchmark, Packaging & Workflow tools**: `slipstream setup gpu`, `slipstream setup wayland`, `slipstream doctor --json`, `slipstream bench --json` (plus `--suite ubuntu20` and `--osworld <path>` OSWorld-format evaluator), `slipstream workflows export/import`, starter workflow templates (`slipstream workflows import <name>`), standalone `scripts/get-slipstream.sh` bootstrapper, `scripts/build-deb.sh`, `scripts/build-release.sh` with CycloneDX 1.5 SBOM (`scripts/generate-sbom.py`), GitHub Actions CI + release build-provenance attestation, `LICENSE`, and `THIRD_PARTY_NOTICES.md`.
+
+- **More automatic checks**: every change is tested in a real GNOME Wayland session, the installer and the `.deb` are tried on a clean Ubuntu, and the code is scanned for leaked keys, vulnerable packages and security problems.
+
+### Fixed
+- **`.deb` upgrade and removal**: installing a newer `.deb` now replaces the old code, and removing it also removes its Python environment.
+- **LibreOffice crash on Ubuntu 22.04**: `agent-desktop` crashes LibreOffice 7.3 when it reads its window. Slipstream now ignores `agent-desktop` on Ubuntu older than 24.04 (and systems based on it) and uses its own AT-SPI reader there.
+- **GNOME Wayland fractional HiDPI & native Qt overlay click-through**: `PortalInput` now scales logical coordinates to PipeWire stream buffer coordinates (verified at `1.25×` and `1.509×`) and warms up fresh `RemoteDesktop` pointer seats; `CompanionOverlay` applies a 1×1 `QWindow` input mask on native Qt Wayland for true click-through.
+- **GNOME Wayland physical login hardening**: Fixed `PortalSession.close()` exit deadlock when a portal dialog is pending; prevented `ScreenCapturer.start_background()` from popping up unsolicited Wayland Screen Sharing dialogs at GUI launch; fixed `_xwayland_reachable()` to probe with `sys.executable`; fixed `"show numbers"` fallback to AT-SPI2 when `agent-desktop` returns `0×0` bounds on GTK4 Wayland; fixed `browser_bridge` so idle Chrome tabs never hijack focused non-browser desktop apps; and disclosed CLI `grounder` providers in `Config.hosted_services()`.
+- **MCP stripped-environment display discovery**: `ensure_ubuntu_session_env()` now queries `systemctl --user show-environment` and verifies Unix socket liveness instead of selecting stale `/tmp/.X11-unix` sockets.
+- **PipeWire AEC `barge_in` auto-provisioning**: `HandsFreeListener` automatically loads and cleanly unloads PipeWire/PulseAudio `module-echo-cancel` (`aec_method=webrtc`) when `barge_in = true`.
+- **Browser CDP selector escaping & background viewport capture**: Fixed CSS attribute selector quoting for `cdp:N` refs, added `CdpBridge.capture_frame()` / `navigate()` / `eval_js()`, and wired CDP cleanly into Background mode.
+- **CLI provider DSL clarity & Undo in Background mode**: Clarified `CodexProvider` / `AgyProvider` preambles so models emit Slipstream DSL lines cleanly while keeping CLI tools read-only; fixed `undo_last()` from default Background mode; widened `grounder.locate()` timeout for CLI providers; and elevated mid-task steering updates into the active turn prompt.
+
+- **Long tasks**: a reply without a usable command, or "I can't…", no longer counts as success; the model is asked again, and once to try another way before it gives up. "Done" after several unseen actions is accepted only after a look at the result.
+- **Commands**: `run "…"`, `type "…"` and `answer "…"` may span several lines; `wait 2` means seconds; `type #N` replaces what a one-line field held.
+- **GTK 4 apps**: list rows, check boxes and number fields that `agent-desktop` refuses are found through AT-SPI and clicked; control positions are read for each window.
+- **Typing check**: a blinking caret or a selection that is still appearing no longer causes "typed text did not appear".
+- **Browser bridge**: boxes to tick show their label and whether they are ticked; clicks and typing are real input events; positions match the screen.
+- **ChatGPT provider**: only the final set of commands of a turn runs; Codex's own tools, skills and sandbox notes are switched off.
+- **Wayland permission**: the screen permission belongs to Slipstream itself instead of to the program that started it, so it is not asked again for each launcher. One new approval is needed after this update.
+- **Undo, numbered targets, steering and stop** act only on the window they were meant for, and stop interrupts `wait` and speech.
+- **Safety**: `run` refuses tools that control the desktop themselves (`xdotool`, `ydotool`, `agent-desktop`, …), also inside quotes, `bash -c`, `eval` or `$(…)`.
+- **"Stop" works at any moment**: Slipstream also hears it while it is speaking or working, in the ways people say it ("please stop", "stop talking", "shut up"), typed or spoken. The task ends at once, even while the model is thinking, a command is running or a question is open, and nothing queued starts afterwards.
+- **CAPTCHAs** are left to the user, who can also say the answer for Slipstream to enter.
+- **Screenshots without Slipstream's own drawings**: Slipstream now waits until the desktop has really removed the overlay; before, the model still saw it on GNOME Wayland.
+- **MCP**: `slipstream_observe` returns no controls of a window under the privacy shield, and also uses `agent-desktop` and the browser bridge.
+- **Background mode with several tabs**: the picture, the numbers and the clicks belong to the same tab.
+- **App**: the compact bar can send corrections with its button, tasks started elsewhere can be corrected in the main window, declining the privacy notice keeps the typed text, and stop hints name the keys that work on Wayland.
+- **Packaging**: the 20-task suite and the starter workflows are part of the installed package; `slipstream setup wayland` adds the launcher that the screen permission needs.
+- **WebSocket server**: messages arrive in order, the result of a task last.
+
+### Changed
+- **Safer defaults**: `confirmations = true` is now the default for new configurations (existing user configs remain untouched).
+
+## [0.1.0] - 2026-12-18
+
+- Initial release of Slipstream Ubuntu: PyQt5 desktop app, GNOME tray, Guide drawing overlay, AT-SPI2 / `agent-desktop` Fast Tree, X11 Drive mode, `faster-whisper` / Parakeet STT, Silero VAD hands-free `"Hey Slipstream"`, Kokoro ONNX TTS, SafetyGate, persistent memory, Saved Workflows, background shell, GitHub uploads, WebSocket server, and MCP server.
