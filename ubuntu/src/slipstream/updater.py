@@ -1,12 +1,13 @@
 """Finds out whether there is a new version of Slipstream, and installs it.
 
-Once a day the app asks GitHub for the number of the latest release. The request holds nothing about the user or the
+Once a day the app asks GitHub for the list of releases and takes the highest "ubuntu-v1.2.3" one. The request holds nothing about the user or the
 computer, not even the installed version (GitHub sees the IP address, as with any web page); `check_updates = false`
 turns it off. Nothing is downloaded or installed until the user says so.
 
 How it is installed depends on how Slipstream got here:
 - the .deb: download, compare with SHA256SUMS, and let apt install it after Ubuntu's own password window
-- a git checkout (also made by get-slipstream.sh): move it to the new release, unless the user has changed the code
+- a git checkout (also made by get-slipstream.sh): move the whole repository to the new release, unless the user
+  has changed the code
 """
 
 from __future__ import annotations
@@ -29,8 +30,11 @@ import httpx
 from . import __version__
 from .config import data_dir
 
-REPO = "mugenkyou/Slipstream-Ubuntu"
-LATEST_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
+REPO = "mugenkyou/Slipstream"
+# The repository also holds the Windows app, so Ubuntu releases have their own tags (see ubuntu-release.yml).
+TAG_PREFIX = "ubuntu-v"
+# shortcut: reads the newest 100 releases only; page through them once the repository has more
+RELEASES_URL = f"https://api.github.com/repos/{REPO}/releases?per_page=100"
 DOWNLOADS = f"https://github.com/{REPO}/releases/download"
 DEB_HOME = Path("/opt/slipstream-ubuntu")
 EVERY_S = 24 * 3600.0
@@ -67,7 +71,7 @@ def is_newer(version: str, than: str = __version__) -> bool:
 
 
 def release_page(version: str) -> str:
-    return f"https://github.com/{REPO}/releases/tag/v{version}"
+    return f"https://github.com/{REPO}/releases/tag/{TAG_PREFIX}{version}"
 
 
 # ---- Checking ----
@@ -93,17 +97,23 @@ def _remember(**changes: object) -> None:
 
 
 def latest_version() -> str:
-    """Asks GitHub for the latest release."""
+    """Asks GitHub for the newest Ubuntu release. Raises UpdateError when there is none to compare with."""
     try:
-        res = httpx.get(LATEST_URL, headers=HEADERS, timeout=10.0, follow_redirects=True)
+        res = httpx.get(RELEASES_URL, headers=HEADERS, timeout=10.0, follow_redirects=True)
+        if res.status_code == 404:
+            raise UpdateError(f"There is no public update source: GitHub does not show releases of {REPO} without signing in.")
         res.raise_for_status()
-        tag = str(res.json().get("tag_name") or "")
-    except (httpx.HTTPError, ValueError, AttributeError) as exc:
+        releases = res.json()
+        tags = [str(r.get("tag_name") or "") for r in releases if not r.get("draft") and not r.get("prerelease")]
+    except (httpx.HTTPError, ValueError, AttributeError, TypeError) as exc:
         raise UpdateError("Could not reach GitHub to look for a new version. Try again later.") from exc
-    if parse_version(tag) is None:
-        raise UpdateError(f"GitHub gave an unexpected version: {tag[:40]!r}")
-    _remember(checked_at=time.time(), latest=tag.removeprefix("v"))
-    return tag.removeprefix("v")
+    versions = [t.removeprefix(TAG_PREFIX) for t in tags if t.startswith(TAG_PREFIX)]
+    versions = [v for v in versions if parse_version(v) is not None]
+    if not versions:
+        raise UpdateError("No Slipstream Ubuntu release has been published yet, so there is nothing to update from.")
+    latest = max(versions, key=parse_version)
+    _remember(checked_at=time.time(), latest=latest)
+    return latest
 
 
 def daily_check() -> str:
@@ -136,7 +146,9 @@ def install_kind() -> str:
     if code.is_relative_to(DEB_HOME):
         return "deb"
     root = code.parents[2]
-    if (root / ".git").exists() and (root / "pyproject.toml").is_file():
+    # in the Slipstream repository the app is the ubuntu/ folder, one level below .git
+    in_repo = (root / ".git").exists() or (root.name == "ubuntu" and (root.parent / ".git").exists())
+    if in_repo and (root / "pyproject.toml").is_file():
         return "git"
     return "other"
 
@@ -188,10 +200,10 @@ def _install_deb(version: str, progress: Callable[[str], None]) -> None:
     name = f"slipstream-ubuntu_{version}_{arch}.deb"
     with tempfile.TemporaryDirectory(prefix="slipstream-update-") as tmp:
         progress(f"Downloading version {version}…")
-        _download(f"{DOWNLOADS}/v{version}/SHA256SUMS", Path(tmp) / "SHA256SUMS")
+        _download(f"{DOWNLOADS}/{TAG_PREFIX}{version}/SHA256SUMS", Path(tmp) / "SHA256SUMS")
         want = _expected_sum((Path(tmp) / "SHA256SUMS").read_text(errors="replace"), name)
         deb = Path(tmp) / name
-        if _download(f"{DOWNLOADS}/v{version}/{name}", deb) != want:
+        if _download(f"{DOWNLOADS}/{TAG_PREFIX}{version}/{name}", deb) != want:
             raise UpdateError("The download does not match its checksum, so it was not installed. Try again later.")
         progress("Enter your password to install it. This can take a few minutes…")
         root = ["pkexec"] if shutil.which("pkexec") and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) else ["sudo"]
@@ -236,7 +248,7 @@ def _install_git(version: str, progress: Callable[[str], None], root: Path) -> N
     if git("status", "--porcelain", "--untracked-files=no"):
         raise UpdateError(f"You have changed the code in {root}, so it was left alone. Update it with git yourself.")
     progress(f"Downloading version {version}…")
-    tag, old = f"v{version}", git("rev-parse", "HEAD")
+    tag, old = f"{TAG_PREFIX}{version}", git("rev-parse", "HEAD")
     deeper = ["--unshallow"] if git("rev-parse", "--is-shallow-repository") == "true" else []
     git("fetch", "--quiet", *deeper, f"https://github.com/{REPO}.git", f"refs/tags/{tag}:refs/tags/{tag}")
     on_branch = git("rev-parse", "--abbrev-ref", "HEAD") != "HEAD"

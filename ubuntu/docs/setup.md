@@ -100,7 +100,7 @@ tts_voice = "af_heart"               # Kokoro voice or weighted blend (e.g. "af_
 tts_speed = 1.00
 talk_shortcut = "ctrl+space"
 hands_free = false                   # Always listen locally for "Hey Slipstream ..." (requires local STT)
-check_updates = true                 # Ask GitHub once a day for the number of the latest release
+check_updates = true                 # Ask GitHub once a day for a newer ubuntu-v release (see README, Updating)
 barge_in = true                      # Slipstream goes quiet and listens when you talk; false: only "stop" interrupts it
 follow_up_seconds = 60
 

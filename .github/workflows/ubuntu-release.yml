@@ -1,14 +1,18 @@
-name: Release
+name: Ubuntu release
 
 on:
   push:
     tags:
-      - "v*"
+      - "ubuntu-v*"
 
 permissions:
   contents: write
   id-token: write
   attestations: write
+
+defaults:
+  run:
+    working-directory: ubuntu
 
 jobs:
   build-release:
@@ -21,7 +25,7 @@ jobs:
       - name: The tag matches the version
         run: |
           version="$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')"
-          [ "$GITHUB_REF_NAME" = "v$version" ]
+          [ "$GITHUB_REF_NAME" = "ubuntu-v$version" ]
           # The release notes are this version's part of the changelog
           awk -v v="## [$version]" 'index($0, v)==1 {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
           [ -s "$RUNNER_TEMP/notes.md" ]
@@ -43,14 +47,17 @@ jobs:
           python scripts/generate-sbom.py
           (cd dist && sha256sum * > SHA256SUMS)
       - name: Attest build provenance
+        # private repositories need GitHub Enterprise for this
+        if: github.event.repository.visibility == 'public'
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
-            dist/*.whl
-            dist/*.tar.gz
-            dist/*.deb
+            ubuntu/dist/*.whl
+            ubuntu/dist/*.tar.gz
+            ubuntu/dist/*.deb
       - name: Upload GitHub Release assets
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*
+          files: ubuntu/dist/*
+          make_latest: false  # "latest" stays the Windows app's
           body_path: ${{ runner.temp }}/notes.md

@@ -1,15 +1,21 @@
-name: CI
+name: Ubuntu CI
 
 on:
   push:
-    branches: [master, main]
+    branches: [main]
+    paths: ["ubuntu/**", ".github/workflows/ubuntu-ci.yml"]
   pull_request:
+    paths: ["ubuntu/**", ".github/workflows/ubuntu-ci.yml"]
   schedule:
     - cron: "23 4 * * 1"  # new security problems in packages appear without a push
   workflow_dispatch:
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    working-directory: ubuntu
 
 env:
   QT_QPA_PLATFORM: offscreen
@@ -117,10 +123,10 @@ jobs:
           [ "$(slipstream --version)" = "$want" ]
           sudo sed -i 's/^__version__ = .*/__version__ = "old"/' /opt/slipstream-ubuntu/.venv/lib/python3*/site-packages/slipstream/__init__.py
           [ "$(slipstream --version)" = "slipstream old" ]
-          sudo apt-get install -y --reinstall "$GITHUB_WORKSPACE"/dist/*.deb
+          sudo apt-get install -y --reinstall "$GITHUB_WORKSPACE"/ubuntu/dist/*.deb
           [ "$(slipstream --version)" = "$want" ]
           sudo apt-get purge -y slipstream-ubuntu
-          [ ! -e /opt/slipstream-ubuntu ] && ! command -v slipstream && ! command -v slipstream
+          [ ! -e /opt/slipstream-ubuntu ] && ! command -v slipstream
 
   secrets:
     name: leaked keys
@@ -130,8 +136,9 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - name: Look for keys in every commit
-        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.3 git --redact -v /repo
+      - name: Look for keys in every Ubuntu commit
+        working-directory: .
+        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.3 git --redact -v --log-opts="-- ubuntu" /repo
 
   dependencies:
     name: vulnerable packages
@@ -152,6 +159,8 @@ jobs:
 
   codeql:
     name: code security (CodeQL)
+    # code scanning needs a paid plan on a private repository
+    if: github.event.repository.visibility == 'public'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -162,4 +171,8 @@ jobs:
       - uses: github/codeql-action/init@v4
         with:
           languages: python, javascript-typescript, actions
+          config: |
+            paths:
+              - ubuntu
+              - .github/workflows
       - uses: github/codeql-action/analyze@v4

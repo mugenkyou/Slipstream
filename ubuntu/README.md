@@ -80,9 +80,11 @@ Full fresh-machine instructions, model inventory, and troubleshooting live in [d
 
 ### Updating
 
-A source install does not update itself: run `git pull`, then `./scripts/install.sh`. For the `.deb`, once a release is published, Slipstream looks for a new version once a day and shows **"Version … is available"**. Click **Update now** and enter your password; it checks the download, installs it and starts again. `slipstream update` does the same in a terminal. Settings, chats and workflows are kept.
+**No Slipstream Ubuntu release has been published yet, so there is nothing to update from.** To update a source install today, run `git pull`, then `./scripts/install.sh`.
 
-The daily check only asks GitHub for the latest version number and sends nothing about you or your computer (GitHub sees your IP address, as any website does). Turn it off in **Settings**, or with `check_updates = false`.
+Releases are the ones tagged `ubuntu-v<version>` in `mugenkyou/Slipstream`, apart from the Windows app's. While that repository is private, GitHub shows them to nobody without signing in, so the update check and the `curl` bootstrapper cannot work. Once a release is publicly readable, Slipstream looks for a new version once a day and shows **"Version … is available"**. Click **Update now** and enter your password; it checks the download, installs it and starts again. `slipstream update` does the same in a terminal. Settings, chats and workflows are kept.
+
+The daily check only asks GitHub for the list of releases and sends nothing about you or your computer (GitHub sees your IP address, as any website does). Turn it off in **Settings**, or with `check_updates = false`.
 
 ### 2. Verify & Launch
 
