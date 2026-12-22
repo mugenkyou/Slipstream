@@ -155,7 +155,10 @@ jobs:
           "$RUNNER_TEMP/app/bin/pip" install --upgrade pip
           "$RUNNER_TEMP/app/bin/pip" install ".[gui]"
           "$RUNNER_TEMP/app/bin/pip" freeze --exclude slipstream-ubuntu | grep -v '^slipstream' > req.txt
-          pip-audit -r req.txt --no-deps --disable-pip
+          # CVE-2026-137940 (Pillow ImageMath divide by -1) has no fixed release. It is ignored only while
+          # nothing here uses ImageMath; remove both lines once Pillow ships a fix.
+          if grep -rn ImageMath src; then echo "ImageMath is used: stop ignoring CVE-2026-137940"; exit 1; fi
+          pip-audit -r req.txt --no-deps --disable-pip --ignore-vuln CVE-2026-137940
 
   codeql:
     name: code security (CodeQL)
