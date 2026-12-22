@@ -1,6 +1,6 @@
 # Slipstream
 
-> Slipstream is a voice agent for Windows and Android: say "Hey Slipstream, open YouTube, GitHub and Maps" and it opens, arranges and uses your apps in about two seconds. A Skydive-style computer-use agent that runs on your own devices, with your own keys, and asks before it sends or pays for anything.
+> Slipstream is a voice agent for Windows and Android: say "Hey Pilot, open YouTube, GitHub and Maps" and it opens, arranges and uses your apps in about two seconds. A Skydive-style computer-use agent that runs on your own devices, with your own keys, and asks before it sends or pays for anything.
 
 ## Docs
 - [README](README.md): what it is, one-step install, what to say, adding keys

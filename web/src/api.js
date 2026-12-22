@@ -11,7 +11,7 @@ export const BASE = "";   // always this server: an address taken from the link 
 export const signed = (url) => (TOKEN && url.startsWith("/") ? `${url}${url.includes("?") ? "&" : "?"}token=${encodeURIComponent(TOKEN)}` : url);
 const clientId = () => { let id = store("client"); if (!id) { id = Math.random().toString(36).slice(2, 12) + Date.now().toString(36); store("client", id); } return id; };
 export const CLIENT = clientId();
-export const headers = (extra = {}) => ({ "X-Equal-Surface": SURFACE, "X-Equal-Device": DEVICE, "X-Equal-Mic": "2", "X-Equal-Client": CLIENT, ...(TOKEN ? { "X-Equal-Token": TOKEN } : {}), ...extra });
+export const headers = (extra = {}) => ({ "X-Equal-Surface": SURFACE, "X-Equal-Device": DEVICE, "X-Equal-Mic": "3", "X-Equal-Client": CLIENT, ...(TOKEN ? { "X-Equal-Token": TOKEN } : {}), ...extra });
 
 export async function api(path, opt = {}) {
   const r = await fetch(BASE + path, { ...opt, headers: headers({ "content-type": "application/json", ...(opt.headers || {}) }) });

@@ -53,3 +53,10 @@ def kokoro() -> Path:
             tar.extractall(HERE, filter="data")            # "data" refuses paths that leave the folder
         archive.unlink()
     return KOKORO_DIR
+
+
+def moonshine(arch) -> str:
+    """The folder of a Moonshine English model. Its own downloader fetches it once and checks size and CRC32C."""
+    from moonshine_voice import download
+    folder, _ = download.download_model_from_info(download.find_model_info("en", arch), cache_root=HERE)
+    return folder

@@ -17,7 +17,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from .. import browser_runtime, redact, risk
+from .. import browser_runtime, perception, redact, risk
 from ..config import settings
 from ..llm import llm
 from .base import WorkerContext, WorkerError
@@ -125,7 +125,8 @@ async def run(ctx: WorkerContext) -> dict:
             snap = await _snapshot(page)
             shot = ctx.artifact_dir() / f"browser_{ctx.agent_id}_{step:02d}.jpg"
             try:
-                await page.screenshot(path=str(shot), type="jpeg", quality=55)
+                with perception.looking():
+                    await page.screenshot(path=str(shot), type="jpeg", quality=55)
                 art = ctx.add_artifact("screenshot", shot, announce=False)
                 shots.append(art["url"])
                 ctx.emit("browser.screenshot", url=art["url"], page_url=snap["url"], title=snap["title"], step=step)
@@ -174,7 +175,7 @@ async def run(ctx: WorkerContext) -> dict:
                 elif act.action == "press" and act.text:
                     key = risk.normalize_combo(act.text)
                     if risk.is_submit(key) and not await ctx.gate(
-                            risk.enter_risk(last_field), action_type="browser.press", target=snap["url"],
+                            risk.enter_risk(last_field, app=risk.message_site(page.url)), action_type="browser.press", target=snap["url"],
                             title=f"Press {act.text} on {snap['title'] or snap['url']}",
                             payload={"field": last_field, "reason": act.thought}):
                         notes.append(f"User declined pressing {act.text}.")
@@ -196,7 +197,7 @@ async def run(ctx: WorkerContext) -> dict:
                         await loc.fill(act.text or "", timeout=8000)
                         last_field = "search" if el["type"] == "search" else el["label"]
                         if act.submit:
-                            if not await ctx.gate(risk.enter_risk(last_field), action_type="browser.submit", target=snap["url"],
+                            if not await ctx.gate(risk.enter_risk(last_field, app=risk.message_site(page.url)), action_type="browser.submit", target=snap["url"],
                                                   title=f"Submit “{el['label'] or el['tag']}” on {snap['title'] or snap['url']}",
                                                   payload={"element": el["label"], "text": act.text, "reason": act.thought}):
                                 notes.append(f"User declined submitting '{el['label']}'.")
@@ -205,7 +206,7 @@ async def run(ctx: WorkerContext) -> dict:
                         ctx.tool("browser.type", f"[{act.index}] {el['label']}", act.text or "")
                     else:
                         c = risk.label_risk(el["label"], "edit" if el["tag"] in ("input", "textarea") and el["type"] not in
-                                            ("submit", "button", "image", "reset") else "")
+                                            ("submit", "button", "image", "reset") else "", risk.message_site(page.url))
                         if el["type"] == "submit" and c.decision is risk.Decision.ALLOW:
                             c = risk.Classification("click", risk.Risk.OUTBOUND, "a form's submit button")
                         if not await ctx.gate(c, action_type="browser.click", target=snap["url"],

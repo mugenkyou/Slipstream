@@ -149,12 +149,12 @@ async def run(ctx: WorkerContext) -> dict:
                 ctx.tool("phone.type", label[:60], "blocked: sensitive field", status="blocked")
                 continue
             if act.action == "tap" and not await ctx.gate(
-                    risk.label_risk(label, "edit" if node.get("editable") else ""), action_type="phone.tap",
+                    risk.label_risk(label, "edit" if node.get("editable") else "", snap.get("package", "")), action_type="phone.tap",
                     title=f"Tap “{label.strip()[:60]}” in {app_name(snap.get('package', ''))}",
                     target=app_name(snap.get("package", "")), payload={"element": label.strip()[:80], "reason": act.thought}):
                 notes.append(f"User declined tapping '{label.strip()[:40]}'.")
                 continue
-            if act.action == "tap" and risk.label_risk(label, "edit" if node.get("editable") else "").decision is risk.Decision.APPROVE:
+            if act.action == "tap" and risk.label_risk(label, "edit" if node.get("editable") else "", snap.get("package", "")).decision is risk.Decision.APPROVE:
                 fresh = await phone.command("snapshot", task_id=ctx.task_id, agent_id=ctx.agent_id)
                 if not any(n["i"] == act.index and all(n.get(k) == node.get(k) for k in ("text", "desc", "id"))
                            for n in fresh.get("nodes", [])):

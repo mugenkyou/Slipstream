@@ -16,13 +16,14 @@ Windows-MCP's own countdown, overlay and stop-on-touch cover taking the mouse an
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import os
 import sys
 import threading
 
-from . import risk
+from . import perception, risk
 from .config import settings
 from .redact import redact
 
@@ -229,8 +230,19 @@ def _remember_screen(real: str, args: dict, text: str) -> None:
     screen.read_at = 0.0                                       # anything that acts may have changed the screen
 
 
+def _takes_picture(server: str, real: str, args: dict) -> bool:
+    """Windows-MCP's Snapshot reads controls through accessibility unless a picture is asked for."""
+    return server == PC_SERVER and (real == "Screenshot" or real == "Snapshot" and (
+        str(args.get("use_vision", "")).lower() == "true" or bool(args.get("save_path"))))
+
+
 async def _send(server: str, real: str, args: dict, timeout: float) -> tuple[bool, str]:
     """(ok, text) from the server. Never raises."""
+    with perception.looking() if _takes_picture(server, real, args) else contextlib.nullcontext():
+        return await _exchange(server, real, args, timeout)
+
+
+async def _exchange(server: str, real: str, args: dict, timeout: float) -> tuple[bool, str]:
     session = _sessions.get(server)
     if session is None or _loop is None:
         return False, json.dumps({"status": "unavailable", "message": f"PC control is not connected ({_status.get(server, 'off')})."})

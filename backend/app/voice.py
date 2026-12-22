@@ -69,14 +69,15 @@ def configured() -> bool:
 
 
 # Words this assistant hears all day. STT confuses short ones ("mails" heard as "minutes"), so they always go in as hints.
-ASSISTANT_TERMS = ["mails", "emails", "my last 5 mails", "inbox", "Gmail", "Hey Slipstream", "Slipstream", "YouTube", "Varun Mayya", "GitHub", "Maps", "Calculator", "Groww",
+ASSISTANT_TERMS = ["mails", "emails", "my last 5 mails", "inbox", "Gmail", "Slipstream", "YouTube", "Varun Mayya", "GitHub", "Maps", "Calculator", "Groww",
                    "Zomato", "WhatsApp", "calendar", "reminder", "latest video", "world news", "summarize"]
 
 
 def keyterms(limit: int = 30) -> list[str]:
     """Hints for the speech recognizer: the assistant's own words only. Contact names were tried and removed: with hints the
     recognizer invents text on silence (measured: 3 of 6 silent clips), and a long list of names came back as a "message"."""
-    return list(ASSISTANT_TERMS)[:limit]
+    from . import ui_prefs, wake
+    return [wake.phrase(ui_prefs.get()["nickname"]), *ASSISTANT_TERMS][:limit]
 
 
 def wav_stats(audio: bytes) -> tuple[float, float] | None:

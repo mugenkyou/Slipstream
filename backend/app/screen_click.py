@@ -16,7 +16,7 @@ import time
 
 from pydantic import BaseModel
 
-from . import risk
+from . import perception, risk
 from .llm import Image, llm
 from .pc import control
 
@@ -54,6 +54,7 @@ def can_look() -> bool:
     return bool(llm.for_screen())
 
 
+@perception.looks
 async def _ask(prompt: str, img, quality: int = 82) -> Spot | None:
     """One look at one picture, through the model router (redaction, breaker, local-first). None = unreadable.
     Positions are asked for in thousandths (Gemini answers that way even when told pixels) and returned in pixels."""
@@ -75,6 +76,7 @@ async def _ask(prompt: str, img, quality: int = 82) -> Spot | None:
         return None
 
 
+@perception.looking()
 def _grab(hwnd: int):
     """Screenshot of the window (real pixels), its top-left corner, and the mouse pointer position."""
     from PIL import ImageGrab
@@ -137,8 +139,11 @@ def _glide_click(x: int, y: int, dur: float = 0.45, *, validate=None, right: boo
 
 async def locate(hwnd: int, target: str) -> tuple[int, int, str] | None:
     """Screen position (physical pixels) of `target` in the window, or None when the model cannot see it."""
-    if not can_look():
-        return None
+    return await _locate(hwnd, target) if can_look() else None
+
+
+@perception.looks
+async def _locate(hwnd: int, target: str) -> tuple[int, int, str] | None:
     img, (ox, oy), _cur = await asyncio.to_thread(_grab, hwnd)
     scale = img.width / 1100 if img.width > 1100 else 1.0     # smaller image, quicker answer; still enough to find a thumbnail
     small = img.resize((round(img.width / scale), round(img.height / scale))) if scale > 1 else img
@@ -192,6 +197,21 @@ def covering(hwnd: int, x: int, y: int) -> str:
     return name.value or "another window"
 
 
+def _without_us(img, left: int, top: int):
+    """The picture with Slipstream's own bar and circle painted out: their lights change during a click and prove nothing."""
+    from PIL import ImageDraw
+    if not hasattr(_u, "FindWindowW") or not hasattr(_u, "IsWindowVisible"):
+        return img
+    for title in ("Slipstream bar", "Slipstream orb"):
+        ours = _u.FindWindowW(None, title)
+        if ours and _u.IsWindowVisible(ours):
+            r = (ctypes.c_long * 4)()
+            _u.GetWindowRect(ours, ctypes.byref(r))
+            ImageDraw.Draw(img).rectangle((r[0] - left, r[1] - top, r[2] - left, r[3] - top), fill=0)
+    return img
+
+
+@perception.looking()
 def _seen(hwnd: int, x: int, y: int) -> tuple | None:
     """What shows that a click did something: the window's pixels (or around the point) and which window is in front."""
     try:
@@ -203,7 +223,7 @@ def _seen(hwnd: int, x: int, y: int) -> tuple | None:
                 r = (ctypes.c_long * 4)()
                 _u.GetWindowRect(hwnd, ctypes.byref(r))
                 box, front = (r[0], r[1], r[2], r[3]), _u.GetForegroundWindow()
-            return front, ImageGrab.grab(bbox=box, all_screens=True).tobytes()
+            return front, _without_us(ImageGrab.grab(bbox=box, all_screens=True), box[0], box[1]).tobytes()
     except Exception:  # noqa: BLE001
         return None
 
@@ -240,7 +260,8 @@ async def _gated_click(x: int, y: int, what: str, words: str, again, hwnd: int =
         if target:
             screen = risk.Screen()
             screen.elements = [target]
-            c = risk._worst("screen_click", [c, risk.classify_pc("Click", {"label": 0}, screen)])
+            seen = risk.classify_pc("Click", {"label": 0}, screen)
+            c = seen if seen.message and c.risk is risk.Risk.OUTBOUND else risk._worst("screen_click", [c, seen])
         elif c.decision is risk.Decision.ALLOW:
             c = risk.Classification("screen_click", risk.Risk.OUTBOUND, "Only pixels identify this control")
     if risk.approval_pending():
@@ -319,6 +340,7 @@ async def act(hwnd: int, words: str) -> str | None:
     return None
 
 
+@perception.looks
 async def _find(hwnd: int, words: str) -> tuple[int, int, str] | None:
     t0 = time.perf_counter()
     img, (ox, oy), (cx, cy) = await asyncio.to_thread(_grab, hwnd)
@@ -355,6 +377,7 @@ async def _find(hwnd: int, words: str) -> tuple[int, int, str] | None:
     return x, y, what
 
 
+@perception.looking()
 def _check_patch(hwnd, image, ox, oy, x, y):
     from PIL import ImageGrab
     dx, dy = x - ox, y - oy

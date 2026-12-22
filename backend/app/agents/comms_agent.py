@@ -138,16 +138,21 @@ async def run(ctx: WorkerContext) -> dict:
         risk.audit(risk.Classification("message_someone", risk.Risk.CREDENTIAL, "the draft contains a secret"), "refused",
                    summary="credential in message", task_id=ctx.task_id)
         raise WorkerError("Slipstream does not send passwords, OTPs, keys or card numbers, so nothing was sent.")
-    ctx.op("Waiting for your approval to send")
     to_line = ", ".join(f"{r['name']} <{r['email']}>" if channel == "email" else f"{r['name']} ({r.get('phone') or 'no number'})"
                         for r in recipients)
-    decision = await ctx.request_approval(
-        action_type=f"message.{channel}", risk="high",
-        title=f"Send {'email' if channel == 'email' else channel} to " + ", ".join(r["name"] for r in recipients),
-        target=to_line,
-        payload={"channel": channel, "language": draft.language, "subject": subject, "message": draft.message,
-                 "recipients": recipients, "attachments": [{"name": f["name"], "url": f["url"]} for f in files],
-                 "editable": ["subject", "message"]})
+    if risk.ask_before_messages():
+        ctx.op("Waiting for your approval to send")
+        decision = await ctx.request_approval(
+            action_type=f"message.{channel}", risk="high",
+            title=f"Send {'email' if channel == 'email' else channel} to " + ", ".join(r["name"] for r in recipients),
+            target=to_line,
+            payload={"channel": channel, "language": draft.language, "subject": subject, "message": draft.message,
+                     "recipients": recipients, "attachments": [{"name": f["name"], "url": f["url"]} for f in files],
+                     "editable": ["subject", "message"]})
+    else:
+        risk.audit(risk.Classification("message_someone", risk.Risk.OUTBOUND, "message approval is off", message=True), "allow",
+                   summary="message approval is switched off in Settings", task_id=ctx.task_id)
+        decision = {"approved": True}
     if not decision.get("approved"):
         return {"summary": "You declined — nothing was sent.", "status": "declined", "message": draft.message}
     edits = decision.get("payload") or {}

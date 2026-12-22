@@ -6,7 +6,7 @@ import logging
 
 import pytest
 
-from app import approvals, db, mcp_tools, redact, risk
+from app import approvals, db, mcp_tools, redact, risk, ui_prefs
 from app.events import bus
 
 SNAPSHOT = '''window "WhatsApp"
@@ -239,3 +239,43 @@ def test_traces_are_redacted_but_the_phone_still_gets_what_it_must_type():
     assert command["data"]["args"]["text"] == "password: hunter2"                       # delivered intact
     stored = db.query("SELECT data FROM events WHERE type IN ('tool.call','phone.command')")
     assert "hunter2" not in json.dumps(stored, default=str)                             # stored redacted
+
+
+# ---- the "ask me before sending a message" switch -----------------------------------------------------------------
+@pytest.fixture
+def messages_free():
+    ui_prefs.save({"approve_messages": False})
+    yield
+    ui_prefs.save({"approve_messages": True})
+
+
+def test_the_switch_frees_only_messages(messages_free):
+    chat = screen()
+    chat.focus = chat.elements[0]
+    assert pc("Click", {"label": 1})[1] == "allow"                                   # Send in WhatsApp
+    assert pc("Type", {"label": 0, "text": "hi", "press_enter": True})[1] == "allow"
+    assert pc("Shortcut", {"shortcut": "enter"}, chat)[1] == "allow"
+    for label in (3, 6, 7, 8):                                                       # unnamed, delete, buy, post
+        assert pc("Click", {"label": label})[1] == "approval_required"
+    assert pc("Type", {"label": 4, "text": "x"})[1] == "refused"                     # a password, whatever the switch says
+    for label, app in (("Send", "PayPal"), ("Send", ""), ("Send money", "WhatsApp"), ("Send ₹500", "WhatsApp"),
+                       ("Pay", "WhatsApp"), ("Send and delete", "Gmail"), ("Share", "WhatsApp")):
+        assert risk.label_risk(label, "", app).decision is risk.Decision.APPROVE, (label, app)
+    assert risk.classify("groww_place_order", {}).decision is risk.Decision.APPROVE
+
+
+def test_messages_ask_until_the_switch_is_off():
+    assert ui_prefs.get()["approve_messages"] is True
+    assert pc("Click", {"label": 1})[1] == "approval_required"
+
+
+def test_only_the_real_site_counts_as_a_messaging_app():
+    assert risk.message_site("https://web.whatsapp.com/") == "whatsapp"
+    for url in ("https://whatsapp.evil.com/", "https://evil.com/web.whatsapp.com", "http://web.whatsapp.com/", ""):
+        assert risk.message_site(url) == ""
+
+
+def test_a_web_page_cannot_name_itself_after_a_mail_app(messages_free):
+    """A browser window's title is whatever the page says, so it never earns the "messages go without asking" rule."""
+    for window in ("Gmail - Google Chrome", "Slack | general - Microsoft​ Edge", "WhatsApp - Mozilla Firefox"):
+        assert risk.label_risk("Send", "Button", window).decision is risk.Decision.APPROVE, window

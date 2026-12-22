@@ -31,7 +31,7 @@
 
 ## Why Slipstream
 
-- **One sentence, several actions.** *"Hey Slipstream, open YouTube, GitHub and Maps"* opens three windows and tiles them in about two seconds.
+- **One sentence, several actions.** *"Hey Pilot, open YouTube, GitHub and Maps"* opens three windows and tiles them in about two seconds.
 - **Your devices, your logins.** Nothing runs on a rented cloud computer, so there is nothing to sign in to again.
 - **PC and phone are one agent.** The same sentence can reach your Android phone, with the same memory.
 - **It asks first.** Sends, payments and deletions that Slipstream can recognise wait for your Yes, and silence cancels. See the [limits](#safety-and-privacy).
@@ -63,7 +63,7 @@ It builds the environments, creates your settings file, puts a **Slipstream** ic
 
 | Say | What happens |
 |---|---|
-| *Hey Slipstream, open YouTube, GitHub and Maps* | three windows open and tile themselves |
+| *Hey Pilot, open YouTube, GitHub and Maps* | three windows open and tile themselves |
 | *open the calculator and search 30 plus 44* | the calculator types it and shows **74** |
 | *open 4 browsers, top left YouTube, top right GitHub, bottom left ChatGPT, bottom right Instagram* | four windows in exact quarters |
 | *move YouTube to the top right* | that window moves there and swaps with the one in the way |
@@ -129,13 +129,13 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Voice
 desktop\voice\.venv\Scripts\python desktop\voice\daemon.py
 ```
 
-Then say *"Hey Slipstream, ..."*. Speech is turned into text on this PC (English). Add `--push-to-talk` to keep the microphone off until you press Enter.
+Then say *"Hey Pilot, ..."* (change the nickname in **Settings > Voice and audio**). The add-on also lets the bar and the web app listen hands-free; without it their microphone is tap-to-talk. Speech is turned into text on this PC (English) by Moonshine; Whisper and your hosted speech service (for Telugu and Hindi) are the other choices in **Settings > Voice and audio > Speech recognition**. Add `--push-to-talk` to keep the microphone off until you press Enter.
 
-Slipstream can also work inside an app (*"in Notepad, write a shopping list"*). To stop it at any moment: press **Stop**, say *"Hey Slipstream, stop"*, press **Esc** twice, or move the mouse.
+Slipstream can also work inside an app (*"in Notepad, write a shopping list"*). To stop it at any moment: press **Stop**, say *"Hey Pilot, stop"*, press **Esc** twice, or move the mouse.
 
 ## Safety and privacy
 
-- Sends, purchases and deletions wait for your tap. The rule is enforced in code, not in a prompt.
+- Sends, purchases and deletions wait for your tap. The rule is enforced in code, not in a prompt. You can switch it off for messages only, in Settings > Privacy and data.
 - **It does not catch everything.** A send button that does not look like one can slip past, and on Android, typing into
   a field also presses the keyboard's action key, which in some chat apps sends the message without asking.
 - **It controls your computer.** It can click, type, open and close apps, read files you ask about and run PowerShell

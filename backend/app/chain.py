@@ -18,7 +18,7 @@ from urllib.parse import quote_plus
 log = logging.getLogger("slipstream.chain")
 
 # Match "Hey Slipstream" (or "slip stream" split across two words by STT) at the start of a command.
-# Also accepts "Hey Friday" as an alias.
+# Also accepts "Hey Friday" as an alias. These old names still work in typed text; what wakes the microphone is wake.py.
 WAKE = re.compile(r"^\s*(?:(?:hey|hi|hello|ok|okay|yo|hai|hay)[\s,.!]*(?:slip\s*stream|slipstream|friday)\b|slip\s*stream\s*,)[,.!:\s]*", re.I)
 _VERB = r"(?:open|launch|start|play|search|look up|look for|go to|take me to|show me|bring up|find|google)"
 _PHONE_LEAD = r"(?:(?:on|in)\s+(?:my\s+|the\s+)?(?:phone|mobile)[,\s]+)?"
@@ -52,6 +52,10 @@ def is_move(text: str) -> bool:
 
 
 def strip_wake(text: str) -> str:
+    from . import ui_prefs, wake
+    said = wake.after_wake(text, ui_prefs.get()["nickname"])
+    if said is not None:
+        return said
     return WAKE.sub("", text or "", count=1).strip()
 
 

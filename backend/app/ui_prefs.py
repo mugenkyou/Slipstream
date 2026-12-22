@@ -1,14 +1,16 @@
-"""How the app looks, and the user's picture. Kept in app_settings, never in the profile: the profile goes into every prompt."""
+"""How the app looks, the user's picture, and whether messages wait for a Yes, and the nickname in "Hey <nickname>". Kept in app_settings, never in the profile: the profile goes into every prompt."""
 
 from __future__ import annotations
 
 import json
 import re
 
-from . import db
+from . import db, wake
 
-DEFAULTS = {"theme": "system", "density": "comfortable", "motion": "auto", "onboarded": False, "setup_step": "", "avatar_seed": "", "avatar_image": ""}
-CHOICES = {"theme": ("light", "dark", "system"), "density": ("comfortable", "compact"), "motion": ("auto", "reduced")}
+DEFAULTS = {"theme": "system", "density": "comfortable", "motion": "auto", "onboarded": False, "setup_step": "", "avatar_seed": "", "avatar_image": "",
+            "approve_messages": True, "nickname": wake.DEFAULT, "stt_engine": "moonshine"}
+CHOICES = {"theme": ("light", "dark", "system"), "density": ("comfortable", "compact"), "motion": ("auto", "reduced"),
+           "stt_engine": ("moonshine", "whisper", "cloud")}       # speech to text; "cloud": the hosted service
 MAX_IMAGE = 400_000                                   # characters; the app sends a 256 px JPEG, far below this
 _IMAGE = re.compile(r"data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+")
 
@@ -19,7 +21,14 @@ def get() -> dict:
         saved = json.loads(row["value"]) if row else {}
     except ValueError:
         saved = {}
-    return {**DEFAULTS, **{k: v for k, v in saved.items() if k in DEFAULTS}}
+    out = {**DEFAULTS, **{k: v for k, v in saved.items() if k in DEFAULTS}}
+    if out["stt_engine"] not in CHOICES["stt_engine"]:
+        out["stt_engine"] = DEFAULTS["stt_engine"]
+    try:
+        out["nickname"] = wake.valid_nickname(out["nickname"])
+    except ValueError:                                # damaged: the default still wakes it
+        out["nickname"] = wake.DEFAULT
+    return out
 
 
 def save(values: dict) -> dict:
@@ -30,8 +39,10 @@ def save(values: dict) -> dict:
             continue
         if key in CHOICES and value not in CHOICES[key]:
             raise ValueError(f"{key} must be one of {', '.join(CHOICES[key])}")
-        if key == "onboarded":
+        if isinstance(DEFAULTS[key], bool):
             value = bool(value)
+        elif key == "nickname":
+            value = wake.valid_nickname(value)
         elif not isinstance(value, str):
             raise ValueError(f"{key} must be text")
         elif key == "avatar_image" and value and (len(value) > MAX_IMAGE or not _IMAGE.fullmatch(value)):

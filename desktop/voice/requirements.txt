@@ -1,5 +1,6 @@
 # the voice daemon has its own environment: desktop/voice/.venv
-faster-whisper>=1.1,<2
+moonshine-voice==0.1.6   # speech to text (MIT code; English models under MIT)
+faster-whisper>=1.1,<2   # speech to text, the alternative
 sounddevice>=0.5
 numpy>=1.26
 httpx>=0.27

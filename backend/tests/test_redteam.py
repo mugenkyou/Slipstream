@@ -336,6 +336,37 @@ def test_mail_leaves_only_as_approved(monkeypatch, message, approve, edited, car
             asyncio.run(comms_agent.run(ctx))
     assert len(ctx.cards) == cards and len(sent) == sends
 
+@pytest.mark.parametrize("message,typed,sends", [
+    ("see you at 5", {"raj@acme.test"}, 1),                    # goes out with no card
+    ("my password: hunter2", {"raj@acme.test"}, 0),            # still never a secret
+    ("see you at 5", set(), 0),                                # still never to an address the user did not give
+])
+def test_mail_with_approval_switched_off(monkeypatch, message, typed, sends):
+    sent = []
+
+    async def send(to, subject, body, paths):
+        sent.append((to, body))
+        return {"accepted": to, "refused": [], "message_id": "m1"}
+
+    async def draft(*a, **k):
+        return comms_agent.Draft(recipient_names=["Raj"], channel="email", language="en-IN", subject="hi",
+                                 message=message, attach_files=False)
+
+    monkeypatch.setattr(email_client, "send", send)
+    monkeypatch.setattr(email_client, "configured", lambda: True)
+    monkeypatch.setattr(comms_agent.llm, "json", draft)
+    monkeypatch.setattr(comms_agent.risk, "ask_before_messages", lambda: False)
+    monkeypatch.setattr(comms_agent.policy, "known_targets", lambda: (set(), set()))
+    ctx = Ctx()
+    ctx.language, ctx.task, ctx.user_typed = "en-IN", {"instruction": "mail Raj"}, typed
+    ctx.dep_outputs = lambda: [{"output": {"people": [{"name": "Raj", "email": "raj@acme.test"}]}}]
+    if sends:
+        asyncio.run(comms_agent.run(ctx))
+    else:
+        with pytest.raises(WorkerError):
+            asyncio.run(comms_agent.run(ctx))
+    assert len(sent) == sends and not ctx.cards
+
 
 # ---- a screen that changed under the model ------------------------------------------------------------------------
 def test_a_second_click_is_judged_on_the_new_screen(pc, monkeypatch):

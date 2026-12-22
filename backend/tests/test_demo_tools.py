@@ -89,9 +89,9 @@ def test_a_stale_web_page_cannot_keep_sending_microphone_audio():
     from app import main
     client = TestClient(main.app)
     files = {"audio": ("speech.wav", b"RIFF0000WAVE", "audio/wav")}
-    old_page = client.post("/api/v1/voice/transcribe", files=files, headers={"x-equal-surface": "web"})
+    old_page = client.post("/api/v1/voice/transcribe", files=files, headers={"x-equal-surface": "web", "x-equal-mic": "2"})
     assert old_page.status_code == 409 and "out of date" in old_page.json()["detail"]
-    new_page = client.post("/api/v1/voice/transcribe", files=files, headers={"x-equal-surface": "web", "x-equal-mic": "2"})
+    new_page = client.post("/api/v1/voice/transcribe", files=files, headers={"x-equal-surface": "web", "x-equal-mic": "3"})
     assert new_page.status_code != 409                      # a current page passes the gate (what happens next depends on the provider)
 
 
@@ -128,11 +128,13 @@ def test_client_log_records_stages_and_is_readable(tmp_path, monkeypatch):
 
 
 def test_providers_map_is_honest_about_self_hosting():
-    from app import providers
+    from app import providers, wake_ear
     caps = {c["id"]: c for c in providers.capabilities()}
     assert {"llm", "stt", "tts", "memory", "browser", "access_phone", "access_pc"} <= set(caps)
     selfhosted_speech = [o for k in ("stt", "tts") for o in caps[k]["options"] if o["kind"] == "self-hosted"]
-    assert selfhosted_speech and all(not o["ready"] and "planned" in o["status"] for o in selfhosted_speech)   # never claimed as running
+    assert selfhosted_speech and all(not o["ready"] and "planned" in o["status"] for o in selfhosted_speech if o["id"] != "local")
+    local = next(o for o in selfhosted_speech if o["id"] == "local")
+    assert local["ready"] is wake_ear.installed()                                    # never claimed as running when it cannot
     compat = next(o for o in caps["llm"]["options"] if o["id"] == "compat")
     assert compat["kind"] == "self-hosted" and not compat["ready"]                  # no COMPAT_BASE_URL in tests
 

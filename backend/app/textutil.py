@@ -17,7 +17,9 @@ _ADDRESS = re.compile(r"^\s*(?:(?:hey|hi|hello|ok|okay|yo|hey there)[\s,]+)?(?:f
 
 def strip_address(text: str) -> str:
     """'Hey Friday, play ...' -> 'play ...' (the assistant answers to its name; a bare 'Hey Friday' stays as it is)."""
-    out = _ADDRESS.sub("", text or "", count=1)
+    from . import ui_prefs, wake
+    said = wake.after_wake(text, ui_prefs.get()["nickname"])
+    out = said if said is not None else _ADDRESS.sub("", text or "", count=1)
     return out.strip() or (text or "").strip()
 
 

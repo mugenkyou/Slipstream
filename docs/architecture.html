@@ -149,12 +149,16 @@ are <code>DATA_DIR/app.json</code>. <code>GET /api/v1/providers</code> includes 
 folder does recovery and reminders (<code>instance_lock.py</code>).</p>
 <h2 id="safety-rules-that-live-in-code">Safety rules that live in code</h2>
 <ul>
-<li>Reads are free. Anything that sends or moves money waits for an explicit Yes (bar or app).</li>
+<li>Reads are free. Anything that sends or moves money waits for an explicit Yes (bar or app). Settings &gt; Privacy and data can switch this off for messages only (<code>approve_messages</code> in <code>ui_prefs.py</code>, applied in <code>risk.py</code>).</li>
 <li>Messages only go to a known contact or a number the user typed (<code>policy.py</code>).</li>
 <li>Groww: order value cap, validation, a master switch that is <strong>off by default</strong> (<code>GROWW_ORDERS_ENABLED</code>).</li>
 <li>Phone sync: SMS and call log are <strong>off by default</strong> (<code>CONTEXT_SYNC_SMS</code>, <code>CONTEXT_SYNC_CALLS</code>).</li>
-<li>The microphone never stays open on its own: speech must start with a wake phrase (&quot;Hey Friday&quot;) or follow an answer, the mic
+<li>The microphone never stays open on its own: speech must start with the wake phrase (&quot;Hey Pilot&quot;; the nickname is <code>nickname</code> in <code>ui_prefs.py</code>, the rules are in
+<code>wake.py</code>), recognized on the PC by the voice add-on (<code>wake_ear.py</code>, <code>desktop/voice/ear.py</code>, engines in <code>desktop/voice/stt.py</code>: Moonshine, or
+Whisper when chosen or when Moonshine cannot load) before anything is sent; the same engine writes the command unless the hosted service is chosen
+(<code>stt_engine</code> in <code>ui_prefs.py</code>); the mic
 switches itself off when quiet or in the background, and silence is never sent for transcription.</li>
+<li>A blue light on the bar shows while a picture of the screen is taken or read (<code>perception.py</code>). Reading a window&#39;s controls does not light it.</li>
 <li>Text from mail, pages and apps is untrusted data. The phone agent never taps inside the Slipstream app itself.</li>
 <li>Tests never touch real accounts or the real database (<code>backend/tests/conftest.py</code>).</li>
 </ul>

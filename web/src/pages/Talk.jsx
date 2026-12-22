@@ -7,7 +7,7 @@ import { activityBegin, activityEnd, useActivity } from "../activity.js";
 import { api, NATIVE } from "../api.js";
 import Chats from "../Chats.jsx";
 import Target from "../Target.jsx";
-import { addressed, wakeReason } from "../wake.js";
+import { openWake, wake } from "../wake.js";
 import { trace } from "../trace.js";
 import { isSpeaking, speak, startConversation, startRecording, stopSpeaking, transcribe } from "../voice.js";
 
@@ -89,7 +89,10 @@ export default function Talk({ visible, go }) {
   const busy = useRef(false);
   const reqId = useRef(0);
   const convoOn = useRef(false);
-  const lastExchange = useRef(0);                 // when Slipstream last answered: follow-ups need no name for a while
+  const lastExchange = useRef(0);                 // when Slipstream last answered
+  const saidYes = useRef(false);
+  const mic = useRef(null);                       // the open conversation, while there is one
+  const awakeUntil = useRef(0);                   // until then a sentence needs no wake phrase
   const micStart = useRef(0);
   const micOpening = useRef(false);
   const [slipstreamMode, setSlipstreamMode] = useState(false);
@@ -210,29 +213,62 @@ export default function Talk({ visible, go }) {
     return () => window.removeEventListener("slipstream:ask", ask);
   }, []);
 
-  // Hands-free: one sentence heard -> transcribe -> send, then straight back to listening.
-  const heard = async (blob) => {
-    setMood("thinking");
-    setStatus("Understanding…");
+  // An open mic only waits for "Hey <nickname>" (checked on the computer that runs Slipstream). For a few seconds after the
+  // phrase alone, or after you press the mic, the next sentence is the request; then the phrase is needed again.
+  const openWindow = () => { awakeUntil.current = performance.now() + wake.window_s * 1000; };
+  const waiting = () => {
+    if (!convoOn.current || busy.current) return;
+    if (!wake.hands_free) { void Promise.resolve(toggleRef.current?.()).then(() => setStatus("Tap the mic to talk")); return; }     // nothing here can listen for the phrase
+    setMood("listening");
+    setStatus(performance.now() > awakeUntil.current ? `Say “${wake.phrase}”` : "Listening…");
+  };
+  const heard = async (blob, at) => {
+    const open = at <= awakeUntil.current;       // judged by when you started talking
+    if (!open && !wake.hands_free) { waiting(); return; }
+    if (open) { setMood("thinking"); setStatus("Understanding…"); }
     try {
-      trace("stt.request", { bytes: blob.size });
+      trace("stt.request", { bytes: blob.size, open });
       const t0 = performance.now();
-      const j = await transcribe(blob);
-      trace("stt.result", { ms: Math.round(performance.now() - t0), chars: (j.text || "").length, lang: j.language_code, text: (j.text || "").slice(0, 40) });
+      const j = await transcribe(blob, open ? "open" : "idle");
+      trace("stt.result", { ms: Math.round(performance.now() - t0), chars: (j.text || "").length, lang: j.language_code, wake: j.wake });
       if (j.error) throw new Error(j.error);
-      if (j.text && !addressed(j.text, lastExchange.current)) {
-        /* not meant for Slipstream (a script you are recording, a room conversation): ignored, nothing is saved, and you are told why */
-        trace("wake.ignored", { text: j.text.slice(0, 40), reason: "no wake phrase and no recent answer to follow up on" });
-        setStatus("Heard “" + j.text.slice(0, 30) + "” · say “Hey Friday” first");
-        setTimeout(() => { if (convoOn.current && !busy.current) setStatus("Listening for “Hey Friday”…"); }, 4000);
-        setMood("listening");
+      if (!convoOn.current && !open) return;
+      if (j.wake === "ignored") { waiting(); return; }          // room talk: not answered and not saved
+      if (j.wake === "unavailable") { wake.hands_free = false; waiting(); setStatus(j.message); return; }
+      if (j.wake === "stop") {                   // a bare "stop" counts only while there is something to stop
+        if (!j.addressed && !busy.current && !isSpeaking()) return;
+        awakeUntil.current = 0;
+        stopSpeaking();
+        await api("/api/v1/stop", { method: "POST" });
+        setMood("idle");
+        setStatus("Stopped");
         return;
-      } else if (j.text && convoOn.current && !slipstreamOwnsMic.current) await send(j.text, true, j.language_code);
+      }
+      if (j.wake === "unsure") {                 // the words cannot be trusted: nothing is done with them
+        setMood("listening");
+        setStatus("Didn't catch that. Say it again?");
+        await new Promise((resolve) => speak("I didn't catch that clearly. Please say it again.", (l) => (level.current = l), resolve, "en-IN"));
+        openWindow();
+        return;
+      }
+      if (j.wake === "listen") {
+        openWindow();
+        saidYes.current = true;
+        setMood("listening");
+        setStatus("Yes?");
+        await new Promise((resolve) => speak("Yes?", (l) => (level.current = l), resolve, "en-IN"));
+        if (awakeUntil.current) openWindow();    // counted from the end of "Yes?"
+        return;
+      }
+      if (saidYes.current && /^\W*yes\W*$/i.test(j.text || "")) { waiting(); return; }      // our own "Yes?" came back through the microphone
+      saidYes.current = false;
+      if (j.text && !slipstreamOwnsMic.current) { awakeUntil.current = 0; await send(j.text, true, j.language_code); }
     } catch (e) {
       trace("stt.error", { message: e.message });
       setStatus("Couldn't hear that — " + e.message);
+      return;
     }
-    if (convoOn.current && !busy.current) { setMood("listening"); setStatus("Listening for “Hey Friday”…"); }
+    waiting();
   };
 
   const toggleRef = useRef(null);
@@ -263,10 +299,13 @@ export default function Talk({ visible, go }) {
           });
           if (slipstreamOwnsMic.current) { await stop(false); return; }
           convoOn.current = true;
+          mic.current = stop;
           micStart.current = Date.now();
+          await openWake();
+          openWindow();
           setRec(() => stop);
           setMood("listening");
-          setStatus("Listening for “Hey Friday”…");
+          setStatus("Listening…");
           return;
         } catch {
           if (!NATIVE) { setStatus("Microphone blocked"); return; }
@@ -310,11 +349,16 @@ export default function Talk({ visible, go }) {
   toggleRef.current = toggleMic;
   useEffect(() => {                                // the mic never stays open for talk that is not meant for Slipstream
     const t = setInterval(() => {
+      const quiet = convoOn.current && !busy.current && !isSpeaking() && !mic.current?.hearing();
+      if (quiet && performance.now() > awakeUntil.current) {                // the window closed: the phrase is needed again
+        if (wake.hands_free) setStatus((s) => (s === "Listening…" || s === "Yes?" ? `Say “${wake.phrase}”` : s));
+        else waiting();
+      }
       if (convoOn.current && !busy.current && Date.now() - Math.max(lastExchange.current, micStart.current) > 120000) {
         setStatus("Mic off: nobody spoke to Slipstream for 2 minutes");
         toggleRef.current?.();
       }
-    }, 10000);
+    }, 2000);
     return () => clearInterval(t);
   }, []);
 

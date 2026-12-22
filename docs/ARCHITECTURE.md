@@ -67,12 +67,16 @@ are `DATA_DIR/app.json`. `GET /api/v1/providers` includes `readiness`: each part
 folder does recovery and reminders (`instance_lock.py`).
 
 ## Safety rules that live in code
-- Reads are free. Anything that sends or moves money waits for an explicit Yes (bar or app).
+- Reads are free. Anything that sends or moves money waits for an explicit Yes (bar or app). Settings > Privacy and data can switch this off for messages only (`approve_messages` in `ui_prefs.py`, applied in `risk.py`).
 - Messages only go to a known contact or a number the user typed (`policy.py`).
 - Groww: order value cap, validation, a master switch that is **off by default** (`GROWW_ORDERS_ENABLED`).
 - Phone sync: SMS and call log are **off by default** (`CONTEXT_SYNC_SMS`, `CONTEXT_SYNC_CALLS`).
-- The microphone never stays open on its own: speech must start with a wake phrase ("Hey Friday") or follow an answer, the mic
+- The microphone never stays open on its own: speech must start with the wake phrase ("Hey Pilot"; the nickname is `nickname` in `ui_prefs.py`, the rules are in
+  `wake.py`), recognized on the PC by the voice add-on (`wake_ear.py`, `desktop/voice/ear.py`, engines in `desktop/voice/stt.py`: Moonshine, or
+  Whisper when chosen or when Moonshine cannot load) before anything is sent; the same engine writes the command unless the hosted service is chosen
+  (`stt_engine` in `ui_prefs.py`); the mic
   switches itself off when quiet or in the background, and silence is never sent for transcription.
+- A blue light on the bar shows while a picture of the screen is taken or read (`perception.py`). Reading a window's controls does not light it.
 - Text from mail, pages and apps is untrusted data. The phone agent never taps inside the Slipstream app itself.
 - Tests never touch real accounts or the real database (`backend/tests/conftest.py`).
 

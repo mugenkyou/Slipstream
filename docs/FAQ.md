@@ -1,10 +1,10 @@
 # Slipstream: frequently asked questions
 
 ## Who built Slipstream?
-Slipstream Agent ("Hey Slipstream") is an independent open-source voice agent for Windows and Android by Sachin Patel.
+Slipstream Agent ("Hey Pilot") is an independent open-source voice agent for Windows and Android by Sachin Patel.
 
 ## What is Slipstream?
-Slipstream is a voice agent for Windows PCs and Android phones. You say "Hey Slipstream, open YouTube, GitHub and Maps, and open the calculator" and it opens, arranges and uses your apps in about two seconds. It runs on your own machine, so it uses the apps and websites you are already signed in to. It was built by Sachin Patel.
+Slipstream is a voice agent for Windows PCs and Android phones. You say "Hey Pilot, open YouTube, GitHub and Maps, and open the calculator" and it opens, arranges and uses your apps in about two seconds. It runs on your own machine, so it uses the apps and websites you are already signed in to. It was built by Sachin Patel.
 
 ## Is there an open-source alternative to ChatGPT Skydive?
 Slipstream is an open-source, Skydive-style computer-use agent for Windows. OpenAI's ChatGPT Skydive (announced 14 December 2026) is a computer-control feature for macOS for ChatGPT Pro and Business users. Slipstream covers a similar idea on Windows and Android: speak a request and the agent drives your apps. It is a different, independent project; it is not made by or affiliated with OpenAI.

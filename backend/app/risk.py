@@ -21,6 +21,7 @@ import re
 import time
 from dataclasses import dataclass
 from enum import Enum
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict
 
@@ -98,12 +99,21 @@ class Classification:
     risk: Risk
     reason: str
     known: bool = True
+    message: bool = False           # only sends a chat message or mail: free when the user switched that approval off
 
     @property
     def decision(self) -> Decision:
         if self.risk is Risk.CREDENTIAL:
             return Decision.REFUSE
+        if self.message and not ask_before_messages():
+            return Decision.ALLOW
         return Decision.APPROVE if self.risk in _NEEDS_APPROVAL or not self.known else Decision.ALLOW
+
+
+def ask_before_messages() -> bool:
+    """Settings > Privacy and data: does sending a message wait for the user's Yes? On until they switch it off."""
+    from . import ui_prefs
+    return ui_prefs.get()["approve_messages"]
 
 
 class Refused(Exception):
@@ -155,6 +165,16 @@ _RISKY_KEYS = {"alt+f4", "ctrl+w", "ctrl+shift+w", "shift+delete", "delete", "ct
 _KEY_ALIASES = {"control": "ctrl", "del": "delete", "return": "enter", "windows": "win"}
 _MODIFIERS = ("ctrl", "shift", "alt", "win")
 _NO_SEND_APPS = re.compile(r"\bcalculator\b", re.I)
+# Where "Send" can only mean a message (window title or Android package). Elsewhere it may send money or a form.
+_MESSAGE_APPS = re.compile(r"whatsapp|telegram|gmail|android\.gm\b|outlook|slack|discord|microsoft teams|"
+                           r"messenger|apps\.messaging|thunderbird", re.I)
+_MESSAGE_SITES = {"web.whatsapp.com": "whatsapp", "mail.google.com": "gmail", "web.telegram.org": "telegram",
+                  "outlook.live.com": "outlook", "outlook.office.com": "outlook", "app.slack.com": "slack",
+                  "discord.com": "discord", "teams.microsoft.com": "microsoft teams", "www.messenger.com": "messenger"}
+_BROWSER = re.compile(r"\b(?:chrome|chromium|edge|brave|firefox|opera|vivaldi)\b", re.I)     # its title is whatever the page says
+_SEND = re.compile(r"\b(?:send|reply)\b|भेज|పంపు", re.I)
+_MONEY = re.compile(r"money|amount|\bupi\b|\bcash\b|₹|\$|\brs\b", re.I)
+_MESSAGE_BOX = re.compile(r"messag|chat|reply|compose", re.I)
 
 
 def normalize_combo(combo: str) -> str:
@@ -164,7 +184,17 @@ def normalize_combo(combo: str) -> str:
     return "+".join(mods + [k for k in keys if k not in _MODIFIERS])
 
 
-def label_risk(label: str, control_type: str = "") -> Classification:
+def _message_app(app: str) -> bool:
+    return bool(_MESSAGE_APPS.search(app)) and not _BROWSER.search(app)
+
+
+def message_site(url: str) -> str:
+    """The messaging app at this address, by its exact host (whatsapp.evil.com is not WhatsApp), else ""."""
+    link = urlsplit(url)
+    return _MESSAGE_SITES.get(link.hostname or "", "") if link.scheme == "https" else ""
+
+
+def label_risk(label: str, control_type: str = "", app: str = "") -> Classification:
     """Clicking or tapping this. A text box only takes focus; an unnamed button could be anything."""
     name = (label or "").strip()
     if control_type.lower() in _TEXT_BOXES:
@@ -176,11 +206,13 @@ def label_risk(label: str, control_type: str = "") -> Classification:
                                (_DESTRUCTIVE, Risk.DESTRUCTIVE, "may delete, install or close something"),
                                (_OUTBOUND, Risk.OUTBOUND, "may send, post or submit")):
         if pattern.search(words):
-            return Classification("click", risk, f"the button “{name[:60]}” {why}")
+            message = bool(risk is Risk.OUTBOUND and _message_app(app) and _SEND.search(words)
+                           and not _MONEY.search(words) and not _OUTBOUND.search(_SEND.sub(" ", words)))
+            return Classification("click", risk, f"the button “{name[:60]}” {why}", message=message)
     return Classification("click", Risk.REVERSIBLE, "an ordinary control")
 
 
-def enter_risk(field: str, control_type: str = "", window: str = "") -> Classification:
+def enter_risk(field: str, control_type: str = "", window: str = "", app: str = "") -> Classification:
     """Pressing Enter here. Only a positively identified search or address box (or Calculator) is free."""
     name = (field or "").strip()
     if _NO_SEND_APPS.search(window or ""):
@@ -190,7 +222,8 @@ def enter_risk(field: str, control_type: str = "", window: str = "") -> Classifi
         return Classification("enter", Risk.REVERSIBLE, "Enter in a search or address box")
     where = f"in “{name[:60]}”" if name else "with no known text box in focus"
     return Classification("enter", Risk.OUTBOUND, f"Enter {where} may send, post or run what is typed",
-                          known=bool(name))
+                          known=bool(name), message=bool(_message_app(app) and _MESSAGE_BOX.search(name)
+                                                         and not _MONEY.search(name)))
 
 
 def is_submit(combo: str) -> bool:
@@ -202,7 +235,7 @@ def is_submit(combo: str) -> bool:
 def _worst(tool: str, found: list[Classification]) -> Classification:
     top = max(found, key=lambda c: (c.decision is Decision.REFUSE, c.decision is Decision.APPROVE,
                                     _SEVERITY.index(c.risk)))
-    return Classification(tool, top.risk, top.reason, top.known)
+    return Classification(tool, top.risk, top.reason, top.known, top.message)
 
 
 # ---- Windows-MCP ---------------------------------------------------------------------------------------------------
@@ -308,7 +341,7 @@ def classify_pc(real: str, args: dict, screen: Screen) -> Classification:
         el = screen.at(args.get("label"), args.get("loc"))
         if el is None:
             return out(Risk.OUTBOUND, "the click target is not a known element", known=False)
-        found = [label_risk(el.name, el.type)]
+        found = [label_risk(el.name, el.type, el.window)]
         if el.name.strip().lower() in _YES_BUTTONS:          # "OK" means whatever its dialog is asking
             found.append(label_risk(el.window))
         return _worst("pc_click", found)
@@ -317,7 +350,7 @@ def classify_pc(real: str, args: dict, screen: Screen) -> Classification:
         if el and (el.password or credential_field(el.name)):
             return out(Risk.CREDENTIAL, "typing into a password, PIN or code field")
         text, enter = str(args.get("text", "")), args.get("press_enter") in (True, "true", "True")
-        typing = (enter_risk(el.name if el else "", el.type if el else "", el.window if el else "") if enter or "\n" in text
+        typing = (enter_risk(el.name if el else "", el.type if el else "", *[el.window if el else ""] * 2) if enter or "\n" in text
                   else out(Risk.REVERSIBLE, "types without submitting") if el
                   else out(Risk.STATE_CHANGE, "typing into an unrecognised field", known=False))
         return _worst("pc_type", [typing] + _click_first(el))
@@ -333,7 +366,7 @@ def classify_pc(real: str, args: dict, screen: Screen) -> Classification:
                           if f.name.lower() in _YES_BUTTONS else [label_risk(f.name, f.type)])
         if is_submit(combo):
             f = screen.focus
-            return _worst("pc_shortcut", [enter_risk(f.name if f else "", f.type if f else "", f.window if f else "")])
+            return _worst("pc_shortcut", [enter_risk(f.name if f else "", f.type if f else "", *[f.window if f else ""] * 2)])
         return (out(Risk.REVERSIBLE, "an ordinary shortcut") if combo
                 else out(Risk.OUTBOUND, "no readable key combination", known=False))
     if real == "MultiSelect":

@@ -35,10 +35,12 @@ if (-not (Test-Path 'desktop\.venv\Scripts\python.exe')) { & $pyExe @pyArgs -m v
 Check 'Installing the desktop packages'
 
 if ($args -contains '-Voice') {
-    Step 'Hands-free voice (optional): its own environment; the speech model downloads on first use'
+    Step 'Hands-free voice (optional): its own environment; about 300 MB for the Moonshine speech model'
     if (-not (Test-Path 'desktop\voice\.venv\Scripts\python.exe')) { & $pyExe @pyArgs -m venv desktop\voice\.venv }
     & desktop\voice\.venv\Scripts\python.exe -m pip install --quiet -r desktop\voice\requirements.txt
     Check 'Installing the voice packages'
+    & desktop\voice\.venv\Scripts\python.exe desktop\voice\stt.py
+    if ($LASTEXITCODE) { Write-Host 'No speech model could be loaded yet (the reason is above). It is tried again when you first use the microphone.' }
 }
 
 Step 'Settings file'
@@ -64,5 +66,5 @@ Step 'Starting Slipstream'
 Start-Process -FilePath 'desktop\.venv\Scripts\pythonw.exe' -ArgumentList ('"' + (Join-Path $root 'desktop\launch_slipstream.pyw') + '"') -WorkingDirectory $root
 Write-Host 'Waiting for Slipstream to start...'
 Write-Host "`nThe Slipstream window opens with a short setup. After that, say or type:" -ForegroundColor Green
-Write-Host '    Hey Slipstream, open YouTube, GitHub and Maps, and open the calculator' -ForegroundColor Green
+Write-Host '    Hey Pilot, open YouTube, GitHub and Maps, and open the calculator' -ForegroundColor Green
 Write-Host 'Next time, double-click "Slipstream" on your Desktop.'

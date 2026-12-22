@@ -113,9 +113,9 @@ export default function ApiKeys({ only }) {
           return <>
             <label className="keylabel"><span>{preset.label} key {customPick && <span className={"keypill" + ((health["custom:" + customPick.id] || "").startsWith("bad") ? " bad" : " on")}>
               {health["custom:" + customPick.id] === "ok" ? "✓ works" : (health["custom:" + customPick.id] || "").startsWith("bad") ? "✗ rejected" : "● set"} {customPick.shown}</span>}</span>
-              <input type="password" autoComplete="off" spellCheck="false" value={vals.key ?? ""} placeholder={customPick ? "Paste a new one to replace it" : "sk-or-…  paste here"}
+              <input type="password" autoComplete="off" spellCheck="false" value={vals.key ?? ""} placeholder={customPick ? "Paste a new one to replace it" : "Paste here"}
                 onChange={(e) => setVals({ ...vals, key: e.target.value })} />
-              <small className="muted">One key gives access to many AI models. <a href={preset.get} target="_blank" rel="noreferrer">Get one</a></small>
+              <small className="muted">{preset.label === "OpenRouter" && "One key gives access to many AI models. "}<a href={preset.get} target="_blank" rel="noreferrer">Get one</a></small>
             </label>
             {!only && <details className="more"><summary>Advanced: choose models</summary><div className="keyform">
             <label className="keylabel">Main model (thinking, tools)<select value={smart} onChange={(e) => setVals({ ...vals, smart: e.target.value })}>{opts(preset.smart, smart)}</select></label>

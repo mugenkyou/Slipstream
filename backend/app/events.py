@@ -16,6 +16,7 @@ from .redact import install_log_redaction, redact
 
 log = logging.getLogger("equal.events")
 install_log_redaction()
+LIVE_ONLY = {"perception.changed"}  # state for the screens that are open now: never stored or logged
 TRANSPORT = {"phone.command"}      # delivered to the device as it must execute it; still stored redacted
 # The request being worked on. asyncio tasks and worker threads inherit it, so an event published deep inside a tool is
 # still attributed to the request that caused it.
@@ -59,7 +60,8 @@ class EventBus:
         if type not in TRANSPORT:
             event = safe
         try:
-            db.insert("events", dict(safe))
+            if type not in LIVE_ONLY:
+                db.insert("events", dict(safe))
         except Exception:  # never let auditing take down execution
             log.exception("failed to persist event %s", type)
         with self._lock:
@@ -84,7 +86,7 @@ class EventBus:
         elif type == "mcp.result":
             (log.info if d.get("ok") else log.warning)("  TOOL  <- %s %s in %s ms: %s", d.get("tool"), "ok" if d.get("ok") else "FAILED",
                                                        d.get("ms"), str(d.get("result") or "")[:240].replace("\n", " "))
-        else:
+        elif type not in LIVE_ONLY:
             log.info("[%s] %s %s", task_id or "-", type, agent_id or "")
         if type in ("task.completed", "task.failed", "task.cancelled") or (type == "task.status" and str((data or {}).get("status", "")).upper() in ("FAILED", "CANCELLED")):
             from . import turnlog                        # one line per finished request: data/turns.jsonl

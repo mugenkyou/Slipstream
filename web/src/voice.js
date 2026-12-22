@@ -54,7 +54,7 @@ export async function startRecording(onLevel) {
 
 // ---- Hands-free conversation (browsers): the mic stays open, a sentence is sent when you stop talking, and
 // talking over the answer stops it. Same tuning as the notification bar: in the middle, not too sensitive, not deaf.
-const MIN_LEVEL = 0.012, NOISE_MULT = 3.5, ONSET_MS = 120, MIN_SPEECH_MS = 260, END_SILENCE_MS = 600;
+const MIN_LEVEL = 0.012, NOISE_MULT = 3.5, ONSET_MS = 120, MIN_SPEECH_MS = 200, END_SILENCE_MS = 900, MAX_CLIP_MS = 30000;
 
 let chaining = false;                         // true for the whole answer, also in the gap between its sentences
 export const isSpeaking = () => !!playing || chaining;
@@ -109,35 +109,36 @@ export async function startConversation({ onLevel = () => {}, onHeard = () => {}
       const loud = performance.now() - speakStart > 120 && level >= Math.max(MIN_LEVEL + 0.003, echo * 1.35, noise * 2.8);
       talkOver = loud ? talkOver + frameMs : Math.max(0, talkOver - frameMs);
       if (!loud) echo = Math.max(level, echo * 0.97);
-      if (talkOver >= 115) { talkOver = 0; stopSpeaking(); capture = { frames: [...preroll], speech: 180, silence: 0 }; onHeard(); }
+      if (talkOver >= 115) { talkOver = 0; stopSpeaking(); capture = { frames: [...preroll], speech: 180, silence: 0, at: performance.now() }; onHeard(); }
       return;
     }
-    const voiced = level >= Math.max(MIN_LEVEL, noise * NOISE_MULT);
+    // words end softly: once someone is talking, quieter sound still counts, so the last word is not cut off
+    const voiced = level >= (capture ? Math.max(MIN_LEVEL / 2, noise * 2) : Math.max(MIN_LEVEL, noise * NOISE_MULT));
     if (voiced) lastActivity = Date.now();
     if (!capture) {
       preroll.push(x); if (preroll.length > 10) preroll.shift();
       onset = voiced ? onset + frameMs : 0;
-      if (onset >= ONSET_MS) { capture = { frames: [...preroll], speech: onset, silence: 0 }; trace("speech.start", { level: +level.toFixed(4), noise: +noise.toFixed(4) }); onHeard(); }
+      if (onset >= ONSET_MS) { capture = { frames: [...preroll], speech: onset, silence: 0, at: performance.now() }; trace("speech.start", { level: +level.toFixed(4), noise: +noise.toFixed(4) }); onHeard(); }
       else if (!voiced) noise = noise * 0.95 + level * 0.05;
       return;
     }
     capture.frames.push(x);
     capture.speech += voiced ? frameMs : 0;
     capture.silence = voiced ? 0 : capture.silence + frameMs;
-    if (capture.silence < END_SILENCE_MS && capture.frames.length * frameMs < 20000) return;
-    const { frames, speech, silence } = capture;
+    if (capture.silence < END_SILENCE_MS && capture.frames.length * frameMs < MAX_CLIP_MS) return;
+    const { frames, speech, silence, at } = capture;
     capture = null; preroll = []; onset = 0;
     trace(speech >= MIN_SPEECH_MS ? "speech.end" : "speech.dropped", { speech_ms: Math.round(speech), total_ms: Math.round(frames.length * frameMs), min_ms: MIN_SPEECH_MS });
     if (speech >= MIN_SPEECH_MS) {
-      const trim = Math.max(0, Math.floor((silence - 150) / frameMs));
-      onUtterance(wav(trim ? frames.slice(0, -trim) : frames, c.sampleRate));
+      const trim = Math.max(0, Math.floor((silence - 300) / frameMs));
+      onUtterance(wav(trim ? frames.slice(0, -trim) : frames, c.sampleRate), at);
     }
   };
   const stop = async (flush = true) => {
     trace("mic.off", { flush, capturing: !!capture });
     clearInterval(idleTimer);
     document.removeEventListener("visibilitychange", hide);
-    if (flush && capture && capture.speech >= MIN_SPEECH_MS) onUtterance(wav(capture.frames, c.sampleRate));   // spoke then muted: still send it
+    if (flush && capture && capture.speech >= MIN_SPEECH_MS) onUtterance(wav(capture.frames, c.sampleRate), capture.at);   // spoke then muted: still send it
     capture = null;
     alive = false;
     proc.onaudioprocess = null;
@@ -146,14 +147,17 @@ export async function startConversation({ onLevel = () => {}, onHeard = () => {}
     onLevel(0);
   };
   stop.conversation = true;
+  stop.hearing = () => !!capture;                             // someone is in the middle of a sentence
   return stop;
 }
 
-export async function transcribe(blob) {
+// listening: "idle" (an open mic: needs the wake phrase), "open" (may talk without it) or "" (press to talk)
+export async function transcribe(blob, listening = "") {
   const fd = new FormData();
   fd.append("audio", blob, blob.type.includes("wav") ? "speech.wav" : blob.type.includes("mp4") ? "speech.mp4" : "speech.webm");
+  if (listening) fd.append("listening", listening);
   const r = await fetch(BASE + "/api/v1/voice/transcribe", {
-    method: "POST", body: fd, headers: headers(), signal: AbortSignal.timeout(20000),
+    method: "POST", body: fd, headers: headers(), signal: AbortSignal.timeout(listening === "idle" ? 40000 : 20000),
   });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.status);
   return r.json();

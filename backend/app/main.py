@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 from .origin_guard import OriginGuard, HideToken, token_ok
 from . import desktop_app
 from . import approvals, browser_runtime, browser_use_runner, context_ingest, db, keystore, slipstream, memory, seed, voice
-from . import authkey
+from . import authkey, ui_prefs, wake, wake_ear
 from .config import REPO_DIR, settings
 from .events import bus, task_events
 from .llm import llm
@@ -121,6 +121,7 @@ async def lifespan(app: FastAPI):
             task.cancel()
         await asyncio.gather(*maintenance, return_exceptions=True)
         await supervisor.shutdown()
+        wake_ear.ear.close()
         await voice.close()
         await browser_use_runner.shutdown()
         await browser_runtime.shutdown()
@@ -257,6 +258,9 @@ class UiPrefs(BaseModel):
     setup_step: str | None = None
     avatar_seed: str | None = None
     avatar_image: str | None = None
+    approve_messages: bool | None = None
+    nickname: str | None = None
+    stt_engine: str | None = None
 
 
 @app.get(f"{API}/ui", dependencies=[Depends(auth)])
@@ -283,7 +287,8 @@ def insights_get(days: int = 30):
 @app.get(f"{API}/agents/load", dependencies=[Depends(auth)])
 def agents_load():
     """Agents working now (out of the limit) and memory: shown under the Slipstream bar."""
-    return {**supervisor.load(), **_memory(), "pc_busy": control.busy()}
+    from . import perception
+    return {**supervisor.load(), **_memory(), "pc_busy": control.busy(), "looking": perception.state()}
 
 
 def _memory() -> dict:
@@ -701,14 +706,55 @@ class SpeakIn(BaseModel):
 
 @app.post(f"{API}/voice/transcribe", dependencies=[Depends(auth)])
 async def transcribe(request: Request, audio: UploadFile = File(...), language: str | None = Form(None),
-                     keyterms: bool | None = Form(None)):
-    if request.headers.get("x-equal-surface") == "web" and request.headers.get("x-equal-mic") != "2":
-        # An old web page left open (it predates the wake word, the auto-off and the bar taking over the mic): its open
+                     keyterms: bool | None = Form(None), listening: str = Form("")):
+    """listening="idle": an open microphone heard this. It is checked for the wake phrase on this computer first, and goes
+    no further without it. "open": the user may talk without the phrase just now. The reply then carries `wake`: "ignored",
+    "unavailable", "stop", "listen" (the phrase alone), "unsure" (say it again: nothing may be done with it) or "command" (with
+    the phrase already taken off `text`). `raw_text` is always what the recognizer returned.
+
+    On this PC the words come from the engine chosen in Settings (Moonshine or Whisper, both local). The hosted service is used
+    when it is chosen, for the phone, for another language than English, and where the voice add-on is not installed."""
+    if request.headers.get("x-equal-surface") == "web" and request.headers.get("x-equal-mic") != "3":
+        # An old web page left open (it predates checking for the wake phrase on this computer): its open
         # microphone must not keep sending audio. Refuse it, with a message that says why.
         raise HTTPException(409, "This page is out of date and its microphone is being ignored. Reload it (Ctrl+Shift+R).")
     data = await audio.read()
     if not data:
         raise HTTPException(400, "empty audio")
+    local, prefs = "", ui_prefs.get()
+    nickname, engine = prefs["nickname"], prefs["stt_engine"]
+    on_pc = request.headers.get("x-equal-surface") in ("slipstream", "web") and request.headers.get("x-equal-device") != "phone"
+    if voice.configured():
+        here = on_pc and engine != "cloud" and (language or "en").lower()[:2] in ("en", "au", "un")       # auto, unknown
+    else:
+        here = on_pc or listening == "open"
+    here = here and wake_ear.installed()
+    if listening == "idle" or here:
+        began = perf_counter()
+        try:
+            heard = await wake_ear.ear.hear(data, nickname, "moonshine" if engine == "cloud" else engine)
+        except wake_ear.Unavailable as e:
+            if not listening:
+                raise HTTPException(503, str(e)) from e
+            return {"text": "", "wake": "unavailable", "message": str(e)}
+        local, command = heard.text, wake.after_wake(heard.text, nickname)
+        reply = {"raw_text": local, "model": f"{heard.engine} {heard.model}", "language_code": "en-IN"}
+        if listening and wake.is_stop(local if command is None else command):      # addressed: a bare "stop" may be room talk
+            return {**reply, "text": "stop", "wake": "stop", "addressed": listening == "open" or command is not None}
+        if command is None and listening == "idle":
+            return {"text": "", "wake": "ignored"}
+        if listening and command == "":
+            return {**reply, "text": "", "wake": "listen"}
+        if here:
+            text = local if command is None else command
+            seconds = perf_counter() - began
+            log.info("stt %s: %.2f s | %r | %s", reply["model"], seconds, local[:200], heard.unsure or "ok")
+            bus.publish("voice.timing", {"stage": "Transcription", "provider": "local", "surface": request.headers.get("x-equal-surface", ""),
+                                         "model": reply["model"], "language": "en-IN", "ok": not heard.unsure, "ms": round(seconds * 1000)},
+                        actor="voice")
+            if heard.unsure:
+                return {**reply, "text": "", "wake": "unsure", "message": heard.unsure}
+            return {**reply, "text": text, **({"wake": "command"} if listening else {})}
     from . import sessions
     session_id = sessions.current_id()
     started = perf_counter()
@@ -724,12 +770,34 @@ async def transcribe(request: Request, audio: UploadFile = File(...), language: 
         result = await voice.transcribe(data, audio.filename or "audio.wav", audio.content_type or "audio/wav",
                                         language, use_keyterms=keyterms, timeout=timeout)
         trace.update(model=result.get("model"), language=result.get("language_code"), ok=True)
+        if listening == "idle":
+            text = wake.command_from(result.get("text") or "", local, nickname)
+            return {**result, "text": text, "wake": "command" if text else "listen"}
+        if listening == "open":
+            said = wake.after_wake(result.get("text") or "", nickname)         # the phrase again, though not needed
+            if wake.is_stop(result.get("text") if said is None else said):
+                return {**result, "text": "stop", "wake": "stop", "addressed": True}
+            return {**result, "wake": "command"} if said is None else {**result, "text": said, "wake": "command" if said else "listen"}
         return result
     except voice.VoiceUnavailable as e:
         raise HTTPException(503, str(e))
     finally:
         bus.publish("voice.timing", {**trace, "ms": round((perf_counter() - started) * 1000)},
                     actor="voice", session_id=session_id)
+
+
+@app.get(f"{API}/voice/wake", dependencies=[Depends(auth)])
+async def voice_wake(warm: bool = False):
+    """The wake phrase, and whether this computer can listen for it. warm: a microphone was just opened, get ready."""
+    ready, prefs = wake_ear.installed(), ui_prefs.get()
+    if warm and ready:
+        try:
+            await wake_ear.ear.warm("moonshine" if prefs["stt_engine"] == "cloud" else prefs["stt_engine"])
+        except (wake_ear.Unavailable, OSError):
+            ready = False
+    nickname = prefs["nickname"]
+    return {"nickname": nickname, "phrase": wake.phrase(nickname), "hands_free": ready, "window_s": wake.WINDOW_S,
+            "engine": prefs["stt_engine"], "using": wake_ear.ear.using}
 
 
 @app.post(f"{API}/voice/speak", dependencies=[Depends(auth)])

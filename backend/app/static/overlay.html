@@ -95,6 +95,10 @@ body.island { color-scheme: dark; color: #F2F4F8; background: #0B0D12; }
 html:has(body.island) { background: #0B0D12; }
 body.island #island { display: block; box-sizing: border-box; width: 440px; margin: 0 auto; border-radius: 23px; max-height: 600px; overflow: hidden auto; box-shadow: inset 0 0 0 1px #262B37; }
 body.island #island:hover { box-shadow: inset 0 0 0 1px #3A4152; }
+/* Slipstream is looking at the screen. Steady, inside the edge (the window is clipped to the island), its own signal: not a mood. */
+body.island #island { transition: box-shadow .25s ease; }
+body.island[data-looking="true"] #island { box-shadow: inset 0 0 0 2px #38C6FF, inset 0 0 16px 2px #2F8BFFB0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 body.island :is(#pill, #keyboardForm, #ask, #answer, #work) { margin: 0; border: 0; border-radius: 0; background: transparent; color: inherit; box-shadow: none; }
 body.island :is(#ask, #keyboardForm, #answer, #work) { border-top: 1px solid #222734; }
 body.island :is(#ask, #keyboardForm, #answer, #work):not([hidden]) { animation: reveal .22s ease both; }
@@ -135,7 +139,7 @@ body.island ::-webkit-scrollbar { width: 0; }
 </style>
 </head>
 <body>
-<div id="island">
+<div id="island"><span class="sr" id="lookingNote" role="status"></span>
 <div id="pill" title="Drag to move">
   <button type="button" id="toggle" aria-label="Expand Slipstream" aria-expanded="false"><span id="face" aria-hidden="true"><img class="on" src="/brand/avatar-idle-transparent.svg" alt=""><img alt=""></span></button>
   <button type="button" id="target" title="Where Slipstream acts: click to switch between PC and Phone" aria-label="Act on PC or phone"><i class="tdot"></i><span id="targetName">PC</span></button>
@@ -267,14 +271,18 @@ function showUsed(rows) {                                // the services behind 
   }
   box.hidden = !seen.size;
 }
+function rest() {                                        // the resting message says what the microphone is really waiting for
+  if (!micOn) return status("Mic muted", "idle");
+  status(handsFree && !HEAD && performance.now() > awakeUntil ? `Say “${wake.phrase}”` : "Listening", "listening");
+}
 function status(text, mood) {
   // an open error keeps saying so: the resting messages wait until you dismiss it
-  if (mood === "idle" && /^(Mic muted|Listening)$/.test(text) && !$("#ask").hidden && $("#ask").className === "error") return;
+  if (mood === "idle" && /^(Mic muted|Listening|Say “.*”)$/.test(text) && !$("#ask").hidden && $("#ask").className === "error") return;
   clearTimeout(settleTimer);
   $("#status").textContent = text;
   if (mood === "thinking" || mood === "listening") showUsed([]);
   if (mood === "idle" && text.length > 12 && !text.startsWith("⚠")) {     // errors stay until you act            // an answer stays about 12 s, then the pill is ready again
-    settleTimer = setTimeout(() => { if (!busy && !playback && !asking) { showUsed([]); status(micOn ? "Listening" : "Mic muted", micOn ? "listening" : "idle"); } }, 12000);
+    settleTimer = setTimeout(() => { if (!busy && !playback && !asking) { showUsed([]); rest(); } }, 12000);
   }
   if (mood) {
     th.mood = mood;
@@ -434,11 +442,22 @@ function renderJobs() {
 }
 // ---- how many agents are working, out of the limit, and the PC's memory (GET /api/v1/agents/load) ----
 const load = { active: 0, max: 5, waiting: 0 };
+// ---- the blue light: on exactly while a picture of the screen is taken or read (backend/app/perception.py) ----
+let lookSeq = -1, lookOff = null;
+function setLooking(now) {                                 // now: {active, seq}, or null when the server cannot be asked
+  if (now && now.seq < lookSeq) return;                    // an older message that arrived late
+  lookSeq = now ? now.seq : -1;
+  const show = (on) => { document.body.dataset.looking = String(on); $("#lookingNote").textContent = on ? "Slipstream is looking at your screen" : ""; };
+  if (now?.active) { clearTimeout(lookOff); lookOff = null; show(true); }
+  else if (document.body.dataset.looking === "true") lookOff ||= setTimeout(() => { lookOff = null; show(false); }, 400);   // two looks in a row do not blink
+}
 async function pollLoad() {
   try {
-    const r = await fetch("/api/v1/agents/load" + (token ? "?token=" + encodeURIComponent(token) : ""));
-    if (r.ok) Object.assign(load, await r.json());
-  } catch { /* offline: keep the last numbers */ }
+    const r = await fetch("/api/v1/agents/load" + (token ? "?token=" + encodeURIComponent(token) : ""), { signal: AbortSignal.timeout(4000) });
+    if (!r.ok) throw new Error(r.status);
+    Object.assign(load, await r.json());
+    setLooking(load.looking || null);
+  } catch { setLooking(null); /* offline: keep the last numbers, but never a light nobody can switch off */ }
   const el = $("#agentLoad");
   const show = load.active > 0 || load.waiting > 0;
   if (show) {
@@ -653,12 +672,16 @@ const FRAME_MS = 30;
 // Mic sensitivity, in the middle: not so low that room noise starts a capture (latency, junk to STT), not so high you must shout.
 let lastVoice = Date.now();
 setInterval(() => {                                      // an open mic never stays open on its own: off after a quiet minute and a half
-  if (micOn && !busy && !playback && !capture && Date.now() - lastVoice > (HEAD ? 45000 : 90000)) {
+  if (micOn && !busy && !playback && !capture && !asking && $("#status").textContent === "Listening") rest();      // the window just closed
+  if (micOn && !handsFree && !HEAD && !hold && !busy && !playback && !capture && performance.now() > awakeUntil) {
+    muteSlipstream(); status("Tap the mic to talk", "idle"); return;       // nothing here can listen for the wake phrase
+  }
+  if (micOn && !(handsFree && ISLAND) && !busy && !playback && !capture && Date.now() - lastVoice > (HEAD ? 45000 : 90000)) {
     muteSlipstream(); status("Mic off after a quiet minute", "idle");
     if (HEAD) { try { SlipstreamBubble.collapse(); } catch { /* old app */ } }          // the floating head: a quiet session ends by itself
   }
 }, 5000);
-const MIN_LEVEL = 0.012, NOISE_MULT = 3.5, ONSET_MS = 120, MIN_SPEECH_MS = 260, END_SILENCE_MS = 600;
+const MIN_LEVEL = 0.012, NOISE_MULT = 3.5, ONSET_MS = 120, MIN_SPEECH_MS = 200, END_SILENCE_MS = 900, MAX_CLIP_MS = 30000;
 function audio() { return context ||= new AudioContext({ sampleRate: 16000 }); }
 function loadSampler(ctx) {
   const code = `
@@ -694,11 +717,12 @@ function micButton() {
 }
 function muteSlipstream() {
   tr("mic.off", { was_on: micOn, capturing: !!capture });
-  micOn = false; inFlow = false; mediaPlaying = false;
+  micOn = false; mediaPlaying = false;
   micEpoch++;
   const unsent = capture;                                // you spoke and muted before the pause was detected: still send it
   capture = null;
-  if (unsent && !paused && unsent.speech >= MIN_SPEECH_MS) setTimeout(() => runTurn(wave(unsent.frames), true), 0);
+  if (unsent && !paused && unsent.speech >= MIN_SPEECH_MS) { const meant = isMeant(unsent); setTimeout(() => heardClip(wave(unsent.frames), meant), 0); }
+  awakeUntil = 0;
   preroll = [];
   onset = 0;
   noiseFloor = 0.003;
@@ -718,8 +742,6 @@ async function toggleCall(byHand) {
   if (micOn) { muteSlipstream(); return; }
   const epoch = ++micEpoch;
   micOn = true;
-  if (IN_BUBBLE) lastExchange = Date.now();                // tapping the mic is intent enough: the first sentence needs no "Hey Friday"
-  if (byHand === true) inFlow = true;                      // you unmuted by hand: talk in a flow, commands need no "Hey Slipstream" (18 Dec)
   tr("mic.on", { epoch });
   micButton();
   if (!busy) status("Opening microphone…", "listening");
@@ -740,7 +762,10 @@ async function toggleCall(byHand) {
     // The worklet leaves its output silent. Connecting it keeps the audio graph running.
     input.connect(sampler).connect(ctx.destination);
     tr("mic.ready", { sampleRate: ctx.sampleRate });
-    if (!busy) status("Listening", "listening");
+    await loadWake();
+    if (!micOn || epoch !== micEpoch) return;
+    if (byHand === true || IN_BUBBLE) openWindow();          // you pressed the mic: the first sentence needs no wake phrase
+    if (!busy) rest();
   } catch (error) {
     tr("mic.error", { name: error.name, message: error.message });
     if (epoch !== micEpoch) return;
@@ -763,7 +788,7 @@ if (IN_BUBBLE && !HEAD) {
     hold = false;
     const ms = Date.now() - holdStarted;
     tr("hold.end", { ms, frames: capture ? capture.frames.length : 0 });
-    if (capture && ms >= 400) { capture.speech = Math.max(capture.speech, MIN_SPEECH_MS); lastExchange = Date.now(); }
+    if (capture && ms >= 400) { capture.speech = Math.max(capture.speech, MIN_SPEECH_MS); capture.held = true; }
     const tooShort = !(capture && ms >= 400);
     if (tooShort) capture = null;
     muteSlipstream();                                          // closes the mic and sends what was recorded
@@ -801,7 +826,7 @@ let hold = false, holdStarted = 0;
 function listen(samples) {
   if (!stream) return;
   if (hold) {                                            // hold-to-talk: record everything while the finger is down, no waiting for a pause
-    capture ||= { frames: [...preroll], speech: 0, silence: 0 };
+    capture ||= { frames: [...preroll], speech: 0, silence: 0, at: performance.now(), held: true };
     capture.frames.push(samples);
     th.target = Math.min(1, Math.sqrt(samples.reduce((a, v) => a + v * v, 0) / samples.length) * 4);
     return;
@@ -820,13 +845,14 @@ function listen(samples) {
       tr("barge-in", { level: +level.toFixed(4), echo: +echo.toFixed(4) });
       playback.stop();
       th.mood = "listening";
-      capture = { frames: [...preroll], speech: 240, silence: 0 };
+      capture = { frames: [...preroll], speech: 240, silence: 0, at: performance.now() };
       status("Listening", "listening");
     }
     return;
   }
   th.target = Math.min(1, level * 4);
-  const voiced = level >= Math.max(MIN_LEVEL, noiseFloor * NOISE_MULT);
+  // words end softly: once someone is talking, quieter sound still counts, so the last word is not cut off
+  const voiced = level >= (capture ? Math.max(MIN_LEVEL / 2, noiseFloor * 2) : Math.max(MIN_LEVEL, noiseFloor * NOISE_MULT));
   if (voiced) lastVoice = Date.now();
   if (!capture) {
     preroll.push(samples);
@@ -839,15 +865,15 @@ function listen(samples) {
   capture.frames.push(samples);
   capture.speech += voiced ? FRAME_MS : 0;
   capture.silence = voiced ? 0 : capture.silence + FRAME_MS;
-  if (capture.silence < END_SILENCE_MS && capture.frames.length * FRAME_MS < 15000) return;
-  const { frames, speech, silence } = capture;
+  if (capture.silence < END_SILENCE_MS && capture.frames.length * FRAME_MS < MAX_CLIP_MS) return;
+  const { frames, speech, silence } = capture, meant = isMeant(capture);
   capture = null;
   preroll = [];
   onset = 0;
   tr(speech >= MIN_SPEECH_MS ? "speech.end" : "speech.dropped", { speech_ms: Math.round(speech), total_ms: Math.round(frames.length * FRAME_MS), min_ms: MIN_SPEECH_MS });
   if (speech >= MIN_SPEECH_MS) {
-    const trim = Math.max(0, Math.floor((silence - 150) / FRAME_MS));
-    runTurn(wave(trim ? frames.slice(0, -trim) : frames), true);
+    const trim = Math.max(0, Math.floor((silence - 300) / FRAME_MS));
+    heardClip(wave(trim ? frames.slice(0, -trim) : frames), meant);
   }
 }
 function wave(frames) {
@@ -889,48 +915,59 @@ $("#keyboardForm").onsubmit = (event) => {
   runTurn(text, false);
 };
 
-// Only act on speech meant for Slipstream ("Hey Friday, ..."), or a follow-up shortly after it answered. A script you are
-// recording or a conversation in the room is ignored and never saved.
-let lastExchange = 0, inFlow = false, mediaPlaying = false, mediaSince = 0;   // mediaPlaying: Slipstream just started a video or song          // after the first "Hey Slipstream" the conversation flows: no wake word until you mute
-// ---- wake phrase (same logic as web/src/wake.js; the speech recognizer spells the name many ways, so near-misses count) ----
-const WAKE_GREET = new Set(["hey", "hi", "hello", "ok", "okay", "yo", "hai", "hay", "హే", "హేయ్", "హాయ్", "ఓకే", "హలో", "हे", "हाय", "ओके"]);
-const WAKE_FRIDAY = ["friday", "ఫ్రైడే", "ఫ్రైడె", "ఫ్రైడా", "फ्राइडे", "फ्राईडे", "फ्रायडे"];
-const WAKE_SLIPSTREAM = ["slipstream", "స్లిప్‌స్ట్రీమ్", "स्लिपस्ट्रीम"];
-// Words that should never accidentally trigger the wake phrase
-const NOT_SLIPSTREAM = new Set([]);
-
-function wakeDistance(a, b) {
-  const x = [...a], y = [...b];
-  let prev = Array.from({ length: y.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= x.length; i++) {
-    const cur = [i];
-    for (let j = 1; j <= y.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
-    prev = cur;
-  }
-  return prev[y.length];
+// ---- the wake phrase. IDLE: an open mic only waits for "Hey <nickname>", which is recognized on this computer
+// (backend/app/wake.py, wake_ear.py). ACTIVE: for a few seconds after the phrase alone, or after you press the mic, the next
+// sentence is the request. Then it is IDLE again: a sentence nobody addressed to Slipstream is dropped and never saved.
+let wake = { phrase: "Hey Pilot", window_s: 8 }, handsFree = false, awakeUntil = 0, saidYes = false;
+let mediaPlaying = false, mediaSince = 0;                // Slipstream just started a video or song
+async function loadWake() {
+  try { wake = await (await api("/api/v1/voice/wake?warm=true", {}, 8000)).json(); handsFree = !!wake.hands_free; }
+  catch { handsFree = false; }
 }
-const wakeNear = (word, names) => !NOT_SLIPSTREAM.has(word) && names.some((n) => wakeDistance(word, n) <= (n.length >= 6 ? 2 : 1));
-
-function wakeReason(text) {
-  const raw = (text || "").trim().toLowerCase();
-  const words = raw.replace(/[^\p{L}\p{M}\s]/gu, " ").split(/\s+/).filter(Boolean);
-  if (!words.length) return "";
-  const greeted = WAKE_GREET.has(words[0]);
-  const at = greeted ? 1 : 0;
-  const w1 = words[at] || "", w12 = (words[at] || "") + (words[at + 1] || "");
-  const commaAfterName = new RegExp(`^\\s*(?:\\S+[\\s,.!-]+)?${(words[at] || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*,`, "u").test(raw);
-  if (/^(?:hey|hi|hai|hay|ok|okay)slipstream$/u.test(words[0])) return "greeting + name";
-  if (w1 === "fridays") return "";                               // "Fridays" is the day of the week, not the name
-  if (wakeNear(w1, WAKE_FRIDAY) || wakeNear(w12, WAKE_FRIDAY)) return greeted ? "greeting + name" : "name first";
-  if (wakeNear(w1, WAKE_SLIPSTREAM) || wakeNear(w12, WAKE_SLIPSTREAM)) return greeted || commaAfterName ? "greeting + name" : "";
-  return "";
+function openWindow() { awakeUntil = performance.now() + wake.window_s * 1000; }
+const isMeant = (clip) => HEAD || !!clip.held || clip.at <= awakeUntil;      // judged by when you started talking
+async function heardClip(blob, meant) {
+  if (meant) return runTurn(blob, true);
+  if (!handsFree) { muteSlipstream(); status("Tap the mic to talk", "idle"); return; }
+  let heard;
+  try { heard = await sendClip(blob, "idle", 40000); }
+  catch (error) { tr("wake.error", { name: error.name, message: error.message }); status("Couldn't check for “" + wake.phrase + "”", "idle"); return; }
+  if (heard.wake === "unavailable") { handsFree = false; muteSlipstream(); status("Tap the mic to talk · " + heard.message, "idle"); return; }
+  if (heard.wake === "ignored") { tr("wake.ignored", {}); return; }          // room talk: nothing on screen changes
+  if (heard.wake === "stop") return stopByVoice(heard);
+  if (heard.wake === "unsure") return sayAgain(heard);
+  tr("wake.accepted", { kind: heard.wake });
+  if (heard.wake === "listen") return sayYes();
+  return runTurn(heard, true);
 }
-
-// "Hey Slipstream" / "Hi Slipstream" / "OK Slipstream" (or Friday) anywhere in the sentence: returns the words from the wake phrase on, else ""
-function wakeTail(text) {
-  // "hey fine" is how the recognizer sometimes writes "Hey Slipstream"; "okay fine" is just talk, so fine only after hey/hi
-  const m = /(?:^|[\s,.!?])((?:(?:hey|hi|hai|hay|hello|ok|okay|yo)[\s,.!]*(?:slip\s*stream|slipstream|friday))\b)/iu.exec(text || "");
-  return m ? text.slice(m.index + m[0].indexOf(m[1])) : "";
+async function stopByVoice(heard) {                      // "Hey Pilot, stop", or a bare "stop" while there is something to stop
+  if (!heard.addressed && !busy && !playback && !asking) return;              // room talk
+  tr("wake.stop", {});
+  awakeUntil = 0; saidYes = false;
+  interrupt();
+  try { await post("/api/v1/stop", {}); status("Stopped", "idle"); }
+  catch (error) { status("Couldn't stop: " + error.message, "idle"); }
+}
+async function sayYes() {                                // only the phrase was said: answer, then wait for the request
+  const epoch = micEpoch;
+  playback?.stop();
+  openWindow(); saidYes = true;
+  status("Yes?", "listening");
+  await speakReply("Yes?", "en-IN");
+  if (micOn && epoch === micEpoch && awakeUntil) { openWindow(); if (!busy) status("Listening", "listening"); }      // counted from the end of "Yes?"
+}
+async function sayAgain(heard) {                         // the words cannot be trusted: nothing is done with them
+  tr("stt.unsure", { why: heard.message });
+  const epoch = micEpoch;
+  status("Didn't catch that. Say it again?", "listening");
+  await speakReply("I didn't catch that clearly. Please say it again.", "en-IN");
+  if (micOn && epoch === micEpoch) openWindow();
+}
+async function sendClip(blob, listening, timeout) {
+  const form = new FormData();
+  form.append("audio", blob, "speech.wav");
+  form.append("listening", listening);
+  return (await api("/api/v1/voice/transcribe", { method: "POST", body: form, headers: { "X-Equal-Surface": "slipstream" } }, timeout)).json();
 }
 // In listening mode only commands and questions go to Slipstream; talking (a script, a chat in the room) is ignored.
 const CMD_WORDS = new Set(("operate compute multiply divide subtract route navigate directions open close play pause resume stop search find look move put place snap show go take scroll click tap type send write email mail " +
@@ -959,26 +996,6 @@ function looksLikeAction(text) {
   const first = t.replace(FILLER, "").split(/[\s,.!]+/)[0] || "";
   return !QUESTION_WORDS.has(first) && looksLikeCommand(t);
 }
-function addressed(text) {
-  if (HEAD) return true;                                         // the user held the head to talk: everything is meant for Slipstream
-  // While a video Slipstream started is playing, its own speech reaches the mic (18 Dec: "Who reports and when?" from the
-  // video was taken as a question). Then only actions count (see below), until a pause, stop or mute.
-  if (mediaPlaying && Date.now() - mediaSince > 600000) mediaPlaying = false;    // a video paused by hand: stop guarding after 10 min
-  if (wakeReason(text) || wakeTail(text)) return true;           // "Hey Slipstream" at the start or in the middle of what you said
-  // In a flow (after one "Hey Slipstream", or after you unmute by hand) a sentence that STARTS like a command needs no
-  // "Hey Slipstream". Talk that merely contains a command word somewhere ("in a minute you will see why...") is ignored:
-  // it was being acted on while the user talked to the camera (18 Dec).
-  const flowing = inFlow || Date.now() - lastExchange < 60000;
-  if (mediaPlaying) return flowing && looksLikeAction(text);     // a video plays: actions only, never its questions
-  // Conversation mode (user, 18 Dec): after one "Hey Slipstream" or a hand unmute, everything said goes to Slipstream until mute.
-  if (inFlow && (text || "").trim().split(/\s+/).length >= 2) return true;
-  return flowing && (looksLikeCommand(text) || REQUEST_WORDS.test(text || ""));
-}
-const REQUEST_WORDS = /(?:ఓపెన్|ప్లే|చెయ్యి|చేయి|చెయ్|చూపించు|చూపు|పెట్టు|చెప్పు|ఆపు|వెతుకు|తెరువు|మూసేయ్|ఏమిటి|ఎంత|ఎలా|ఎక్కడ|ఎప్పుడు|ఎవరు|खोलो|खोल|चलाओ|चला|दिखाओ|करो|बताओ|रोको|बंद|लगाओ|ढूंढो|क्या|कितना|कैसे|कहाँ|कब|कौन|\b(?:cheyyi|chey|chupinchu|cheppu|aapu|kholo|chalao|dikhao|batao|karo|roko)\b)/iu;
-function hasRequestWord(text) {
-  const words = (text || "").toLowerCase().split(/[^\p{L}\p{M}\p{N}']+/u).filter(Boolean);
-  return words.some((w) => CMD_WORDS.has(w)) || REQUEST_WORDS.test(text || "");
-}
 async function runTurn(input, spoken) {
   const turn = ++turnNumber;
   if (turnTask) oldTasks.add(turnTask);
@@ -997,40 +1014,29 @@ async function runTurn(input, spoken) {
   try {
     let text = input, language;
     if (spoken) {
-      if (!input.size) return;
-      status("Got it…", "thinking");                     // you stopped talking: say so at once, then transcribe
-      tr("stt.request", { bytes: input.size });
       const t0 = performance.now();
-      const form = new FormData();
-      form.append("audio", input, "speech.wav");
-      const transcript = await (await api("/api/v1/voice/transcribe",
-        { method: "POST", body: form, headers: { "X-Equal-Surface": "slipstream" } }, 12000)).json();
-      text = transcript.text?.trim();
-      language = transcript.language_code;
-      tr("stt.result", { ms: Math.round(performance.now() - t0), chars: (text || "").length, lang: language, text: (text || "").slice(0, 40) });
+      let heard = input;                                 // already words when the wake phrase was found in it
+      if (input instanceof Blob) {
+        if (!input.size) return;
+        status("Got it…", "thinking");                   // you stopped talking: say so at once, then transcribe
+        tr("stt.request", { bytes: input.size });
+        heard = await sendClip(input, "open", 12000);
+      }
+      text = heard.text?.trim();
+      language = heard.language_code;
+      tr("stt.result", { ms: Math.round(performance.now() - t0), chars: (text || "").length, lang: language });
+      if (heard.wake === "listen") { busy = false; void sayYes(); return; }
+      if (heard.wake === "unsure") { busy = false; void sayAgain(heard); return; }
+      if (heard.wake === "unavailable") throw new Error(heard.message);
+      if (heard.wake === "stop" && !mediaPlaying) { await stopByVoice(heard); return; }
+      if (saidYes && /^\W*yes\W*$/i.test(text || "")) { status("Listening", "listening"); return; }      // our own "Yes?" came back through the microphone
+      saidYes = false;
       if (!text) { tr("stt.empty", {}); status("Didn't catch that", "idle"); return; }
-      if (!wakeReason(text) && wakeTail(text)) text = wakeTail(text);   // talk before "Hey Slipstream" is dropped, the command after it is kept
-      if (mediaPlaying && (wakeReason(text) || wakeTail(text))) {        // a video is playing: its speech runs on after yours,
-        const body = text.replace(/^[\s,.!?]*(?:hey|hi|hai|hay|hello|ok|okay|yo|a)?[\s,.!]*(?:slip\s*stream|slipstream|friday)[\s,.!?]*/iu, "");
-        const first = (body.match(/^.*?[.?!](?=\s|$)/u) || [body])[0];  // so only your first sentence after "Hey Slipstream" counts
-        if (first && first !== body) { tr("media.trim", { kept: first.slice(0, 40) }); text = "Hey Slipstream, " + first; }
-      }
-      if (!addressed(text)) {                                // not meant for Slipstream: ignored, nothing saved, and you are told why
-        tr("wake.ignored", { text: text.slice(0, 40), reason: "no wake phrase and no recent answer to follow up on" });
-        status("Heard “" + clip(text, 30) + "” · say “Hey Slipstream” first", micOn ? "listening" : "idle");
-        clearTimeout(settleTimer);
-        settleTimer = setTimeout(() => { if (!busy && !playback && !asking) status(micOn ? "Listening for “Hey Slipstream”…" : "Mic muted", micOn ? "listening" : "idle"); }, 4000);
-        return;
-      }
-      if (!text.replace(/^[\s,.!?]*(?:hey|hi|hai|hay|hello|ok|okay|yo)?[\s,.!]*(?:slip\s*stream|slipstream|friday)?[\s,.!?]*$/iu, "")) {
-        lastExchange = Date.now(); inFlow = true;        // just "Hey Slipstream": listen for the next sentence, no request sent
-        tr("wake.only", {});
-        status("Listening…", "listening");
-        return;
-      }
-      inFlow = true;
+      // While a video it started plays, the video's own speech reaches the mic: in the open window only actions count then.
+      if (mediaPlaying && Date.now() - mediaSince > 600000) mediaPlaying = false;    // a video paused by hand: stop guarding after 10 min
+      if (mediaPlaying && input instanceof Blob && !HEAD && !looksLikeAction(text)) { status("Listening", "listening"); return; }
+      awakeUntil = 0;                                    // one request, then the wake phrase is needed again
       if (mediaPlaying && /\b(?:pause|stop|mute|close|quit|exit)\b/i.test(text)) { mediaPlaying = false; tr("media.off", {}); }
-      tr("wake.accepted", { text: text.slice(0, 40), followup: !wakeReason(text) });
     } else {
       await audio().resume().catch(() => {});
     }
@@ -1100,7 +1106,7 @@ function settleSoon(ms) {                                 // back to "Listening"
   const tick = () => {
     if (busy || asking) return;
     if (playback && Date.now() < end) { finishTimer = setTimeout(tick, 500); return; }
-    showUsed([]); status(micOn ? "Listening" : "Mic muted", micOn ? "listening" : "idle");
+    showUsed([]); rest();
   };
   finishTimer = setTimeout(tick, ms);
 }
@@ -1125,19 +1131,18 @@ function showError(message) {                             // stays until you dis
   box.className = "error";
   box.replaceChildren(askText(message || "Something went wrong", acted ? ["Some steps already ran, so check before asking again."] : []));
   const btn = (text, cls, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = text; if (cls) b.className = cls; b.onclick = fn; box.append(b); };
-  const close = () => { box.hidden = true; status(micOn ? "Listening" : "Mic muted", micOn ? "listening" : "idle"); sizeBar(); };
+  const close = () => { box.hidden = true; rest(); sizeBar(); };
   btn("Dismiss", "", close);
   btn("Details", "", () => native()?.open_link(location.origin + "/app2/#activity"));
   if (lastText && !acted) btn("Retry", "yes", () => { tr("ui.retry", { text: lastText.slice(0, 80) }); close(); void runTurn(lastText, false); });
   box.hidden = false; sizeBar();
 }
-function noteMedia(task, asked) {                      // Slipstream just started a video or song: see addressed()
+function noteMedia(task, asked) {                      // Slipstream just started a video or song: see runTurn()
   const spoken = task?.result?.spoken || "";
   const played = /\bPlaying\b/.test(spoken) || /\b(?:play|watch)\b[^.]*\b(?:video|song|music|episode|trailer)\b/i.test(asked || "");
   if (played && task?.status === "COMPLETED") { mediaPlaying = true; mediaSince = Date.now(); tr("media.on", {}); }
 }
 async function showResult(result) {
-  lastExchange = Date.now();
   const failed = result.status === "FAILED" || (!!result.error && !result.result?.spoken);
   const reply = result.result?.spoken || result.error || (result.status === "WAITING_DEVICE" ? "Queued for the device" : "");
   tr("ui.finish", { status: result.status, failed, reply: (reply || "").slice(0, 120) });
@@ -1216,7 +1221,7 @@ async function speakReply(text, language) {
   } finally {
     if (playback === pending) playback = null;
     if (th.mood === "speaking") th.mood = "idle";
-    if (!paused) { clearTimeout(settleTimer); settleTimer = setTimeout(() => { if (!busy && !playback && !asking) { showUsed([]); status(micOn ? "Listening" : "Mic muted", micOn ? "listening" : "idle"); } }, 3000); }
+    if (!paused) { clearTimeout(settleTimer); settleTimer = setTimeout(() => { if (!busy && !playback && !asking) { showUsed([]); rest(); } }, 3000); }
   }
 }
 window.pauseSlipstream = () => {
@@ -1267,6 +1272,7 @@ function connect() {
   };
   ws.onmessage = (message) => {
     const event = JSON.parse(message.data);
+    if (event.type === "perception.changed") { setLooking(event.data); return; }
     if (event.type === "slipstream.visibility" && !event.data?.visible) window.pauseSlipstream();
     if (paused) return;
     if (event.type === "mcp.call" && !feed.on && !feed.tail) {          // work started from the phone or the web app: show its steps here too
@@ -1292,7 +1298,7 @@ function connect() {
     else if (event.type === "plan.created") status(`${(event.data.steps || []).length} agents working…`, "thinking");
     else if (event.type === "task.completed" && event.data.spoken) status(clip(event.data.spoken, 34), "idle");   // asked from the phone or the web app: the answer drops down here too
   };
-  ws.onclose = () => { connect.lost = true; setTimeout(connect, 2500); };
+  ws.onclose = () => { setLooking(null); connect.lost = true; setTimeout(connect, 2500); };
 }
 connect();
 </script>

@@ -78,6 +78,15 @@ def _icon(state: str, px: int) -> Image.Image:
     return icon.resize((px, px), Image.LANCZOS)
 
 
+def _ringed(icon: Image.Image) -> Image.Image:
+    """The same circle with the blue ring that means "looking at your screen" (the bar shows the same light)."""
+    px, out = icon.width, icon.copy()
+    ring = Image.new("RGBA", (px * 4, px * 4), (56, 198, 255, 0))
+    ImageDraw.Draw(ring).ellipse([2, 2, px * 4 - 3, px * 4 - 3], outline=(56, 198, 255, 255), width=round(px * 0.28))
+    out.alpha_composite(ring.resize((px, px), Image.LANCZOS))
+    return out
+
+
 def _premultiplied_bgra(img: Image.Image) -> bytes:
     r, g, b, a = img.split()
     r, g, b = (ImageChops.multiply(ch, a) for ch in (r, g, b))
@@ -91,6 +100,7 @@ class Orb:
         self.hwnd = None
         self.visible = False
         self.state = "idle"
+        self.looking = False
         self._ready = threading.Event()
         self._down = None
         self._moved = False
@@ -116,7 +126,8 @@ class Orb:
         dpi = user32.GetDpiForSystem() or 96
         scale = dpi / 96
         self.px = round(self.diameter * scale)
-        self._frames = {s: _premultiplied_bgra(_icon(s, self.px)) for s in STATES}
+        icons = {s: _icon(s, self.px) for s in STATES}
+        self._frames = {(s, look): _premultiplied_bgra(_ringed(i) if look else i) for s, i in icons.items() for look in (False, True)}
 
         self._proc = WNDPROC(self._wndproc)
         hinst = kernel32.GetModuleHandleW(None)
@@ -145,7 +156,7 @@ class Orb:
             user32.DispatchMessageW(ctypes.byref(msg))
 
     def _paint(self) -> None:
-        data = self._frames[self.state]
+        data = self._frames[self.state, self.looking]
         ctypes.memmove(self._bits, data, len(data))
         size = wintypes.SIZE(self.px, self.px)
         src = wintypes.POINT(0, 0)

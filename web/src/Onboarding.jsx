@@ -106,7 +106,7 @@ export default function Onboarding({ desktop, go }) {
           <h2>Meet Slipstream</h2>
           <p>A personal assistant that lives on your own computer and phone. You ask in everyday words, by typing or talking, in English, Hindi or Telugu.</p>
           <ul className="cando">{CAN.map(([what, say]) => <li key={what}><b>{what}</b><span>{say}</span></li>)}</ul>
-          <p className="muted">It always asks you before it sends a message or spends money.</p>
+          <p className="muted">It asks you before it sends a message or spends money.</p>
         </>}
 
         {step === "you" && <>
@@ -125,17 +125,17 @@ export default function Onboarding({ desktop, go }) {
 
         {step === "connect" && <>
           <h2>Connect the thinking part</h2>
-          <p>To answer questions and carry out longer tasks, Slipstream uses an AI service (such as OpenAI) that understands your request and writes the reply.</p>
+          <p>To answer questions and carry out longer tasks, Slipstream uses an AI service (such as Google Gemini or OpenAI) that understands your request and writes the reply.</p>
           {connected
             ? <p className="okline">✓ An AI service is already set up on this computer. There is nothing you need to do.</p>
             : <p className="muted">You connect it with an <b>API key</b>: a long password that the service gives your account. Creating one takes a few minutes, and the service may charge for use. <b>Without it</b>, Slipstream can still open apps and websites and keep reminders you add by hand.</p>}
-          <ApiKeys only={["openai", "openrouter"]} />
+          <ApiKeys only={["gemini", "openai", "openrouter"]} />
           <p className="muted">You can skip this and connect later in Settings &gt; AI and models.</p>
         </>}
 
         {step === "voice" && <>
           <h2>Talking to Slipstream</h2>
-          <p>Press the microphone on the Talk screen, say “Hey Friday”, then your request. It only listens after you press it.</p>
+          <p>Press the microphone on the Talk screen, say your request, or “Hey {prefs.nickname}” at any time while it is on. It only listens after you press it.</p>
           <MicTest />
           {config.data?.voice_stt
             ? <p className="okline">✓ Speech is already set up.</p>
@@ -170,7 +170,7 @@ export default function Onboarding({ desktop, go }) {
           <ul className="plain">
             <li>Your chats, memory and keys are kept on the computer that runs Slipstream.</li>
             <li>A service you connect (AI, speech or search) receives only what a request needs.</li>
-            <li>Sending a message or spending money always waits for your Yes.</li>
+            <li>Sending a message or spending money waits for your Yes. You can switch this off for messages in Settings.</li>
             <li>Your location is never detected.</li>
           </ul>
         </>}

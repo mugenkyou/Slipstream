@@ -6,6 +6,7 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 
 import core
 
@@ -51,6 +52,7 @@ class Speaker:
         self._cancel = threading.Event()
         self._proc: subprocess.Popen | None = None
         self.saying = ""
+        self.ended = 0.0                                 # when it last fell silent (time.monotonic)
         self._pending = 0
         self._lock = threading.Lock()
         threading.Thread(target=self._work, daemon=True).start()
@@ -73,6 +75,7 @@ class Speaker:
             while not self._queue.empty():
                 self._queue.get_nowait()
                 self._pending -= 1
+            self.ended = time.monotonic()
         if self._proc and self._proc.poll() is None:
             self._proc.kill()
 
@@ -87,6 +90,7 @@ class Speaker:
             finally:
                 with self._lock:
                     self._pending -= 1
+                    self.ended = time.monotonic()
 
     def _play(self, part: str) -> None:
         if self._engine:

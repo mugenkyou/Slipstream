@@ -67,7 +67,7 @@ Run `desktop\voice\.venv\Scripts\python desktop\voice\daemon.py` while Slipstrea
 
 | Want | Do |
 |---|---|
-| Speak a request | "Hey Slipstream, ..." |
+| Speak a request | "Hey Pilot, ..." (change the nickname in Settings > Voice and audio) |
 | Interrupt a reply | start with the name, or say "stop" |
 | Microphone off until you ask | `--push-to-talk` |
 | Answer only your voice | `--enroll` once; `--forget-voice` removes it |
@@ -84,7 +84,7 @@ speech, lower `VOICE_THRESHOLD` (default 0.012); if noise triggers it, raise it.
 
 Slipstream can work inside apps. One part of it owns the mouse and keyboard at a time.
 
-- **Stop:** the Stop button (web app, bar, phone notification), "Hey Slipstream, stop", pressing Esc twice, or moving
+- **Stop:** the Stop button (web app, bar, phone notification), "Hey Pilot, stop", pressing Esc twice, or moving
   the mouse while it is about to click.
 - Sending, buying and deleting wait for your tap. Silence means no.
 - Screenshots stay on this PC unless you set `VISION_CLOUD=1`.

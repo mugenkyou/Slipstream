@@ -80,6 +80,8 @@ def _dress(win: "webview.Window") -> None:
         shown = user32.IsWindowVisible(hwnd)
         if shown:
             user32.ShowWindow(hwnd, 0)                     # the taskbar only notices a style change across a hide
+        # pywebview turns the dark backdrop back on at every Windows preference change: a grey box behind the island
+        win.native.update_title_bar_theme = lambda: None
         # Windows otherwise paints its own grey frame around the shape: no DWM frame, rounding, border or backdrop
         for attribute, value in ((2, 1), (33, 1), (34, 0xFFFFFFFE), (38, 1)):
             number = ctypes.c_uint(value)
@@ -169,6 +171,7 @@ class SlipstreamApi:
         self.orb = None                       # the round look: the mascot in a circle (orb.py)
         self.style = "bar"
         self.head_shown = False
+        self.looking = False                  # Slipstream is taking or reading a picture of the screen
         self.tray = None
         self.companion = None
         self.cursor = brand.SystemCursor()
@@ -322,11 +325,18 @@ class SlipstreamApi:
 
     def _apply_head(self) -> None:
         """The circle shows only in the round look, and only while the bar is closed."""
-        want = self.style == "round" and not self.visible
+        want = not self.visible and (self.style == "round" or self.looking)      # a look at the screen is never unseen
         if not self.orb or want == self.head_shown:
             return
         self.orb.show(want)
         self.head_shown = want
+
+    def set_looking(self, on: bool) -> None:
+        if on != self.looking:
+            self.looking = on
+            if self.orb:
+                self.orb.looking = on
+            self._apply_head()
 
     def set_style(self, style: str) -> None:
         if style == self.style:
@@ -396,9 +406,11 @@ def _follow_visibility(api: SlipstreamApi) -> None:
             api._sync_visibility(visible)
             api.set_style(body.get("style") or "bar")
             with urllib.request.urlopen(urllib.request.Request(f"{BACKEND}/api/v1/agents/load", headers=HEADERS), timeout=3) as r:
-                api.load.follow(json.load(r))
+                load = json.load(r)
+            api.load.follow(load)
+            api.set_looking(bool((load.get("looking") or {}).get("active")))
         except (OSError, ValueError, KeyError):
-            pass
+            api.set_looking(False)                         # nobody can say it is still looking
         if api.win and api.visible:
             _keep_on_top(api.win)
             api.ensure_on_screen()

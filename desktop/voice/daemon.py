@@ -1,10 +1,10 @@
-"""Hands-free Slipstream: "Hey Slipstream, ..." heard and answered on this PC.
+"""Hands-free Slipstream: "Hey Pilot, ..." heard and answered on this PC. The nickname is set in Settings > Voice and audio.
 
-One process owns the microphone. Speech becomes text on this PC (faster-whisper), goes to the running backend over its
-HTTP API, and the answer is spoken. It keeps listening while it works and talks, so "Hey Slipstream, stop" is always
+One process owns the microphone. Speech becomes text on this PC (stt.py: Moonshine, or Whisper), goes to the running backend over its
+HTTP API, and the answer is spoken. It keeps listening while it works and talks, so "Hey Pilot, stop" is always
 heard. It never presses Yes for you: cards are tapped.
 
-    python daemon.py                  listen for "Hey Slipstream"
+    python daemon.py                  listen for "Hey Pilot"
     python daemon.py --push-to-talk   press Enter, then speak
     python daemon.py --enroll         Voice ID: record your voice, then answer only you
     python daemon.py --forget-voice   delete the voiceprint
@@ -13,6 +13,7 @@ heard. It never presses Yes for you: cards are tapped.
 from __future__ import annotations
 
 import argparse
+import enum
 import os
 import queue
 import socket
@@ -23,25 +24,11 @@ from pathlib import Path
 
 import core
 import speech
+import stt
 import voiceid
 
-RATE, FRAME = 16000, 480                      # 30 ms frames
+RATE, FRAME = stt.RATE, 480                   # 30 ms frames
 ONE_OWNER_PORT = 47653
-# "en" is what is tested. A multilingual model (VOICE_STT_MODEL=small) with VOICE_LANGUAGE=hi or te transcribes offline,
-# but those two are untested and the wake phrase must still come out in English letters.
-LANGUAGE = os.getenv("VOICE_LANGUAGE", "en")
-
-
-def transcriber():
-    from faster_whisper import WhisperModel
-    name = os.getenv("VOICE_STT_MODEL", "base.en" if LANGUAGE == "en" else "small")
-    model = WhisperModel(name, device="cpu", compute_type="int8")
-
-    def run(audio) -> str:
-        segments, _ = model.transcribe(audio, language=LANGUAGE, beam_size=1, vad_filter=True, hotwords="Slipstream",
-                                       condition_on_previous_text=False)
-        return " ".join(s.text.strip() for s in segments if s.no_speech_prob < 0.6).strip()
-    return run
 
 
 class Backend:
@@ -53,6 +40,32 @@ class Backend:
         token = os.getenv("APP_TOKEN", "") or service.saved_token(root, root / "backend" / os.getenv("DATA_DIR", "data"))
         self.http = httpx.Client(base_url=os.getenv("SLIPSTREAM_URL", "http://127.0.0.1:8080"), timeout=150,
                                  headers={"X-Equal-Token": token} if token else {})
+        self.nickname, self.engine, self._warned = core.wake.DEFAULT, stt.MOONSHINE, False
+        self._refresh()
+        threading.Thread(target=self._follow_nickname, daemon=True).start()
+
+    def _refresh(self) -> None:
+        try:
+            r = self.http.get("/api/v1/voice/wake", timeout=5)
+            r.raise_for_status()
+            name = core.wake.valid_nickname(r.json().get("nickname"))
+            engine = r.json().get("engine")
+        except Exception as e:  # noqa: BLE001 - Slipstream may still be starting: keep the last good name and say so
+            if not self._warned:
+                print(f"[wake] could not read the nickname, using “{core.wake.phrase(self.nickname)}”: {e}", flush=True)
+            self._warned = True
+            return
+        self._warned = False
+        self.engine = engine if engine in stt.ENGINES else stt.MOONSHINE     # "cloud" is not for an open microphone
+        if name != self.nickname:
+            print(f"[wake] the wake phrase is now “{core.wake.phrase(name)}”", flush=True)
+            self.nickname = name
+
+    def _follow_nickname(self) -> None:
+        """A nickname changed in Settings works here within a few seconds, with no restart."""
+        while True:
+            time.sleep(5)
+            self._refresh()
 
     def stop(self) -> str:
         self.http.post("/api/v1/stop", timeout=10).raise_for_status()
@@ -65,33 +78,66 @@ class Backend:
         return result.get("spoken") or "I'm on it."
 
 
+class State(enum.Enum):
+    IDLE = "idle"                    # only the wake phrase (or "stop") does anything
+    WAKE_DETECTED = "wake_detected"  # the phrase was just heard
+    ACTIVE = "active"                # the phrase alone was said: the next sentence is the command, for a short while
+    PROCESSING = "processing"        # a request is running or being answered; the phrase or "stop" still interrupts it
+
+
 class Conversation:
     """What to do with each thing heard. Requests run on their own thread so listening never stops."""
 
     def __init__(self, backend, speaker) -> None:
         self.backend, self.speaker = backend, speaker
-        self.awake_until = 0.0
+        self._state = State.IDLE
+        self._opened = 0.0                               # when ACTIVE began
         self._turn = 0                                   # a stop or a newer request makes older answers stale
 
-    def heard(self, text: str) -> str:
-        talking = self.speaker.busy()
-        if talking:
-            what, command = core.while_speaking(text, self.speaker.saying)
+    @property
+    def state(self) -> State:
+        if self._state is State.ACTIVE and not self._listening_at(time.monotonic()):
+            self._state = State.IDLE
+        return self._state
+
+    def _listening_at(self, when: float) -> bool:
+        """Was the follow-up window open then? It runs from the end of our "Yes?", and nothing but the phrase renews it."""
+        if self._state is not State.ACTIVE:
+            return False
+        return self.speaker.busy() or when <= max(self._opened, getattr(self.speaker, "ended", 0.0)) + core.wake.WINDOW_S
+
+    def heard(self, text: str, started: float | None = None, addressed: bool = False, unsure: str = "") -> str:
+        """started: when the sentence began, so a slow transcription does not close the window on it.
+        addressed: the user pressed a key to say this, so it needs no wake phrase.
+        unsure: why the words cannot be trusted; then nothing runs and you are asked to say it again."""
+        started = time.monotonic() if started is None else started
+        name = getattr(self.backend, "nickname", core.wake.DEFAULT)
+        follow_up = addressed or self._listening_at(started)
+        ours = self.speaker.busy() or started < getattr(self.speaker, "ended", 0.0) + 0.3      # our own voice may be in it
+        if follow_up and not addressed and ours and core.is_echo(text, self.speaker.saying):
+            return "ignore"                              # the end of our own "Yes?": keep waiting for the command
+        if follow_up or not ours:
+            what, command = core.decide(text, follow_up, name)
         else:
-            what, command = core.decide(text, time.monotonic() < self.awake_until)
-        self.awake_until = 0.0
+            what, command = core.while_speaking(text, self.speaker.saying, name)
         if what == "ignore":
             return what
+        self._state = State.WAKE_DETECTED
         print(f"[heard] {text}", flush=True)
         self.speaker.cancel()                            # barge-in
         self._turn += 1
         if what == "listen":
-            self.awake_until = time.monotonic() + 8      # the next sentence needs no name, for a little while
             self._say("Yes?")
-        elif what == "stop":
-            threading.Thread(target=self._run, args=(self._turn, self.backend.stop), daemon=True).start()
-        else:
-            threading.Thread(target=self._run, args=(self._turn, lambda: self.backend.ask(command)), daemon=True).start()
+            self._opened, self._state = time.monotonic(), State.ACTIVE
+            return what
+        if what == "ask" and unsure:
+            print(f"[unsure] {unsure}", flush=True)
+            self._say("I didn't catch that clearly. Please say it again.")
+            self._opened, self._state = time.monotonic(), State.ACTIVE
+            return "unsure"
+        self._state = State.PROCESSING
+        call = self.backend.stop if what == "stop" else lambda: self.backend.ask(command)
+        threading.Thread(target=self._run, args=(self._turn, call), daemon=True).start()
         return what
 
     def _run(self, turn: int, call) -> None:
@@ -102,6 +148,7 @@ class Conversation:
             answer = "I couldn't reach Slipstream."
         if turn == self._turn:
             self._say(answer)
+            self._state = State.IDLE
 
     def _say(self, text: str) -> None:
         print(f"[says] {text}", flush=True)
@@ -118,7 +165,7 @@ def utterances(push_to_talk: bool):
     """Yield one recording per thing said. A microphone that disappears is reopened, with growing pauses."""
     import numpy as np
     frames: queue.Queue = queue.Queue()
-    cut = core.Utterances(threshold=float(os.getenv("VOICE_THRESHOLD", "0.012")))
+    cut = core.Utterances(max_s=stt.MAX_S, threshold=float(os.getenv("VOICE_THRESHOLD", "0.012")))
     wait = 1.0
     while True:
         try:
@@ -169,18 +216,25 @@ def enroll() -> None:
 
 
 def listen(push_to_talk: bool) -> None:
-    hear, speaker = transcriber(), speech.Speaker(speech.kokoro_engine())
+    speaker = speech.Speaker(speech.kokoro_engine())
     talk = Conversation(Backend(), speaker)
+    hear = stt.Recognizer(talk.backend.engine)
     owner_only = voiceid.Embedder() if voiceid.enrolled() else None
     for audio in utterances(push_to_talk):
-        text = hear(audio)
+        started = time.monotonic() - len(audio) / RATE
+        name = talk.backend.nickname
+        if talk.backend.engine != hear.wanted:                # changed in Settings
+            hear = stt.Recognizer(talk.backend.engine)
+        try:
+            text, unsure = hear(audio, name)
+        except Exception as e:  # noqa: BLE001 - one bad recording must not end the listener
+            print(f"[stt] {hear.engine} failed on this recording: {type(e).__name__}: {e}", flush=True)
+            continue
         # "stop" is obeyed from anyone: stopping is always the safe direction
-        if owner_only and not core.is_stop(core.after_wake(text) or text) and text and not voiceid.is_owner(owner_only(audio)):
+        if owner_only and not core.is_stop(core.after_wake(text, name) or text) and text and not voiceid.is_owner(owner_only(audio)):
             print("[voice id] not your voice; ignored", flush=True)
             continue
-        if push_to_talk:
-            talk.awake_until = time.monotonic() + 60
-        talk.heard(text)
+        talk.heard(text, started, addressed=push_to_talk, unsure=unsure)
 
 
 def main() -> None:
@@ -195,8 +249,8 @@ def main() -> None:
         print("Voiceprint deleted.")
         return
     if args.wav:
-        heard = transcriber()(args.wav)
-        print(f"heard={heard!r} -> {core.decide(heard, False)}")
+        heard = stt.Recognizer(os.getenv("VOICE_STT_ENGINE", stt.MOONSHINE))(args.wav)
+        print(f"heard={heard.text!r} unsure={heard.unsure!r} -> {core.decide(heard.text, False)}")
         return
     owner = one_owner()
     try:

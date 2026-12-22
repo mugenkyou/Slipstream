@@ -2,12 +2,12 @@
 
 Each capability lists its options as an API (someone else's servers) or self-hosted (yours), whether the option is configured
 now, and whether it has been built and tested here. Nothing in this module switches anything: providers are chosen in `.env`.
-Self-hosted speech and a hosted LLM are NOT running (there is no GPU in the account); the layer is ready for an
+Self-hosted Indic speech and a hosted LLM are NOT running (there is no GPU in the account); the layer is ready for an
 OpenAI-compatible endpoint (for example vLLM) and the other self-hosted options are marked planned."""
 
 from __future__ import annotations
 
-from . import phone
+from . import phone, ui_prefs, wake_ear
 from .config import settings
 
 
@@ -32,6 +32,8 @@ def capabilities() -> list[dict]:
     voice_sarvam = settings.voice_provider == "sarvam" and bool(settings.sarvam_api_key)
     voice_openai = settings.voice_provider == "openai" and bool(settings.openai_api_key)
     mem0 = bool(settings.mem0_url and settings.mem0_token)
+    engine, ear = ui_prefs.get()["stt_engine"], wake_ear.installed()
+    hosted = settings.voice_provider if (voice_sarvam or voice_openai) else "none"
     return [
         {"id": "llm", "name": "Language model", "where": "backend", "current": ", ".join(llm_active) or "none",
          "options": [
@@ -42,11 +44,14 @@ def capabilities() -> list[dict]:
              _opt("ollama", "Local model on this PC (Ollama)", "self-hosted", "ollama" in llm_active,
                   state("ollama", "set OLLAMA_MODEL and add ollama to LLM_PROVIDERS"), "OLLAMA_BASE_URL, OLLAMA_MODEL"),
          ]},
-        {"id": "stt", "name": "Speech to text", "where": "backend", "current": settings.voice_provider if (voice_sarvam or voice_openai) else "none",
+        {"id": "stt", "name": "Speech to text", "where": "backend",
+         "current": (wake_ear.ear.using.get("engine") or engine) if ear and engine != "cloud" else hosted,
          "options": [
              _opt("sarvam", f"Sarvam ({settings.sarvam_stt_model})", "api", voice_sarvam, "in use and tested" if voice_sarvam else "needs SARVAM_API_KEY", "VOICE_PROVIDER=sarvam"),
              _opt("openai", "OpenAI transcription", "api", voice_openai, "available if configured", "VOICE_PROVIDER=openai"),
-             _opt("self", "Self-hosted (Whisper or an Indic model)", "self-hosted", False, "planned: not built", ""),
+             _opt("local", "Moonshine or Whisper on this PC (English)", "self-hosted", ear,
+                  "chosen in Settings > Voice and audio" if ear else "needs the voice add-on (install.ps1 -Voice)", ""),
+             _opt("self", "Self-hosted Indic model", "self-hosted", False, "planned: not built", ""),
          ]},
         {"id": "tts", "name": "Text to speech", "where": "backend", "current": settings.voice_provider if (voice_sarvam or voice_openai) else "none",
          "options": [

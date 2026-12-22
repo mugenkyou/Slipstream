@@ -1,6 +1,9 @@
 import asyncio
 
-from app import keystore
+import httpx
+import pytest
+
+from app import keystore, redact
 from app.config import settings
 from app.llm import llm
 
@@ -62,3 +65,27 @@ def test_other_custom_type_is_stored_by_name(tmp_path, monkeypatch):
     assert out["ok"] and settings.custom_keys["weather_co"] == "abc123"
     keystore.clear_custom("weather_co")
     assert "weather_co" not in settings.custom_keys
+
+
+@pytest.mark.parametrize("key", ["AQ." + "x" * 40, "AIza" + "x" * 35])
+def test_a_gemini_key_under_another_service_is_caught_before_it_is_sent(monkeypatch, key):
+    async def never(*a, **k):
+        raise AssertionError("the key was sent to the wrong company")
+    monkeypatch.setattr(keystore, "_get", never)
+    router = next(p["preset"] for p in keystore.PROVIDERS if p["id"] == "openrouter")
+    for out in (asyncio.run(keystore.check("OPENAI_API_KEY", key)),
+                asyncio.run(keystore.check_custom({"kind": "llm", "label": "OpenRouter", "key": key, "base_url": router["base_url"]}))):
+        assert not out["ok"] and "Google Gemini" in out["message"]
+    assert key not in redact.redact(f"using {key} now")
+
+
+@pytest.mark.parametrize("status,ok", [(200, True), (400, False)])
+def test_gemini_can_be_chosen_and_a_bad_key_is_called_a_bad_key(monkeypatch, status, ok):
+    preset = next(p["preset"] for p in keystore.PROVIDERS if p["id"] == "gemini")
+
+    async def get(url, headers):
+        assert url == "https://generativelanguage.googleapis.com/v1beta/openai/models" and headers["Authorization"] == "Bearer AQ.k"
+        return httpx.Response(status)
+    monkeypatch.setattr(keystore, "_get", get)
+    out = asyncio.run(keystore.check_custom({"kind": "llm", "label": "Google Gemini", "key": "AQ.k", "base_url": preset["base_url"]}))
+    assert out["ok"] is ok and (ok or "refused this key" in out["message"])

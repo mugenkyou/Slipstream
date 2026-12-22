@@ -12,7 +12,7 @@ import sys
 import time
 from ctypes import wintypes
 
-from . import risk, windows_layout as wl
+from . import perception, risk, windows_layout as wl
 from .pc import control
 from .llm import Image, llm
 
@@ -44,6 +44,7 @@ def wants_look(t: str) -> bool:
     return bool(_LOOK.fullmatch(t)) and not _ACTS.match(t)
 
 
+@perception.looking()
 def _grab(hwnd: int):
     """The whole work area of the monitor `hwnd` is on, in real pixels."""
     from PIL import ImageGrab
@@ -57,6 +58,11 @@ async def look(question: str) -> str:
     if not llm.for_screen():
         return ("I can't look at your screen: screen reading is off or no model that reads pictures is connected "
                 "(VISION_CLOUD=1 in .env).")
+    return await _look(question)
+
+
+@perception.looks
+async def _look(question: str) -> str:
     from . import instant
     hwnd, title = instant.target_window()
     try:

@@ -30,7 +30,7 @@ FIELDS = [
     {"name": "OPENAI_FAST_MODEL", "attr": "openai_fast_model", "label": "OpenAI model for quick tasks", "secret": False,
      "group": "Brain", "enables": "Optional. A smaller, cheaper model (for example gpt-4o-mini).", "get": ""},
     {"name": "SARVAM_API_KEY", "attr": "sarvam_api_key", "label": "Sarvam API key", "secret": True, "check": "sarvam",
-     "group": "Voice", "enables": "Talking to Slipstream: speech to text and text to speech in Telugu, Hindi and English (\"Hey Slipstream\").",
+     "group": "Voice", "enables": "Talking to Slipstream: speech to text and text to speech in Telugu, Hindi and English.",
      "get": "https://dashboard.sarvam.ai"},
     {"name": "TAVILY_API_KEY", "attr": "tavily_api_key", "label": "Tavily API key", "secret": True, "check": "tavily",
      "group": "Web", "enables": "Web and news search with sources.", "get": "https://app.tavily.com"},
@@ -45,11 +45,25 @@ BY_NAME = {f["name"]: f for f in FIELDS}
 ENV0 = {f["name"]: getattr(settings, f["attr"], "") or "" for f in FIELDS}     # what .env gave, to fall back to when an app key is removed
 
 
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+
+
+def misplaced(key: str, where: str) -> dict | None:
+    """A Google key pasted under another service is caught here, before it is sent to that company."""
+    if key.startswith(("AIza", "AQ.")) and "google" not in where:
+        return {"ok": False, "tested": False, "message": "This looks like a Google Gemini key. Choose Google Gemini as the service and paste it there."}
+    return None
+
+
 PROVIDERS = [   # what the Keys card offers in its dropdown, besides "Add your own type"
     {"id": "openrouter", "label": "OpenRouter (any model: Claude, GPT, Gemini…)", "fields": [], "preset": {
         "label": "OpenRouter", "base_url": "https://openrouter.ai/api/v1", "get": "https://openrouter.ai/settings/keys",
         "smart": ["openai/gpt-6-luna", "anthropic/claude-haiku-5.5", "deepseek/deepseek-v4.1-flash", "anthropic/claude-sonnet-5.5", "google/gemini-4-hydrogen"],
         "fast": ["anthropic/claude-haiku-5.5", "openai/gpt-6-luna", "deepseek/deepseek-v4.1-flash", "google/gemini-3.8-flash"]}},   # cheap and fast first (tested 16 Dec)
+    {"id": "gemini", "label": "Google Gemini (language model)", "fields": [], "preset": {
+        "label": "Google Gemini", "base_url": GEMINI_URL, "get": "https://aistudio.google.com/apikey",
+        "smart": ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.8-flash", "gemini-2.5-pro"],
+        "fast": ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.8-flash"]}},
     {"id": "openai", "label": "OpenAI (language model)", "fields": ["OPENAI_API_KEY", "OPENAI_SMART_MODEL", "OPENAI_FAST_MODEL"]},
     {"id": "sarvam", "label": "Sarvam (speech: Telugu, Hindi, English)", "fields": ["SARVAM_API_KEY"]},
     {"id": "tavily", "label": "Tavily (web and news search)", "fields": ["TAVILY_API_KEY"]},
@@ -185,6 +199,9 @@ def custom_listing() -> list[dict]:
 async def check_custom(c: dict) -> dict:
     if c["kind"] != "llm":
         return {"ok": True, "tested": False, "message": "Saved. It is used when a tool asks for it by name."}
+    known = any(site in c["base_url"] for site in ("openrouter.ai", "api.openai.com", "groq.com"))      # a private server may use any key
+    if known and (wrong := misplaced(c["key"], c["base_url"])):
+        return wrong
     url = c["base_url"].rstrip("/") + ("/key" if "openrouter.ai" in c["base_url"] else "/models")   # OpenRouter's model list is public
     try:
         r = await _get(url, headers={"Authorization": f"Bearer {c['key']}"})
@@ -192,8 +209,8 @@ async def check_custom(c: dict) -> dict:
         return {"ok": False, "tested": True, "message": "Could not reach that address. Check the base URL (it usually ends in /v1)."}
     if r.status_code == 200:
         return {"ok": True, "tested": True, "message": "The server accepted the key."}
-    if r.status_code in (401, 403):
-        return {"ok": False, "tested": True, "message": "The server refused this key."}
+    if r.status_code in (401, 403) or r.status_code == 400 and "googleapis.com" in c["base_url"]:        # Google says 400 for a bad key
+        return {"ok": False, "tested": True, "message": f"{c['label']} refused this key (wrong, expired or revoked)."}
     return {"ok": False, "tested": True, "message": f"The server answered HTTP {r.status_code} at {url}. Check the base URL."}
 
 
@@ -257,6 +274,8 @@ async def check(name: str, value: str) -> dict:
         return {"ok": True, "tested": False, "message": "Saved (this one is not tested until you use it)."}
     try:
         if kind == "openai":
+            if wrong := misplaced(value, "openai"):
+                return wrong
             r = await _get("https://api.openai.com/v1/models", headers={"Authorization": f"Bearer {value}"})
             if r.status_code == 200:
                 return {"ok": True, "tested": True, "message": "OpenAI accepted the key."}
