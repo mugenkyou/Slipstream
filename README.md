@@ -26,7 +26,13 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/01-one-voice-every-device.png" alt="A laptop playing a YouTube video and a phone showing a Zomato pizza search, side by side" width="100%">
+  <img src="docs/images/slipstream-on-your-devices.png" alt="The Slipstream app on a laptop and a pizza search on a phone, with app icons around them" width="100%">
+</p>
+
+<p align="center">
+  <a href="docs/media/slipstream-launch.mp4"><img src="docs/media/slipstream-launch-poster.jpg" alt="Watch the Slipstream launch video, with sound" width="100%"></a><br>
+  <a href="docs/media/slipstream-launch.mp4"><b>▶ Watch the video (41 seconds, with sound)</b></a><br>
+  <sub>Music: "Voxel Revolution" by Kevin MacLeod (incompetech.com), licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Edited for length.</sub>
 </p>
 
 ## Why Slipstream

@@ -11,6 +11,7 @@ $version = $setup.BaseName -replace '^Slipstream-Setup-', ''
 $app = Join-Path $env:LOCALAPPDATA 'Programs\Slipstream'
 $userHome = Join-Path $env:LOCALAPPDATA 'Slipstream'
 $data = Join-Path $userHome 'data'
+$to = Join-Path $env:LOCALAPPDATA 'Temp\Slipstream portable check'      # not $env:TEMP: that can be a short path (RUNNER~1), which never matches a process's path
 $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E0B5C1E-3A6B-4C55-9D2F-5B7A1C9E4F21}_is1'
 $links = @((Join-Path ([Environment]::GetFolderPath('Programs')) 'Slipstream.lnk'), (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Slipstream.lnk'))
 if ((Test-Path $app) -or (Test-Path $uninstallKey) -or (Test-Path "$userHome\*") -or ($links | Where-Object { Test-Path $_ })) {
@@ -145,7 +146,6 @@ try {
     Uninstall
 
     Write-Host "`n== Portable copy, marked as downloaded"
-    $to = Join-Path $env:TEMP 'Slipstream portable check'
     if (Test-Path $to) { Remove-Item $to -Recurse -Force }
     New-Item -ItemType Directory $to | Out-Null
     & "$env:SystemRoot\System32\tar.exe" -x -f $zip.FullName -C $to
@@ -163,10 +163,10 @@ try {
     foreach ($f in 'app.log', 'slipstream_app.err.log') { if (Test-Path "$data\$f") { Write-Host "--- $f"; Get-Content "$data\$f" -Tail 40 } }
     exit 1
 } finally {
-    foreach ($root in $app, (Join-Path $env:TEMP 'Slipstream portable check')) {
+    foreach ($root in $app, $to) {
         if (Test-Path "$root\Slipstream.exe") { Start-Process "$root\Slipstream.exe" '--quit' -Wait }
         Ours $root | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     }
     if (Test-Path "$app\unins000.exe") { Start-Process "$app\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait }
-    foreach ($f in $data, (Join-Path $env:TEMP 'Slipstream portable check')) { if (Test-Path $f) { Remove-Item $f -Recurse -Force -ErrorAction SilentlyContinue } }
+    foreach ($f in $data, $to) { if (Test-Path $f) { Remove-Item $f -Recurse -Force -ErrorAction SilentlyContinue } }
 }

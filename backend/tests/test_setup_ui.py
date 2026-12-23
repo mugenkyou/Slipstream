@@ -317,9 +317,12 @@ def test_a_new_phone_is_guided_to_its_first_spoken_request(phone):
     pg.get_by_role("button", name="Done speaking").click()
     pg.get_by_role("button", name="Do it: “open YouTube”").wait_for()
     shot(pg, "phone-3")
+    sent = []                                                              # not run: on Linux it waits for a phone, and asks about it over later tests
+    pg.route("**/api/v1/tasks", lambda r: sent.append(r.request.post_data_json["instruction"]) if r.request.method == "POST" else r.continue_())
     pg.get_by_role("button", name="Do it: “open YouTube”").click()
     pg.get_by_role("dialog").wait_for(state="detached")
     pg.get_by_text("open YouTube").first.wait_for()
+    assert sent == ["open YouTube"]
     pg.reload()
     pg.get_by_label("Message").wait_for()
     pg.wait_for_timeout(600)
