@@ -149,7 +149,7 @@ are <code>DATA_DIR/app.json</code>. <code>GET /api/v1/providers</code> includes 
 folder does recovery and reminders (<code>instance_lock.py</code>).</p>
 <h2 id="safety-rules-that-live-in-code">Safety rules that live in code</h2>
 <ul>
-<li>Reads are free. Anything that sends or moves money waits for an explicit Yes (bar or app). Settings &gt; Privacy and data can switch this off for messages only (<code>approve_messages</code> in <code>ui_prefs.py</code>, applied in <code>risk.py</code>).</li>
+<li>Reads are free. Anything that sends or moves money waits for an explicit Yes (bar or app). Settings &gt; Message approval can switch this off for messages only (<code>approve_messages</code> in <code>ui_prefs.py</code>, applied in <code>risk.py</code>).</li>
 <li>Messages only go to a known contact or a number the user typed (<code>policy.py</code>).</li>
 <li>Groww: order value cap, validation, a master switch that is <strong>off by default</strong> (<code>GROWW_ORDERS_ENABLED</code>).</li>
 <li>Phone sync: SMS and call log are <strong>off by default</strong> (<code>CONTEXT_SYNC_SMS</code>, <code>CONTEXT_SYNC_CALLS</code>).</li>

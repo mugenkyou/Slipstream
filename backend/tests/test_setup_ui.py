@@ -70,8 +70,11 @@ def test_setup_from_start_to_finish_saves_the_profile_and_is_not_shown_again(ser
     shot(pg, "1-welcome")
     forward(pg, "Nice to meet you")
     pg.get_by_label("Your name").fill("Ada")
-    pg.get_by_label("Gender (optional)").select_option("undisclosed")
+    assert not pg.get_by_text(re.compile("gender", re.I)).count()
     shot(pg, "2-profile")
+    forward(pg, "Should Slipstream ask before it sends?")
+    assert pg.get_by_label("Keep approval on").is_checked()
+    shot(pg, "2b-approval")
     forward(pg, "Talk to Slipstream")
     pg.get_by_role("article", name="Moonshine").wait_for()
     shot(pg, "3-voice")
@@ -88,18 +91,57 @@ def test_setup_from_start_to_finish_saves_the_profile_and_is_not_shown_again(ser
     pg.get_by_role("dialog").wait_for(state="detached")
     pg.wait_for_timeout(300)
     assert pg.state["onboarded"] is True and got(server, "/api/v1/profile")["name"] == "Ada"
-    assert got(server, "/api/v1/ui")["gender"] == "undisclosed"
+    ui = got(server, "/api/v1/ui")
+    assert ui["approve_messages"] is True and ui["gender"] == ""
     pg.reload()
     pg.get_by_label("Message").wait_for()
     pg.wait_for_timeout(800)
     assert not pg.get_by_role("dialog").count()
 
 
+@pytest.fixture
+def approval(server):
+    yield lambda: got(server, "/api/v1/ui")["approve_messages"]
+    server.call("PUT", "/api/v1/ui", {"approve_messages": True})
+
+
+def test_approval_can_be_turned_off_in_setup_and_stays_off(server, setup, approval):
+    forward(setup, "Nice to meet you")
+    forward(setup, "Should Slipstream ask before it sends?")
+    setup.get_by_label("Turn approval off").check()
+    assert approval() is True                                              # picked, not yet agreed to
+    forward(setup, "Talk to Slipstream")
+    assert approval() is False
+    setup.reload()
+    setup.get_by_role("button", name="Back").click()
+    setup.wait_for_function("document.querySelectorAll('.approval input')[1]?.checked")
+
+
+def test_skipping_setup_leaves_approval_on(server, setup, approval):
+    forward(setup, "Nice to meet you")
+    forward(setup, "Should Slipstream ask before it sends?")
+    setup.get_by_label("Turn approval off").check()
+    setup.get_by_role("button", name="Skip setup").click()
+    setup.get_by_role("dialog").wait_for(state="detached")
+    setup.wait_for_timeout(300)
+    assert approval() is True and got(server, "/api/v1/ui")["onboarded"] is True
+
+
+def test_running_setup_again_does_not_undo_an_earlier_choice(server, setup, approval):
+    server.call("PUT", "/api/v1/ui", {"approve_messages": False})
+    setup.reload()
+    forward(setup, "Nice to meet you")
+    forward(setup, "Should Slipstream ask before it sends?")
+    setup.wait_for_function("document.querySelectorAll('.approval input')[1]?.checked")
+    forward(setup, "Talk to Slipstream")
+    assert approval() is False
+
+
 def test_closing_half_way_comes_back_to_the_same_step_and_back_works(server, setup):
     forward(setup, "Nice to meet you")
-    forward(setup, "Talk to Slipstream")
+    forward(setup, "Should Slipstream ask before it sends?")
     setup.reload()
-    setup.get_by_role("heading", name="Talk to Slipstream").wait_for()
+    setup.get_by_role("heading", name="Should Slipstream ask before it sends?").wait_for()
     setup.get_by_role("button", name="Back").click()
     setup.get_by_role("heading", name="Nice to meet you").wait_for()
 
@@ -130,7 +172,7 @@ def test_engine_cards_follow_the_real_state_of_the_installer(server, page):
     now, posts = {"v": engines(engine("Moonshine"), engine("Whisper"))}, []
     page.route("**/api/v1/speech/engines", lambda r: r.fulfill(json=now["v"]))
     page.route("**/api/v1/speech/engines/**", lambda r: (posts.append((r.request.url.split("engines/")[1], r.request.post_data)), r.fulfill(status=202, json={"ok": True})))
-    page.evaluate("location.hash = 'settings/voice'")
+    page.evaluate("location.hash = 'settings/voice/recognition'")
     one = page.get_by_role("article", name="Moonshine")
     one.get_by_text("Not installed").wait_for()
     one.get_by_role("button", name="Install", exact=True).click()
@@ -157,7 +199,7 @@ def test_engine_cards_follow_the_real_state_of_the_installer(server, page):
 def test_an_active_fallback_is_said(server, page):
     state = engines(engine("Moonshine", "installed"), engine("Whisper", "installed"), effective="moonshine", using={"engine": "whisper", "model": "m", "note": "It would not load."})
     page.route("**/api/v1/speech/engines", lambda r: r.fulfill(json=state))
-    page.evaluate("location.hash = 'settings/voice'")
+    page.evaluate("location.hash = 'settings/voice/recognition'")
     page.get_by_role("alert").filter(has_text="Fallback is active").wait_for()
 
 
@@ -173,7 +215,8 @@ def test_the_sidebar_reaches_every_page_and_stop_all_stays_in_view(server, page)
 @pytest.mark.parametrize("width,height", [(390, 844), (1280, 800)])
 def test_the_new_pages_do_not_scroll_sideways(server, page, width, height):
     page.set_viewport_size({"width": width, "height": height})
-    for name in ("chats", "automations", "devices", "profile", "settings/voice", "settings/assistant", "settings/privacy"):
+    for name in ("chats", "automations", "devices", "profile", "settings", "settings/approval", "settings/voice", "settings/voice/recognition", "settings/appearance/theme",
+                 "settings/devices", "settings/assistant/wake", "settings/privacy/data", "settings/profile"):
         page.evaluate("h => location.hash = h", name)
         page.wait_for_timeout(500)
         shot(page, f"{width}-{name.replace('/', '-')}")
@@ -182,13 +225,16 @@ def test_the_new_pages_do_not_scroll_sideways(server, page, width, height):
 
 
 def test_settings_picked_here_are_still_there_after_a_reload(server, page):
-    page.evaluate("location.hash = 'settings/assistant'")
+    page.evaluate("location.hash = 'settings/assistant/answers'")
     page.get_by_label("Response style").select_option("short")
+    page.get_by_role("button", name="Back to Assistant").click()
+    page.get_by_role("button", name="Wake phrase").click()
     page.get_by_label("Listen for the wake phrase").uncheck()
     page.wait_for_timeout(400)
     page.reload()
-    page.wait_for_function("document.querySelector('#pick-reply_style')?.value === 'short'")
-    assert not page.get_by_label("Listen for the wake phrase").is_checked()
+    page.wait_for_function("document.querySelector('.settings input[type=checkbox]')?.checked === false")
+    page.get_by_role("button", name="Back to Assistant").click()
+    page.get_by_role("button", name=re.compile("Response style.*Short")).wait_for()
     assert got(server, "/api/v1/voice/wake")["hands_free"] is False
     server.call("PUT", "/api/v1/ui", {"reply_style": "balanced", "wake_enabled": True})
 
@@ -198,9 +244,11 @@ def test_privacy_shows_what_was_decided_and_a_blocked_microphone(server, page):
     server.call("POST", f"/api/v1/approvals/{approval}/decision", {"approved": False})
     page.route("**/api/v1/desktop/permissions", lambda r: r.fulfill(json={"permissions": [
         {"id": "microphone", "name": "Microphone", "state": "blocked", "why": "To hear you.", "asked_by": "Windows", "can_open": True}]}))
-    page.evaluate("location.hash = 'settings/privacy'")
+    page.evaluate("location.hash = 'settings/privacy/permissions'")
     page.get_by_text("Blocked in Windows").wait_for()
     page.get_by_role("button", name="Open Windows settings").wait_for()
+    page.get_by_role("button", name="Back to Privacy and data").click()
+    page.get_by_role("button", name="Recent sensitive actions").click()
     page.get_by_text("Send “hello” to Mira?").wait_for()
     page.get_by_text("You said no").first.wait_for()
 
@@ -305,7 +353,7 @@ def test_a_disconnected_phone_is_told_what_to_do(phone):
 def test_a_slow_save_does_not_undo_the_next_change(server, page):
     held = []
     page.route("**/api/v1/ui", lambda r: held.append(r) if r.request.method == "PUT" else r.continue_())
-    page.evaluate("location.hash = 'settings/assistant'")
+    page.evaluate("location.hash = 'settings/assistant/answers'")
     page.get_by_label("Response style").select_option("short")
     page.get_by_label("Preferred language").select_option("hi")
     page.wait_for_timeout(200)
@@ -315,3 +363,131 @@ def test_a_slow_save_does_not_undo_the_next_change(server, page):
     held[1].fulfill(status=500, json={"detail": "no"})                             # and a failed save goes back, alone
     page.get_by_text("Couldn’t save").wait_for()
     assert (page.get_by_label("Response style").input_value(), page.get_by_label("Preferred language").input_value()) == ("short", "auto")
+
+
+# ---- Settings: a list, then one setting at a time -----------------------------------------------------------------
+def head(page):
+    return page.locator(".settings h1").inner_text()
+
+
+def test_every_setting_opens_alone_and_leads_back(server, page):
+    page.get_by_role("button", name="Settings", exact=True).first.click()
+    page.locator(".settings .setrow").first.wait_for()
+    assert not page.locator(".settings").locator("input, select, [role=radio]").count()        # a list, no controls
+    shot(page, "settings-list")
+    seen = 0
+    for name in page.locator(".setrow strong").all_inner_texts():
+        page.locator(".setrow", has=page.get_by_text(name, exact=True)).click()
+        page.wait_for_function("n => document.querySelector('.settings h1').innerText === n", arg=name)
+        shot(page, f"settings-{name.replace(' ', '-').lower()}")
+        for inner in page.locator(".setrow strong").all_inner_texts():
+            page.locator(".setrow", has=page.get_by_text(inner, exact=True)).click()
+            page.wait_for_function("n => document.querySelector('.settings h1').innerText === n", arg=inner)
+            page.wait_for_timeout(150)
+            assert len(page.locator(".settings").inner_text()) > len(inner) + 40, inner         # never an empty screen
+            shot(page, f"settings-{name.replace(' ', '-').lower()}-{inner.replace(' ', '-').lower()}")
+            page.get_by_role("button", name=f"Back to {name}").click()
+            page.wait_for_function("n => document.querySelector('.settings h1').innerText === n", arg=name)
+            seen += 1
+        page.get_by_role("button", name="Back to Settings").click()
+        page.wait_for_function("document.querySelector('.settings h1').innerText === 'Settings'")
+        seen += 1
+    assert seen == 10 + 2 + 3 + 4 + 4 + 5 + 2
+
+
+def test_approval_is_changed_on_its_own_screen_and_kept(server, page, approval):
+    page.evaluate("location.hash = 'settings'")
+    page.get_by_role("button", name=re.compile("^Message approval.*On")).click()
+    assert page.get_by_label("Keep approval on").is_checked()
+    page.get_by_text("still asks before payments, deletions").wait_for()
+    page.get_by_label("Turn approval off").check()
+    page.locator(".settings .keypill", has_text="Off").wait_for()
+    page.wait_for_timeout(300)
+    assert approval() is False
+    page.reload()
+    page.wait_for_function("document.querySelectorAll('.approval input')[1]?.checked")
+    page.get_by_role("button", name="Back to Settings").click()
+    page.get_by_role("button", name=re.compile("^Message approval.*Off")).wait_for()
+
+
+def test_a_save_that_fails_is_said_and_shows_what_is_still_true(server, page):
+    page.route("**/api/v1/ui", lambda r: r.fulfill(status=500, json={"detail": "no"}) if r.request.method == "PUT" else r.continue_())
+    page.evaluate("location.hash = 'settings/approval'")
+    page.get_by_label("Turn approval off").click()
+    page.get_by_role("alert").filter(has_text="Couldn’t save").wait_for()
+    assert page.get_by_label("Keep approval on").is_checked()
+
+
+def test_a_late_answer_does_not_undo_a_choice(server, page, approval):
+    """Opening the page asks for the settings; an answer from before the click must not show the old value again."""
+    page.evaluate("location.hash = 'settings/approval'")
+    old, held = got(server, "/api/v1/ui"), []
+
+    def ui(route):
+        if route.request.method == "GET" and page.first:
+            page.first = False
+            route.fulfill(json=old)
+        elif route.request.method == "GET":
+            held.append(route)
+        else:
+            route.continue_()
+    page.first = True
+    page.route("**/api/v1/ui", ui)
+    page.reload()
+    page.get_by_label("Turn approval off").check()
+    page.wait_for_timeout(500)
+    for route in held:
+        route.fulfill(json=old)
+    page.wait_for_timeout(300)
+    assert page.get_by_label("Turn approval off").is_checked() and approval() is False
+
+
+def test_settings_work_with_the_keyboard_alone(server, page):
+    server.call("PUT", "/api/v1/ui", {"theme": "light"})
+    page.evaluate("location.hash = 'settings/appearance'")
+    page.reload()
+    page.get_by_role("button", name=re.compile("^Theme.*Light")).focus()                      # its value shows once it is loaded
+    page.keyboard.press("Enter")
+    page.wait_for_function("document.activeElement.innerText === 'Theme' && document.activeElement.tagName === 'H1'")
+    page.keyboard.press("Tab")
+    assert page.evaluate("document.activeElement.innerText") == "Light"
+    page.keyboard.press("ArrowRight")
+    page.wait_for_function("document.documentElement.dataset.theme === 'dark' && document.activeElement.innerText === 'Dark' && document.activeElement.ariaChecked === 'true'")
+    page.keyboard.press("Shift+Tab")
+    assert page.evaluate("document.activeElement.getAttribute('aria-label')") == "Back to Appearance"
+    page.keyboard.press("Enter")
+    page.wait_for_function("document.activeElement.dataset.id === 'theme'")                    # back where you were
+    page.wait_for_timeout(1000)                                                                # the save itself
+    assert got(server, "/api/v1/ui")["theme"] == "dark"
+    server.call("PUT", "/api/v1/ui", {"theme": "system"})
+
+
+def test_the_browsers_back_steps_out_of_a_setting(server, page):
+    page.evaluate("location.hash = 'settings'")
+    page.get_by_role("button", name=re.compile("^Voice and audio")).click()
+    page.get_by_role("button", name=re.compile("^Microphone")).click()
+    page.go_back()
+    page.wait_for_function("document.querySelector('.settings h1').innerText === 'Voice and audio'")
+    page.evaluate("(() => { const b = document.querySelector('.back'); b.click(); b.click(); })()")      # a double click is one step
+    page.wait_for_function("document.querySelector('.settings h1')?.innerText === 'Settings'")
+    page.wait_for_timeout(300)
+    assert head(page) == "Settings"
+
+
+def test_an_old_or_wrong_settings_address_is_not_a_dead_end(server, page):
+    for address, title in (("settings/nothing", "Settings"), ("settings/voice/nothing", "Voice and audio"), ("you", "AI and models")):
+        page.evaluate("h => location.hash = h", address)
+        page.wait_for_function("t => document.querySelector('.settings h1')?.innerText === t", arg=title)
+
+
+def test_the_profile_is_edited_in_settings_and_shown_everywhere(server, page):
+    server.call("PUT", "/api/v1/profile", {"name": "Ada", "call_me": "", "work": ""})
+    page.evaluate("location.hash = 'settings/profile'")
+    page.reload()
+    page.wait_for_function("document.querySelector('.settings .aboutform input')?.value === 'Ada'")
+    page.get_by_label("What should I call you?").fill("Countess")
+    page.get_by_role("button", name="Save profile").click()
+    page.locator(".profilename", has_text="Countess").wait_for()                                # the sidebar too
+    saved = got(server, "/api/v1/profile")
+    assert (saved["name"], saved["call_me"], saved["work"]) == ("Ada", "Countess", "")          # the rest may stay empty
+    server.call("PUT", "/api/v1/profile", {"name": "", "call_me": ""})

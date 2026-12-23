@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AvatarPicker, Avatar, useProfile } from "./AboutYou.jsx";
 import ApiKeys from "./ApiKeys.jsx";
 import { change } from "./Desktop.jsx";
-import { GenderPick, LanguagePick, Permissions, PhonePermissions, phoneAllows } from "./Personal.jsx";
+import { ApprovalPick, LanguagePick, Permissions, PhonePermissions, phoneAllows } from "./Personal.jsx";
 import { NATIVE, NEW_CLIENT, api, store } from "./api.js";
 import { Pairing } from "./pages/Devices.jsx";
 import { savePrefs, usePrefs } from "./theme.js";
@@ -11,9 +11,9 @@ import { MicTest, Recognition, SpeechTest } from "./VoiceSetup.jsx";
 
 // The phone asks only about itself: the assistant, its keys and its engines were set up on the computer.
 const PHONE_STEPS = ["welcome", "you", "allow", "speak", "ready"];
-const PC_STEPS = ["welcome", "you", "voice", "connect", "devices", "ready"];
+const PC_STEPS = ["welcome", "you", "approval", "voice", "connect", "devices", "ready"];
 const RETIRED = { privacy: "devices", first: "ready" };         // steps saved by an earlier version
-const TITLES = { welcome: "Welcome to Slipstream", you: "Your profile", voice: "Voice", connect: "The thinking part", devices: "Permissions",
+const TITLES = { welcome: "Welcome to Slipstream", you: "Your profile", approval: "Message approval", voice: "Voice", connect: "The thinking part", devices: "Permissions",
   allow: "Permissions", speak: "Try your voice", ready: "Slipstream is ready" };
 const CAN = [["Understands your voice", "“Hey Pilot, what is due this week?”"], ["Works with your apps", "“Open the calculator”"],
   ["Sees the screen when you ask", "A blue light shows while it looks"], ["Does things on your computer", "It asks before it sends or spends"], ["Connects with your phone", "Same assistant, same memory"]];
@@ -54,6 +54,7 @@ function Summary({ desktop, connected }) {
       <Row name="AI service" tone={connected ? "on" : ""} state={connected ? "Connected" : "Not connected"}>{!connected && "Opening apps and sites still works."}</Row>
       <Row name="Microphone" tone={mic === "allowed" || mic === "granted" ? "on" : mic === "blocked" ? "bad" : ""}
         state={mic === "allowed" || mic === "granted" ? "Allowed" : mic === "blocked" ? "Blocked" : mic === "ask" ? "Not allowed yet" : "Can’t be read here"} />
+      <Row name="Message approval" tone={prefs.approve_messages ? "on" : ""} state={prefs.approve_messages ? "On" : "Off"}>{prefs.approve_messages ? "Slipstream asks before it sends a message." : "Messages go out without asking you."}</Row>
       {NATIVE ? <Row name="Computer" tone="on" state="Connected">This phone is talking to it now.</Row>
         : <Row name="Phone" tone={devices?.devices?.phone?.online ? "on" : ""} state={devices?.devices?.phone?.online ? "Connected" : "Not connected"}>
           {devices?.devices?.phone?.online ? devices.devices.phone.name : desktop?.shell && !desktop.lan ? "Phone access is off." : "Connect one any time under Devices."}</Row>}
@@ -71,6 +72,7 @@ export default function Onboarding({ desktop, go }) {
   const shell = Boolean(desktop?.shell);
   const [step, setStep] = useState(null);          // null = closed
   const [draft, setDraft] = useState({});          // only what was edited; the rest shows what is saved
+  const [approve, setApprove] = useState(null);    // null: not touched, so what is saved stays (on, unless they switched it off before)
   const [startup, setStartup] = useState(null);
   const [lan, setLan] = useState(null);
   const [heard, setHeard] = useState("");
@@ -80,7 +82,7 @@ export default function Onboarding({ desktop, go }) {
   const connected = health.data?.llm?.length > 0;
 
   useEffect(() => {
-    const again = () => { setDraft({}); setStartup(null); setLan(null); setHeard(""); setError(""); setStep("welcome"); };
+    const again = () => { setDraft({}); setApprove(null); setStartup(null); setLan(null); setHeard(""); setError(""); setStep("welcome"); };
     window.addEventListener("slipstream:onboard", again);
     return () => window.removeEventListener("slipstream:onboard", again);
   }, []);
@@ -119,6 +121,7 @@ export default function Onboarding({ desktop, go }) {
           window.dispatchEvent(new Event("slipstream:profile"));
         }
       }
+      if (step === "approval" && approve !== null) await savePrefs({ approve_messages: approve });
       await goTo(STEPS[i + 1]);
       if (step === "devices" && shell) {
         // after the step is saved: changing phone access restarts the service and reloads this window
@@ -163,7 +166,13 @@ export default function Onboarding({ desktop, go }) {
             {field("call_me", "What should I call you?")}
             {field("pronouns", "Your pronouns (optional)", "she/her, he/him, they/them")}
           </div>
-          <div className="onpicks"><GenderPick /><LanguagePick /></div>
+          <div className="onpicks"><LanguagePick /></div>
+        </>}
+
+        {step === "approval" && <>
+          <h2>Should Slipstream ask before it sends?</h2>
+          <p className="muted">Approval is on unless you turn it off here. You can change it any time under Settings &gt; Message approval.</p>
+          <ApprovalPick value={approve ?? prefs.approve_messages} onPick={setApprove} disabled={!loaded} />
         </>}
 
         {step === "voice" && <>

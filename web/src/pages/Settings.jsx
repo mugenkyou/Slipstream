@@ -1,39 +1,43 @@
 import { useEffect, useRef, useState } from "react";
 import ApiKeys from "../ApiKeys.jsx";
-import { useDesktop } from "../Desktop.jsx";
+import { DesktopCard, useDesktop } from "../Desktop.jsx";
 import { NATIVE, signed } from "../api.js";
 import { useMicOpen } from "../mic.js";
-import { LanguagePick, Permissions, PhonePermissions, Pick, STYLES } from "../Personal.jsx";
+import { ApprovalPick, LANGUAGES, LanguagePick, Permissions, PhonePermissions, Pick, STYLES } from "../Personal.jsx";
 import { Providers } from "../Providers.jsx";
 import { savePrefs, usePrefs } from "../theme.js";
-import { Card, Choice, Page, REPO, Status, ago, useApi } from "../ui.jsx";
+import { Card, Choice, REPO, Status, ago, useApi } from "../ui.jsx";
 import { MicTest, Recognition, SpeechTest } from "../VoiceSetup.jsx";
 import { speak, stopSpeaking } from "../voice.js";
-import { DeviceSection } from "./Devices.jsx";
+import { Access, Bar, Phone, ThisPhone } from "./Devices.jsx";
+import { PROFILE_ABOUT, ProfileBody } from "./Profile.jsx";
 import pkg from "../../package.json";
 
-export const SECTIONS = [["appearance", "Appearance"], ["assistant", "Assistant"], ["ai", "AI and models"], ["voice", "Voice and audio"],
-  ["devices", "Desktop and devices"], ["privacy", "Privacy and data"], ["about", "About"], ["advanced", "Advanced"]];
-const INTRO = {
-  appearance: "How Slipstream looks. Changes apply right away, everywhere you use it.",
-  ai: "The outside services Slipstream may use: AI, speech, search, mail and calendar.",
-  assistant: "Its name, how it answers and how it sounds.",
-  voice: "How Slipstream hears you and speaks back.",
-  devices: "This computer, your phone, and everything that has access.",
-  privacy: "What Slipstream can see and use, what it asked you, and where your information is kept.",
-  about: "Version, help and setup.",
-  advanced: "For troubleshooting and technical users. Nothing here is needed for everyday use.",
-};
+const THEMES = [["light", "Light"], ["dark", "Dark"], ["system", "System"]];
+const DENSITIES = [["comfortable", "Comfortable"], ["compact", "Compact"]];
+const MOTIONS = [["auto", "Follow system"], ["reduced", "Reduced"]];
+const ENGINES = [["moonshine", "Moonshine"], ["whisper", "Whisper"], ["cloud", "Speech service"]];
+const named = (options, value) => options.find(([v]) => v === value)?.[1] || "";
 
-function Appearance() {
+// Settings saved the moment they are picked, with the reason when one could not be.
+function Choices({ rows }) {
   const [prefs] = usePrefs();
   const [error, setError] = useState("");
-  const set = (key) => (v) => savePrefs({ [key]: v }).then(() => setError(""), (e) => setError(e.message));
   return (
-    <Card title="Appearance" aside={<small className="muted">PC + phone</small>}>
-      <Choice name="Theme" value={prefs.theme} onPick={set("theme")} options={[["light", "Light"], ["dark", "Dark"], ["system", "System"]]} />
-      <Choice name="Density" value={prefs.density} onPick={set("density")} options={[["comfortable", "Comfortable"], ["compact", "Compact"]]} />
-      <Choice name="Motion" value={prefs.motion} onPick={set("motion")} options={[["auto", "Follow system"], ["reduced", "Reduced"]]} />
+    <Card>
+      {rows.map(([key, name, options]) => <Choice key={key} name={name} value={prefs[key]} options={options}
+        onPick={(v) => savePrefs({ [key]: v }).then(() => setError(""), (e) => setError(e.message))} />)}
+      {error && <p className="err" role="alert">Couldn’t save: {error}</p>}
+    </Card>
+  );
+}
+
+function Approval() {
+  const [prefs, save, loaded] = usePrefs();
+  const [error, setError] = useState("");
+  return (
+    <Card>
+      <ApprovalPick value={prefs.approve_messages} disabled={!loaded} onPick={(v) => save({ approve_messages: v }).then(() => setError(""), (x) => setError(x.message))} />
       {error && <p className="err" role="alert">Couldn’t save: {error}</p>}
     </Card>
   );
@@ -50,7 +54,7 @@ function WakePhrase() {
     save({ nickname: name }).then(() => { setDraft(null); setNote({ ok: "Saved. It works from the next sentence." }); }, (x) => setNote({ error: x.message }));
   };
   return (
-    <Card title="Wake phrase">
+    <Card>
       <form className="setting" onSubmit={submit}>
         <label htmlFor="nickname">Assistant nickname</label>
         <div className="memrow">
@@ -85,7 +89,7 @@ function SpokenVoice() {
   };
   const at = speed ?? prefs.tts_speed ?? 1, keep = () => { if (speed !== null) set({ tts_speed: speed }).then(() => setSpeed(null)); };
   return (
-    <Card title="Slipstream’s voice" aside={data && <Status tone={data.provider ? "on" : ""}>{data.provider ? `Connected (${data.provider})` : "Not connected"}</Status>}>
+    <Card title="Speech service" aside={data && <Status tone={data.provider ? "on" : ""}>{data.provider ? `Connected (${data.provider})` : "Not connected"}</Status>}>
       {data && !data.provider ? <p className="muted">Answers are shown but not read out. Connect a speech service under AI and models to hear them.</p> : <>
         {data?.voices.length > 1 && <div className="setting"><label htmlFor="ttsvoice">Voice</label>
           <select id="ttsvoice" value={data.voices.includes(prefs.tts_voice) ? prefs.tts_voice : ""} disabled={!loaded} onChange={(e) => set({ tts_voice: e.target.value })}>
@@ -101,36 +105,15 @@ function SpokenVoice() {
   );
 }
 
-function Assistant() {
-  return (
-    <>
-      <WakePhrase />
-      <Card title="How Slipstream answers">
-        <Pick id="reply_style" name="Response style" options={STYLES} hint="How long answers are, on every device." />
-        <LanguagePick />
-      </Card>
-      <SpokenVoice />
-    </>
-  );
-}
-
-function Voice() {
-  return (
-    <>
-      <Recognition />
-      <Card title="Microphone" aside={<small className="muted">{NATIVE ? "This phone" : "This PC"}</small>}>{!NATIVE && <MicTest />}<SpeechTest /></Card>
-      <WakePhrase />
-      <SpokenVoice />
-    </>
-  );
-}
+const Answers = () => <Card><Pick id="reply_style" name="Response style" options={STYLES} hint="How long answers are, on every device." /><LanguagePick /></Card>;
+const Microphone = () => <Card>{!NATIVE && <MicTest />}<SpeechTest /></Card>;
 
 const DECIDED = { approved: ["on", "You said yes"], rejected: ["", "You said no"], expired: ["", "No answer: not done"], cancelled: ["", "Cancelled"] };
 
 function Allowed() {
   const mic = useMicOpen();
   return (
-    <Card title="What Slipstream can use">
+    <Card>
       {NATIVE ? <PhonePermissions /> : <Permissions extra={{ microphone: mic && <small className="okline" role="status">This window is using it now.</small> }} />}
     </Card>
   );
@@ -141,7 +124,7 @@ function Connected() {
   const on = data ? [...data.keys.filter((k) => k.set && (k.secret || k.private)), ...data.custom] : [];
   if (!data) return null;                            // not loaded: claim nothing
   return (
-    <Card title="Connected services">
+    <Card>
       {on.length === 0 && data.llm?.length > 0 ? <p className="muted">An AI service set up outside this screen ({data.llm.join(", ")}).</p> : on.length === 0 ? <p className="muted">None. Nothing you say or type is sent to another service.</p>
         : on.map((k) => <div className="devrow" key={k.name || k.id}><div>{k.label}</div><Status tone="on">Connected</Status></div>)}
       <a className="link" href="#settings/ai">Change under AI and models</a>
@@ -152,8 +135,8 @@ function Connected() {
 function Decisions() {
   const { data, error } = useApi("/api/v1/approvals?status=decided", { every: 15000 });
   return (
-    <Card title="Recent sensitive actions">
-      <p className="muted">The last things that waited for your Yes. With message approval off, messages go out without appearing here; they are in Activity.</p>
+    <Card>
+      <p className="muted">With message approval off, messages go out without appearing here; they are in Activity.</p>
       {error && <p className="err" role="alert">Couldn’t load them: {error}</p>}
       {data?.length === 0 && <p className="muted">None yet.</p>}
       {(data || []).map((a) => { const [tone, label] = DECIDED[a.status] || ["", a.status]; return (
@@ -162,38 +145,29 @@ function Decisions() {
   );
 }
 
-function Privacy({ go }) {
-  const [prefs, save, loaded] = usePrefs();
-  const [error, setError] = useState("");
+function Data({ go }) {
   return (
-    <>
-      <Allowed />
-      <Card title="Approvals">
-        <label className="switch"><input type="checkbox" checked={prefs.approve_messages !== false} disabled={!loaded}
-          onChange={(e) => save({ approve_messages: e.target.checked }).then(() => setError(""), (x) => setError(x.message))} />
-          <span>Ask me before sending a message<small>When this is off, emails and chat messages go out without showing you first, and can’t be taken back. Payments and deletions still ask.</small></span></label>
-        {error && <p className="err" role="alert">Couldn’t save: {error}</p>}
-      </Card>
-      <Decisions />
-      <Connected />
-      <Card title="Where your data lives">
-        <p>Your memory, settings, chats and keys are kept on the computer that runs Slipstream, not on a Slipstream server.</p>
-        <p className="muted">When you connect an AI, speech or search service, the text or audio a request needs is sent to that service. Your location is never detected or stored.</p>
-        <p className="muted">Permission: anything that spends money waits for your Yes, and so do messages unless you switch that off above. No answer counts as No.</p>
-        <div className="memrow">
-          <a className="chip" href={signed("/api/v1/knowledge/export.md")} target="_blank" rel="noreferrer">Export what Slipstream knows</a>
-          <button type="button" className="chip" onClick={() => go("memory")}>Review or remove facts</button>
-        </div>
-      </Card>
+    <Card>
+      <p>Your memory, settings, chats and keys are kept on the computer that runs Slipstream, not on a Slipstream server.</p>
+      <p className="muted">When you connect an AI, speech or search service, the text or audio a request needs is sent to that service. Your location is never detected or stored.</p>
       <p className="muted">There is no automatic data expiry: facts stay until you remove them.</p>
-    </>
+      <div className="memrow">
+        <a className="chip" href={signed("/api/v1/knowledge/export.md")} target="_blank" rel="noreferrer">Export what Slipstream knows</a>
+        <button type="button" className="chip" onClick={() => go("memory")}>Review or remove facts</button>
+      </div>
+    </Card>
   );
+}
+
+function DesktopApp() {
+  const [desktop] = useDesktop();
+  return desktop?.shell ? <DesktopCard /> : <Card><p className="muted">{desktop === undefined ? "Checking…" : "These are shown in the Slipstream window on the computer that runs it."}</p></Card>;
 }
 
 function About() {
   const { data } = useApi("/api/v1/build");
   return (
-    <Card title="About Slipstream">
+    <Card>
       <p>Version {pkg.version}{data?.build ? ` · built ${new Date(data.build * 1000).toLocaleDateString()}` : ""}</p>
       <div className="memrow">
         <a className="chip" href={REPO} target="_blank" rel="noreferrer">★ Star on GitHub</a>
@@ -207,42 +181,101 @@ function About() {
 }
 
 // The technical parts, kept out of the everyday screens but never removed.
-function Advanced({ go }) {
+function Diagnostics({ go }) {
   const [desktop] = useDesktop();
   return (
-    <>
-      <Providers />
-      <Card title="Diagnostics">
-        <p className="muted">Trace shows every internal step of recent requests. Evals shows test scores. Both are for developers.</p>
-        <div className="memrow phonehide">
-          <button type="button" className="chip" onClick={() => go("trace")}>Open Trace</button>
-          <button type="button" className="chip" onClick={() => go("evals")}>Open Evals</button>
-        </div>
-        {desktop?.data_dir && <p className="muted">Data folder: <code>{desktop.data_dir}</code></p>}
-      </Card>
-    </>
+    <Card>
+      <p className="muted">Trace shows every internal step of recent requests. Evals shows test scores. Both open on the computer only.</p>
+      <div className="memrow phonehide">
+        <button type="button" className="chip" onClick={() => go("trace")}>Open Trace</button>
+        <button type="button" className="chip" onClick={() => go("evals")}>Open Evals</button>
+      </div>
+      {desktop?.data_dir && <p className="muted">Data folder: <code>{desktop.data_dir}</code></p>}
+    </Card>
   );
 }
 
-export default function Settings({ sub, go }) {
-  const section = SECTIONS.some(([id]) => id === sub) ? sub : "appearance";
-  const tabs = useRef(null);
-  useEffect(() => { tabs.current?.querySelector(".on")?.scrollIntoView({ block: "nearest", inline: "center" }); }, [section]);     // the phone shows three at a time
+// Every setting has one screen of its own. An entry has a View, or items: a short list of entries. `value` is what is chosen now.
+const APPROVAL = { id: "approval", name: "Message approval", about: "Whether Slipstream asks you before it sends a message.", value: (p) => (p.approve_messages ? "On" : "Off"), View: Approval };
+const WAKE = { id: "wake", name: "Wake phrase", about: "What you call Slipstream, and whether it listens for that.", value: (p) => (p.wake_enabled === false ? "Off" : `Hey ${p.nickname}`), View: WakePhrase };
+const SPEAKS = { id: "speaks", name: "Slipstream’s voice", about: "The voice that reads answers out, and how fast.", value: (p) => `Speed ${p.tts_speed ?? 1}×`, View: SpokenVoice };
+const SETTINGS = [
+  { id: "profile", name: "Profile", about: PROFILE_ABOUT, short: "Your name, picture and what Slipstream should know about you.", View: ProfileBody },
+  { id: "appearance", name: "Appearance", about: "How Slipstream looks, everywhere you use it.", items: [
+    { id: "theme", name: "Theme", about: "Light or dark colours. System follows your computer or phone.", value: (p) => named(THEMES, p.theme), View: () => <Choices rows={[["theme", "Theme", THEMES]]} /> },
+    { id: "layout", name: "Density and motion", about: "How much fits on the screen, and how much moves.", value: (p) => `${named(DENSITIES, p.density)} · ${named(MOTIONS, p.motion)}`,
+      View: () => <Choices rows={[["density", "Density", DENSITIES], ["motion", "Motion", MOTIONS]]} /> }] },
+  { id: "assistant", name: "Assistant", about: "Its name, how it answers and how it sounds.", items: [WAKE,
+    { id: "answers", name: "Response style and language", about: "How long answers are, and the language to fall back on.", value: (p) => `${named(STYLES, p.reply_style)} · ${named(LANGUAGES, p.language)}`, View: Answers }, SPEAKS] },
+  { ...APPROVAL },
+  { id: "ai", name: "AI and models", about: "The outside services Slipstream may use: AI, speech, search, mail and calendar.", View: () => <ApiKeys /> },
+  { id: "voice", name: "Voice and audio", about: "How Slipstream hears you and speaks back.", items: [
+    { id: "recognition", name: "Speech recognition", about: "What turns your speech into text.", value: (p) => named(ENGINES, p.stt_engine), View: () => <Recognition /> },
+    { id: "microphone", name: "Microphone", about: NATIVE ? "Try what this phone hears." : "Which microphone to use, and a test of what it hears.", value: (p) => (NATIVE ? "" : p.mic_label || "Windows default"), View: Microphone }, WAKE, SPEAKS] },
+  { id: "devices", name: "Desktop and devices", about: "This computer, your phone, and everything that has access.", items: [
+    ...(NATIVE ? [{ id: "this", name: "This phone", about: "What this phone allows, and the floating bubble.", View: ThisPhone }] : [
+      { id: "app", name: "Desktop app", about: "Starting with Windows, phone access, restart and quit.", View: DesktopApp },
+      { id: "bar", name: "Slipstream bar", about: "The bar on your screen, the pointer and the companion.", View: Bar },
+      { id: "phone", name: "Phone", about: "Connect your Android phone and see whether it is in reach.", View: Phone }]),
+    { id: "access", name: "Devices with access", about: "Everything that has signed in, and how to disconnect it.", View: Access }] },
+  { id: "privacy", name: "Privacy and data", about: "What Slipstream can see and use, and where your information is kept.", items: [APPROVAL,
+    { id: "permissions", name: "Permissions", about: "What Slipstream can use on this device right now.", View: Allowed },
+    { id: "decisions", name: "Recent sensitive actions", about: "The last things that waited for your Yes.", View: Decisions },
+    { id: "services", name: "Connected services", about: "The outside services that can receive something you say or type.", View: Connected },
+    { id: "data", name: "Your data", about: "Where it is kept, how to export it and how to remove it.", View: Data }] },
+  { id: "about", name: "About", about: "Version, help and setup.", View: About },
+  { id: "advanced", name: "Advanced", about: "For troubleshooting and technical users. Nothing here is needed for everyday use.", items: [
+    { id: "engines", name: "Engines", about: "What runs each part of Slipstream.", View: Providers },
+    { id: "diagnostics", name: "Diagnostics", about: "Developer pages and the data folder.", View: Diagnostics }] },
+];
+
+function List({ items, at, go }) {
+  const [prefs, , loaded] = usePrefs();
   return (
-    <Page title="Settings">
-      <nav className="tabs" ref={tabs} aria-label="Settings sections">
-        {SECTIONS.map(([id, l]) => <button key={id} type="button" className={section === id ? "on" : ""} aria-current={section === id} onClick={() => go(`settings/${id}`)}>{l}</button>)}
-      </nav>
-      <p className="muted">{INTRO[section]}</p>
-      <div className="memrow phoneonly"><button className="chip" onClick={() => go("profile")}>Your profile</button><button className="chip" onClick={() => go("devices")}>Devices</button><button className="chip" onClick={() => go("automations")}>Automations</button><button className="chip" onClick={() => go("insights")}>Insights</button></div>
-      {section === "appearance" && <Appearance />}
-      {section === "assistant" && <Assistant />}
-      {section === "ai" && <ApiKeys />}
-      {section === "voice" && <Voice />}
-      {section === "devices" && <DeviceSection />}
-      {section === "privacy" && <Privacy go={go} />}
-      {section === "about" && <About />}
-      {section === "advanced" && <Advanced go={go} />}
-    </Page>
+    <div className="list">
+      {items.map((s) => { const value = loaded && s.value?.(prefs); return (      // not loaded yet: claim nothing
+        <button type="button" className="setrow" key={s.id} data-id={s.id} onClick={() => go(`${at}/${s.id}`)}>
+          <span><strong>{s.name}</strong><small>{s.short || s.about}</small></span>
+          {value && <em>{value}</em>}<i aria-hidden="true">›</i>
+        </button>); })}
+    </div>
+  );
+}
+
+// #settings is the list, #settings/voice a short list and #settings/voice/wake one setting. An address that no longer exists opens the nearest list.
+export default function Settings({ sub, go }) {
+  const [first, second] = sub.split("/");
+  const group = SETTINGS.find((s) => s.id === first), item = group?.items?.find((s) => s.id === second);
+  const here = item || group, path = ["settings", group?.id, item?.id].filter(Boolean).join("/");
+  const back = item ? group.name : "Settings", up = item ? `settings/${group.id}` : "settings";
+  const [prefs, , loaded] = usePrefs();
+  const page = useRef(null), before = useRef(path), leaving = useRef(false);
+  useEffect(() => {
+    const was = before.current;
+    before.current = path; leaving.current = false;
+    if (was === path) return;
+    // Coming back lands on the entry you opened, going in on the new heading: the keyboard and a screen reader stay in place.
+    const opened = was.startsWith(`${path}/`) && page.current.querySelector(`[data-id="${was.slice(path.length + 1).split("/")[0]}"]`);
+    if (!opened) page.current.closest(".scroll").scrollTop = 0;
+    (opened || page.current.querySelector("h1")).focus();
+  }, [path]);
+  const leave = () => {
+    if (!history.state?.inside) { go(up); return; }
+    if (!leaving.current) { leaving.current = true; history.back(); }          // once: a double click must not leave the app
+  };
+  const value = loaded && here?.value?.(prefs), View = here?.View;
+  return (
+    <section className="page settings" ref={page} key={path}>
+      <header className="page-head">
+        <div>
+          {here && <button type="button" className="link back" onClick={leave} aria-label={`Back to ${back}`}>‹ {back}</button>}
+          <h1 tabIndex={-1}>{here?.name || "Settings"}</h1>
+          <p className="sub">{here ? here.about : "Pick something to see or change it."}</p>
+        </div>
+        {value && <Status tone={value === "Off" ? "" : "on"}>{value}</Status>}
+      </header>
+      {View ? <View go={go} /> : <List items={here?.items || SETTINGS} at={path} go={go} />}
+      {!here && <div className="memrow phoneonly"><button className="chip" onClick={() => go("devices")}>Devices</button><button className="chip" onClick={() => go("automations")}>Automations</button><button className="chip" onClick={() => go("insights")}>Insights</button></div>}
+    </section>
   );
 }

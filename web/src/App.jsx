@@ -34,9 +34,9 @@ const PAGES = { chats: ChatsPage, automations: Automations, devices: Devices, to
 const DEV_ONLY = new Set(["trace", "evals"]);       // developer pages: shown on the PC, hidden in the phone app / on small screens
 const isPhone = () => Boolean(NATIVE) || matchMedia("(max-width: 760px)").matches;
 const parse = () => {
-  const [view, sub] = location.hash.slice(1).replace(/^you$/, "settings/ai").split("/");     // old links: the installer opens #you for the keys
+  const [view, ...rest] = location.hash.slice(1).replace(/^you$/, "settings/ai").split("/"), sub = rest.join("/");     // old links: the installer opens #you for the keys
   const known = view === "talk" || Object.hasOwn(PAGES, view);
-  return known && !(isPhone() && DEV_ONLY.has(view)) ? [view, sub || ""] : ["talk", ""];
+  return known && !(isPhone() && DEV_ONLY.has(view)) ? [view, sub] : ["talk", ""];
 };
 
 export default function App() {
@@ -45,9 +45,10 @@ export default function App() {
   const [prefs] = usePrefs();
   const dark = resolved(prefs.theme) === "dark";
   const go = (to) => {
-    history.replaceState(null, "", to === "talk" ? location.pathname + location.search : `#${to}`);
-    const [v, s] = to.split("/");
-    setRoute([v, s || ""]);
+    const deeper = view === "settings" && to.startsWith(`${location.hash.slice(1)}/`);          // Back (browser, Android) then returns to the list
+    history[deeper ? "pushState" : "replaceState"](deeper ? { inside: true } : null, "", to === "talk" ? location.pathname + location.search : `#${to}`);
+    const [v, ...rest] = to.split("/");
+    setRoute([v, rest.join("/")]);
   };
   const [desktop] = useDesktop();
   useEffect(() => {

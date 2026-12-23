@@ -97,7 +97,7 @@ export function Recognition({ setup = false }) {
     reload();
   };
   const set = (values) => { setProblem(""); savePrefs(values).then(reload, (e) => setProblem(e.message)); };
-  const Frame = setup ? "div" : Card, frame = setup ? { className: "enginelist" } : { title: "Speech recognition", aside: <small className="muted">This PC</small> };
+  const Frame = setup ? "div" : Card, frame = setup ? { className: "enginelist" } : { title: "Engines", aside: <small className="muted">This PC</small> };
   if (!data) return <Frame {...frame}><p className="muted">{error ? "Speech engines are installed on the computer that runs Slipstream, from its own window." : "Checking what is installed…"}</p></Frame>;
   const name = (id) => data.engines.find((e) => e.id === id)?.name || id;
   const cloud = config.data?.voice_stt, using = data.using;

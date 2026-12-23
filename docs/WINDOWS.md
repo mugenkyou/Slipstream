@@ -8,7 +8,7 @@ Node or administrator rights. A microphone is needed only for voice.
 | What | How |
 |---|---|
 | Open | Start menu or Desktop **Slipstream**, or click the tray icon |
-| First run | a setup window: readiness check, AI provider key (optional), microphone test, start-on-sign-in, phone access |
+| First run | a setup window: your profile, message approval (on unless you turn it off), voice engine and microphone test, AI provider key (optional), permissions, start-on-sign-in, phone access |
 | Close or minimise | stays in the system tray |
 | Quit completely | tray icon (right-click) > **Quit Slipstream**, or Settings > Desktop and devices |
 | Start when you sign in | setup, Settings > Desktop and devices, or the tray menu. It starts in the tray with no window. Switching it off in Task Manager is respected |

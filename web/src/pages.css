@@ -195,9 +195,23 @@ select { border: 1px solid var(--line); border-radius: 999px; padding: 8px 14px;
 .filebtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
 .meter { height: 6px; border-radius: 9px; background: var(--surface-2); overflow: hidden; margin: 8px 0 4px; }
 .meter i { display: block; height: 100%; background: var(--accent); border-radius: 9px; transition: width .15s; }
-.tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: none; flex: none; }
-.tabs button { flex: none; padding: 9px 13px; color: var(--muted); border-bottom: 2px solid transparent; font-weight: 500; }
-.tabs button.on { color: var(--ink); border-bottom-color: var(--accent); }
+.setrow { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 18px; text-align: left; background: var(--surface); border-top: 1px solid var(--line); transition: background .15s; }
+.setrow:first-child { border-top: 0; }
+.setrow:hover { background: var(--hover); }
+.setrow:focus-visible { outline-offset: -2px; }
+.setrow > span { flex: 1; min-width: 0; }
+.setrow strong { font-weight: 500; }
+.setrow em { font-style: normal; font-size: 13px; color: var(--link); text-align: right; max-width: 40%; overflow-wrap: anywhere; }
+.setrow i { font-style: normal; font-size: 20px; line-height: 1; color: var(--muted); }
+.settings { animation: rise .2s ease both; }
+.settings h1:focus { outline: none; }
+.settings .page-head .keypill { font-size: 13px; padding: 3px 12px; white-space: normal; }
+.back { display: inline-block; padding: 4px 0; margin-bottom: 6px; text-decoration: none; font-size: 14px; color: var(--link); }
+.approval { border: 0; margin: 0; padding: 8px 0 0; min-width: 0; text-align: left; }
+.approval legend { padding: 10px 0 0; font-weight: 600; }
+.approval .switch { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 10px; }
+.approval > .muted { margin: 12px 0 4px; font-size: 13px; }
+.approval .switch.on { border-color: var(--accent); background: var(--accent-soft); }
 .setting { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 11px 0; border-top: 1px solid var(--line); }
 .setting:first-of-type { border-top: 0; }
 .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface-2); }

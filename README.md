@@ -138,7 +138,7 @@ Slipstream can also work inside an app (*"in Notepad, write a shopping list"*). 
 
 ## Safety and privacy
 
-- Sends, purchases and deletions wait for your tap. The rule is enforced in code, not in a prompt. You can switch it off for messages only, in Settings > Privacy and data.
+- Sends, purchases and deletions wait for your tap. The rule is enforced in code, not in a prompt. You can switch it off for messages only, in Settings > Message approval (setup asks too; it is on until you turn it off).
 - **It does not catch everything.** A send button that does not look like one can slip past, and on Android, typing into
   a field also presses the keyboard's action key, which in some chat apps sends the message without asking.
 - **It controls your computer.** It can click, type, open and close apps, read files you ask about and run PowerShell

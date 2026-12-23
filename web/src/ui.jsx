@@ -45,7 +45,16 @@ export const Choice = ({ name, value, options, onPick }) => (
   <div className="setting">
     <span>{name}</span>
     <div className="seg" role="radiogroup" aria-label={name}>
-      {options.map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={value === v} className={value === v ? "on" : ""} onClick={() => onPick(v)}>{l}</button>)}
+      {options.map(([v, l], i) => <button key={v} type="button" role="radio" aria-checked={value === v} className={value === v ? "on" : ""} onClick={() => onPick(v)}
+        tabIndex={value === v || (i === 0 && !options.some(([x]) => x === value)) ? 0 : -1}
+        onKeyDown={(e) => {
+          const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+          if (!step) return;
+          e.preventDefault();
+          const to = (i + step + options.length) % options.length;
+          e.currentTarget.parentNode.children[to].focus();
+          onPick(options[to][0]);
+        }}>{l}</button>)}
     </div>
   </div>
 );
@@ -95,7 +104,7 @@ export function Modal({ children, className = "", label, role, onCancel }) {
   useEffect(() => {
     const d = ref.current;
     d.showModal();
-    (d.querySelector("input:not([type=checkbox])") || d).focus();
+    (d.querySelector("input:not([type=checkbox], [type=radio])") || d).focus();
     return () => d.close();
   }, []);
   return createPortal(

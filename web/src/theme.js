@@ -25,10 +25,12 @@ dark.addEventListener("change", apply);
 apply();
 
 export const currentPrefs = () => prefs;
-export async function loadPrefs() {
-  try { prefs = await api("/api/v1/ui"); loaded = true; apply(); } catch { /* offline: keep what we have */ }
-}
+// One request however many parts of the page ask, and a save waits for it: a late answer would show the old value again.
+let loading = null;
+const loadPrefs = () => (loading ||= api("/api/v1/ui").then((p) => { prefs = p; loaded = true; apply(); })
+  .catch(() => { /* offline: keep what we have */ }).finally(() => { loading = null; }));
 export async function savePrefs(values) {
+  if (!loaded) await loadPrefs();
   const before = prefs;
   prefs = { ...prefs, ...values };
   apply();

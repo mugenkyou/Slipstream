@@ -6,7 +6,7 @@ import { Card, Choice, Page, Status, ago, useApi } from "../ui.jsx";
 
 const QR_LIFE_MS = 240000;                       // a code works for five minutes: draw a new one before that
 
-function Bar() {
+export function Bar() {
   const [s, setS] = useState(null);
   const [note, setNote] = useState("");
   useEffect(() => {
@@ -97,7 +97,7 @@ export function Pairing() {
   );
 }
 
-function Phone() {
+export function Phone() {
   const [desktop] = useDesktop();
   const { data } = useApi("/api/v1/devices", { every: 5000 });
   const hands = useApi("/api/v1/phone/status", { every: 5000 });
@@ -107,7 +107,7 @@ function Phone() {
       {phone && <>
         <p><strong>{info.model || phone.name}</strong>{info.android && ` · Android ${info.android}`} · last connection {ago(phone.last_seen)}</p>
         <div className="health"><i className={on ? "up" : ""} /><span>Phone hands (open apps, tap and type for you)</span><small>{on ? (info.screen_on === false ? "on, screen is off" : "on") : "off or out of reach"}</small></div>
-        {!on && phone.online && <p className="muted">The phone is connected but Slipstream cannot act on it. On the phone, open Settings &gt; Desktop and devices &gt; Phone hands.</p>}
+        {!on && phone.online && <p className="muted">The phone is connected but Slipstream cannot act on it. On the phone, open Settings &gt; Desktop and devices &gt; This phone.</p>}
       </>}
       {desktop?.shell && !desktop.lan
         ? <p className="notice">Phones can’t reach this computer yet. Turn on “Let my Android phone connect” under Desktop app, then the code to scan appears here.</p>
@@ -119,7 +119,7 @@ function Phone() {
 const ACCESS = { main: "uses the main access code", own: "paired", ended: "disconnected" };
 
 // Every browser or app that has signed in, so a stranger who scanned a code is visible and can be cut off.
-function Access() {
+export function Access() {
   const { data, error, reload } = useApi("/api/v1/clients", { every: 15000 });
   const [problem, setProblem] = useState("");
   const [sure, setSure] = useState("");
@@ -149,25 +149,25 @@ function Access() {
   );
 }
 
-export function DeviceSection() {
+export function ThisPhone() {
   return (
-    <>
-      {NATIVE ? (
-        <Card title="This phone" aside={<small className="muted">Phone only</small>}>
-          <PhonePermissions />
-          <p className="muted">“Sync now” copies contacts, messages, call log and calendar into your memory. Android asks you first, and it stays off until you use it.</p>
-          <div className="actions">
-            <SyncNow />
-            <button className="chip" onClick={() => NATIVE.openSettings()}>Server</button>
-          </div>
-          <FloatingBubble />
-        </Card>
-      ) : <><DesktopCard /><Bar /><Phone /></>}
-      <Access />
-    </>
+    <Card title="This phone" aside={<small className="muted">Phone only</small>}>
+      <PhonePermissions />
+      <p className="muted">“Sync now” copies contacts, messages, call log and calendar into your memory. Android asks you first, and it stays off until you use it.</p>
+      <div className="actions">
+        <SyncNow />
+        <button className="chip" onClick={() => NATIVE.openSettings()}>Server</button>
+      </div>
+      <FloatingBubble />
+    </Card>
   );
 }
 
 export default function Devices() {
-  return <Page title="Devices" sub="This computer, your phone, and everything that has access."><DeviceSection /></Page>;
+  return (
+    <Page title="Devices" sub="This computer, your phone, and everything that has access.">
+      {NATIVE ? <ThisPhone /> : <><DesktopCard /><Bar /><Phone /></>}
+      <Access />
+    </Page>
+  );
 }

@@ -26,6 +26,21 @@ export function Pick({ id, name, options, hint, disabled }) {
 export const LanguagePick = () => <Pick id="language" name="Preferred language" options={LANGUAGES} hint="Slipstream answers in the language you write or speak. This is used when a message does not show one." />;
 export const GenderPick = () => <Pick id="gender" name="Gender (optional)" options={GENDERS} hint="Only kept in your profile. Slipstream never uses it to guess anything about you." />;
 
+const APPROVAL = [[true, "Keep approval on (recommended)", "Slipstream shows you each email and chat message and waits for your Yes. No answer means it is not sent."],
+  [false, "Turn approval off", "Emails and chat messages go out straight away, without showing you first. If Slipstream misheard you, the wrong message is sent and can’t be taken back."]];
+
+// The one question about messages, the same in setup and in Settings. What the switch cannot change is enforced in backend/app/risk.py.
+export function ApprovalPick({ value, onPick, disabled }) {
+  return (
+    <fieldset className="approval" disabled={disabled}>
+      <legend>Before Slipstream sends a message for you</legend>
+      {APPROVAL.map(([v, name, why]) => (
+        <label className={`switch ${value === v ? "on" : ""}`} key={name}><input type="radio" name="approve_messages" checked={value === v} onChange={() => onPick(v)} /><span>{name}<small>{why}</small></span></label>))}
+      <p className="muted">Either way, Slipstream still asks before payments, deletions, posting or submitting something online, and anything it isn’t sure about. It never types or sends passwords, codes or card numbers.</p>
+    </fieldset>
+  );
+}
+
 const TONE = { allowed: ["on", "Allowed"], blocked: ["bad", "Blocked in Windows"], unknown: ["", "Can’t be read here"], on: ["on", "Enabled"], off: ["", "Disabled"],
   starting: ["", "Starting"], waiting: ["", "Waiting for a phone"] };
 

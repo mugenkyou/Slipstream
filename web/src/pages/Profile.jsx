@@ -2,13 +2,15 @@ import { Avatar, AvatarPicker, FIELDS, Form, useProfile } from "../AboutYou.jsx"
 import { GenderPick, LanguagePick } from "../Personal.jsx";
 import { Card, Page } from "../ui.jsx";
 
-export default function Profile() {
+export const PROFILE_ABOUT = "Slipstream reads this on every request and keeps it in memory, so it knows who you are.";
+
+export function ProfileBody() {
   const [profile] = useProfile();
   const counted = FIELDS.filter((f) => !f.extra);                 // pronouns are nobody's missing homework
   const done = counted.filter((f) => (profile?.[f.key] || "").trim()).length;
   const percent = Math.round((done / counted.length) * 100);
   return (
-    <Page title="Profile" sub="Slipstream reads this on every request and keeps it in memory, so it knows who you are.">
+    <>
       <section className="panel idcard">
         <Avatar big />
         <div>
@@ -25,6 +27,10 @@ export default function Profile() {
         <LanguagePick />
       </Card>
       <p className="muted">Your name, picture and language are the same on every device. How Slipstream answers and sounds is under <a className="link" href="#settings/assistant">Settings &gt; Assistant</a>.</p>
-    </Page>
+    </>
   );
+}
+
+export default function Profile() {
+  return <Page title="Profile" sub={PROFILE_ABOUT}><ProfileBody /></Page>;
 }

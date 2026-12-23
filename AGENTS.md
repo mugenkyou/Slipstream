@@ -70,7 +70,7 @@ COMPAT_API_KEY=local
 COMPAT_SMART_MODEL=Qwen/Qwen2.5-7B-Instruct
 COMPAT_FAST_MODEL=Qwen/Qwen2.5-7B-Instruct
 ```
-Restart the backend; the **Settings > AI and models > Engines** card shows the model as connected. The whole stack (backend, LiveKit, memory service, HTTPS) also runs on your own server with `deploy/publish.py`.
+Restart the backend; the **Settings > Advanced > Engines** screen shows the model as connected. The whole stack (backend, LiveKit, memory service, HTTPS) also runs on your own server with `deploy/publish.py`.
 
 ## 1. Quick start (a reviewer's path, about 10 minutes)
 
@@ -150,7 +150,7 @@ There are **no usernames or passwords**. The product is one person with several 
 | Local owner | run the backend locally; the desktop app signs itself in, a browser is opened signed in with `python -m app.authkey`, a phone by scanning the QR shown inside the app. |
 | Hosted owner / tester | a hosted copy is protected by an access token carried in the link: `https://<host>/?token=<token>`. Each tester gets a private copy with its own empty data and its own token. |
 | A new peer device | scan the QR in the Slipstream app under Settings > Desktop and devices; it joins the same agent. |
-| First visit | a skippable setup (profile, AI provider, voice, devices, privacy); run it again from Settings > About. |
+| First visit | a skippable setup (profile, message approval, voice, AI provider, permissions); run it again from Settings > About. |
 
 To try every feature yourself, run it locally with your own `OPENAI_API_KEY` (section 1); without a key it runs in the mock mode described below.
 
@@ -183,7 +183,7 @@ Open the app signed in (`python -m app.authkey` in `backend/`). Journeys 1, 2, 5
 4. **Languages and numbers:** type `aidu vandalu rupayalu ante entha dollars` (a Telugu reply with 500) and `mujhe paanch sau rupaye ka hisaab batao` (a Hindi reply). Type `how is the stock market today` to see live steps with the Groww logo and named sources.
 5. **Peers:** scan the QR in the Slipstream app under Settings > Desktop and devices with a phone. Tap "Open Slipstream". In **Settings > Desktop and devices > Devices with access** both devices are listed. Use the **Act on PC | Phone** switch at the top of Talk to choose where actions happen.
 6. **Memory:** type `remember that my codeword is mango`, then `what is my codeword`; open **Memory** to see the fact. Use **Memory > Memory updates > Update now**.
-7. **Settings and engines:** **Settings > AI and models > Engines** shows each part (model, speech, memory, browser), what runs on an API, what is self-hosted only, and what is planned.
+7. **Settings and engines:** **Settings > Advanced > Engines** shows each part (model, speech, memory, browser), what runs on an API, what is self-hosted only, and what is planned.
 8. **The bar:** open `/overlay?device=desktop` in a narrow window, type `how is the stock market today`, and watch the steps and the answer drop down. On Windows, `start_slipstream.bat` runs it as the always-on-top bar.
 9. **Android (optional):** build `android/` (`gradlew assembleDebug`), install it, set the server address in Settings (or open `slipstream://pair?server=http://<pc-ip>:8080`). Turn on the floating head in Settings > Desktop and devices > This phone; hold it 3 seconds to talk, tap to mute.
 
@@ -262,7 +262,7 @@ It reads and answers, sets reminders, finds things, and acts on the phone or PC,
 |---|---|---|
 | Home page | `/` | public landing page with the pairing QR |
 | Phone pairing | `/pair` | what the QR opens: "Open Slipstream" in the browser, or connect the Android app |
-| Web app | `/app2/` | **Talk** (chat, mic, Act on switch, pick-one cards), **Today** (agenda and what needs you), **Insights** (charts from recorded activity), **Memory** (facts, memory updates), **Profile**, **Chats**, **Automations** (scheduled, waiting, history), **Devices** (this PC, the phone, who has access), **Settings** (appearance, assistant, AI and models, voice, desktop and devices, privacy, about), **Activity** (live steps, scheduled reminders and tasks, approvals); **Trace** and **Evals** are developer pages |
+| Web app | `/app2/` | **Talk** (chat, mic, Act on switch, pick-one cards), **Today** (agenda and what needs you), **Insights** (charts from recorded activity), **Memory** (facts, memory updates), **Profile**, **Chats**, **Automations** (scheduled, waiting, history), **Devices** (this PC, the phone, who has access), **Settings** (a list; each entry opens a screen of its own: profile, appearance, assistant, message approval, AI and models, voice, desktop and devices, privacy, about), **Activity** (live steps, scheduled reminders and tasks, approvals); **Trace** and **Evals** are developer pages |
 | PC bar | `/overlay?device=desktop` | compact bar: type or talk, see steps and the answer drop down, approve or decline |
 | Android app | `android/` | the same web app in a WebView plus native microphone, phone hands (accessibility), notifications, the floating head |
 | Live voice | LiveKit (optional) | a spoken call with the agent |
@@ -272,7 +272,7 @@ It reads and answers, sets reminders, finds things, and acts on the phone or PC,
 - **Know and remember:** `ask_memory`, `remember`, `about_me`, `update_about_me`, `update_profile`, `update_memory`, `session_recap`, `recent_activity`, `whats_due`, `pending_tasks`
 - **Time:** `add_reminder`, `schedule_task`, `list_schedules`, `cancel_schedule`, `reschedule`, `my_calendar`, `change_calendar_item`, `add_todo`
 - **The world:** `search_web`, `world_news`, `read_page`, `market_today`, `nearby`, and Groww: `groww_portfolio`, `groww_price`, `groww_orders`, `groww_place_order`, `groww_cancel_order`
-- **Mail and messages:** `read_inbox`, `summarize_inbox`, `message_someone` (asks first unless the user switched that off in Settings > Privacy and data)
+- **Mail and messages:** `read_inbox`, `summarize_inbox`, `message_someone` (asks first unless the user switched that off in Settings > Message approval)
 - **Screen and windows (Windows):** `look_at_screen` (needs `VISION_CLOUD=1`), `window` (close, minimize, maximize, left, right, split)
 - **Devices:** `open_site`, `open_on_laptop`, `open_on_phone`, `do_on_device`, `do_on_phone`, `read_phone_screen`, `send_link_to_laptop`, `send_link_to_phone`, `my_devices`, `play_video` (shows the top results and plays only the one you pick), `play_latest_video`, `youtube_link`
 - **Jobs and asking:** `run_task` (a team of role agents), `browse_in_background`, `do_pending_tasks`, `task_status`, `answer_approval`, `ask_user` (2 to 3 options or one short question)

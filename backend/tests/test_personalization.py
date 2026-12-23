@@ -34,7 +34,23 @@ def test_someone_from_before_keeps_their_settings_and_gets_the_defaults():
     db.execute("INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)", ["ui_prefs", json.dumps({"theme": "dark", "nickname": "Jarvis", "onboarded": True})])
     now = ui_prefs.get()
     assert (now["theme"], now["nickname"], now["onboarded"]) == ("dark", "Jarvis", True)
+    assert now["approve_messages"] is True
     assert (now["gender"], now["language"], now["reply_style"], now["stt_fallback"]) == ("", "auto", "balanced", True)
+
+
+def test_only_a_real_no_turns_approval_off_and_it_stays_off():
+    import json
+
+    from app import db, risk
+
+    def stored(values):
+        db.execute("INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)", ["ui_prefs", values])
+        return risk.ask_before_messages()
+    for damaged in ("{", "{}", '{"approve_messages": null}', '{"approve_messages": 0}', '{"approve_messages": ""}'):
+        assert stored(damaged) is True, damaged
+    assert stored(json.dumps({"approve_messages": False, "theme": "dark"})) is False
+    ui_prefs.save({"theme": "light", "onboarded": True})                  # another setting, or setup, does not switch it back
+    assert risk.ask_before_messages() is False
 
 
 def test_pronouns_reach_the_assistant_and_gender_never_does():

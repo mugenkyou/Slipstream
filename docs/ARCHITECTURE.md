@@ -67,7 +67,7 @@ are `DATA_DIR/app.json`. `GET /api/v1/providers` includes `readiness`: each part
 folder does recovery and reminders (`instance_lock.py`).
 
 ## Safety rules that live in code
-- Reads are free. Anything that sends or moves money waits for an explicit Yes (bar or app). Settings > Privacy and data can switch this off for messages only (`approve_messages` in `ui_prefs.py`, applied in `risk.py`).
+- Reads are free. Anything that sends or moves money waits for an explicit Yes (bar or app). Settings > Message approval can switch this off for messages only (`approve_messages` in `ui_prefs.py`, applied in `risk.py`).
 - Messages only go to a known contact or a number the user typed (`policy.py`).
 - Groww: order value cap, validation, a master switch that is **off by default** (`GROWW_ORDERS_ENABLED`).
 - Phone sync: SMS and call log are **off by default** (`CONTEXT_SYNC_SMS`, `CONTEXT_SYNC_CALLS`).

@@ -111,7 +111,7 @@ class Classification:
 
 
 def ask_before_messages() -> bool:
-    """Settings > Privacy and data: does sending a message wait for the user's Yes? On until they switch it off."""
+    """Settings > Message approval: does sending a message wait for the user's Yes? On until they switch it off."""
     from . import ui_prefs
     return ui_prefs.get()["approve_messages"]
 

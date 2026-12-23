@@ -27,6 +27,7 @@ def get() -> dict:
     except ValueError:
         saved = {}
     out = {**DEFAULTS, **{k: v for k, v in saved.items() if k in DEFAULTS}}
+    out["approve_messages"] = out["approve_messages"] is not False       # damaged: keep asking
     if out["stt_engine"] not in CHOICES["stt_engine"]:
         out["stt_engine"] = DEFAULTS["stt_engine"]
     try:

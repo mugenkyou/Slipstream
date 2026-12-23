@@ -130,7 +130,7 @@ def test_a_failing_server_is_explained_not_blank(page):
 @pytest.mark.parametrize("width,height", [(390, 844), (1920, 1080)])
 def test_no_page_scrolls_sideways(page, width, height):
     page.set_viewport_size({"width": width, "height": height})
-    for name in ("", "today", "activity", "memory", "settings/ai", "settings/advanced"):
+    for name in ("", "today", "activity", "memory", "settings/ai", "settings/advanced/engines"):
         page.evaluate("h => location.hash = h", name)
         page.wait_for_timeout(250)
         assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 1, name
@@ -202,7 +202,7 @@ def test_the_blue_light_follows_the_server_and_never_sticks(bar):
 
 def test_the_nickname_is_changed_in_settings_and_a_bad_one_is_refused(server, page):
     import bench
-    page.goto(f"http://127.0.0.1:{server.port}/app2/?token={bench.TOKEN}#settings/voice")
+    page.goto(f"http://127.0.0.1:{server.port}/app2/?token={bench.TOKEN}#settings/voice/wake")
     page.reload()                                                       # only the #part changed: load it afresh
     field = page.get_by_label("Assistant nickname")
     field.wait_for()
