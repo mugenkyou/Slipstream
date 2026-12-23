@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control and privacy | Slipstream</title>
+<meta name="description" content="How Slipstream asks first, stops, and handles your data.">
+<link rel="canonical" href="https://mugenkyou.github.io/Slipstream/safety.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Slipstream">
+<meta property="og:title" content="Control and privacy | Slipstream">
+<meta property="og:description" content="How Slipstream asks first, stops, and handles your data.">
+<meta property="og:url" content="https://mugenkyou.github.io/Slipstream/safety.html">
+<meta property="og:image" content="https://mugenkyou.github.io/Slipstream/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#10182c">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav">
+  <div class="bar">
+    <a class="brand" href="./"><img src="assets/slipstream-horizontal.svg" alt="Slipstream home" width="148" height="38"></a>
+    <nav class="links" aria-label="Main">
+      <a href="how-it-works.html">How it works</a><a href="features.html">Features</a><a href="safety.html">Safety</a><a href="compare.html">Compare</a><a href="android.html">Android</a><a href="faq.html">FAQ</a>
+    </nav>
+    <div class="actions">
+      <a class="btn ghost" href="https://github.com/mugenkyou/Slipstream">GitHub</a>
+      <a class="btn hot" href="install.html">Download<span class="long">for Windows</span></a>
+      <details class="menu">
+        <summary>Menu</summary>
+        <nav aria-label="Mobile"><a href="how-it-works.html">How it works</a><a href="features.html">Features</a><a href="safety.html">Safety</a><a href="compare.html">Compare</a><a href="android.html">Android</a><a href="faq.html">FAQ</a><a href="https://github.com/mugenkyou/Slipstream">GitHub</a></nav>
+      </details>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="frame">
+<section class="sec" id="safety">
+  <div class="split safety">
+    <div>
+      <header class="head">
+        <p class="eyebrow">Control and privacy</p>
+        <h1>You stay in charge</h1>
+        <p>Slipstream can act on your computer, so it is built to stop and ask.</p>
+      </header>
+      <ul class="points">
+        <li><h3>It asks first</h3><p class="muted">Messages, payments and deletions it recognises wait for your Yes. No answer means no. You can switch this off for messages only.</p></li>
+        <li><h3>Stop it any time</h3><p class="muted">Press Stop all, press Esc twice, or move the mouse.</p></li>
+        <li><h3>Your data stays on your PC</h3><p class="muted">Memory, chats, settings and keys are stored there. Saved keys are encrypted for your Windows account.</p></li>
+        <li><h3>You choose what leaves it</h3><p class="muted">If you connect an AI, speech or search service, it receives the text or audio each request needs. Reading your screen and phone access are off until you turn them on.</p></li>
+      </ul>
+    </div>
+    <figure>
+      <img class="cutout" src="assets/shots/approve.webp" alt="The Slipstream bar showing a drafted email to Mia with Reject and Approve buttons, waiting for approval to send" width="990" height="1155" loading="lazy">
+      <figcaption>A real approval card, with an invented contact.</figcaption>
+    </figure>
+  </div>
+  <p class="limit"><b>Know the limits.</b> This is early software. A Send button that does not look like one can be missed, and working inside apps is not reliable enough to leave alone. Watch it when it matters. <a href="windows.html#network-and-security">More on privacy and network access</a></p>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="cols">
+    <div>
+      <h2>Say it, your PC does it.<br>Free and open source.</h2>
+      <img src="assets/slipstream-horizontal-dark.svg" alt="Slipstream" width="160" height="41" loading="lazy">
+      <p class="small">A voice and text agent for Windows, with an optional Android companion.</p>
+    </div>
+    <div><h3>Product</h3><ul><li><a href="features.html">Features</a></li><li><a href="companion.html">The companion</a></li><li><a href="android.html">Android companion</a></li><li><a href="how-it-works.html">How it works</a></li><li><a href="use-cases.html">Use cases</a></li><li><a href="safety.html">Control and privacy</a></li><li><a href="compare.html">Compare</a></li><li><a href="install.html">Downloads</a></li></ul></div>
+    <div><h3>Documentation</h3><ul><li><a href="windows.html">Windows guide</a></li><li><a href="faq.html">FAQ</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="overview.html">Overview</a></li></ul></div>
+    <div><h3>Community</h3><ul><li><a href="https://github.com/mugenkyou/Slipstream">GitHub</a></li><li><a href="https://github.com/mugenkyou/Slipstream/issues">Issues</a></li><li><a href="contributing.html">Contributing notes</a></li><li><a href="windows.html#network-and-security">Privacy and network</a></li><li><a href="faq.html#q-memory">Where data is stored</a></li><li><a href="license.html">License (MIT)</a></li></ul></div>
+  </div>
+  <p class="legal">© 2026 Sachin Patel. MIT licensed. An independent project, not affiliated with the companies whose services it can connect to.</p>
+</footer>
+
+<script>
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+const press = (group, button) => group.forEach(b => b.setAttribute("aria-pressed", b === button));
+
+const moods = [...document.querySelectorAll("[data-mood]")];
+const showMood = button => {
+  press(moods, button);
+  const img = document.getElementById("mood-img");
+  const name = button.querySelector("b").textContent;
+  img.src = `assets/mascot/${button.dataset.mood}.${still.matches ? "png" : "svg"}`;
+  img.alt = `Dart, ${name.toLowerCase()}`;
+  document.getElementById("mood-name").textContent = name;
+  document.getElementById("mood-text").textContent = button.querySelector("small").textContent;
+};
+moods.forEach(b => b.addEventListener("click", () => showMood(b)));
+if (still.matches && moods.length) showMood(moods[0]);
+
+const cases = [...document.querySelectorAll("[data-case]")];
+cases.forEach(b => b.addEventListener("click", () => {
+  press(cases, b);
+  cases.forEach(c => document.getElementById(c.dataset.case).hidden = c !== b);
+}));
+
+document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent);
+    b.textContent = "Copied";
+  } catch {
+    b.textContent = "Select and copy";
+  }
+  setTimeout(() => b.textContent = "Copy", 2000);
+}));
+
+const slides = [...document.querySelectorAll(".rail li")], dots = [...document.querySelectorAll(".dots button")];
+const showSlide = i => {
+  slides.forEach((s, j) => {
+    // shortest way round, so there are always two slivers on each side
+    const d = ((j - i + slides.length + 2) % slides.length) - 2;
+    s.dataset.d = Math.abs(d);
+    s.style.order = d + 2;
+  });
+  press(dots, dots[i]);
+};
+slides.forEach((s, i) => s.addEventListener("click", () => showSlide(i)));
+dots.forEach((d, i) => d.addEventListener("click", () => showSlide(i)));
+showSlide(0);
+
+const openTarget = () => { const t = document.querySelector(location.hash.startsWith("#q-") ? location.hash : "#none"); if (t) t.open = true; };
+addEventListener("hashchange", openTarget); openTarget();
+
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", e => { if (e.target.closest("a")) menu.open = false; });
+document.addEventListener("keydown", e => { if (e.key === "Escape") menu.open = false; });
+</script>
+</body>
+</html>

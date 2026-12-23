@@ -28,14 +28,14 @@
   <div class="bar">
     <a class="brand" href="./"><img src="assets/slipstream-horizontal.svg" alt="Slipstream home" width="148" height="38"></a>
     <nav class="links" aria-label="Main">
-      <a href="features.html">Features</a><a href="how-it-works.html">How it works</a><a href="use-cases.html">Use cases</a><a href="compare.html">Compare</a><a href="android.html">Android</a><a href="faq.html">FAQ</a>
+      <a href="how-it-works.html">How it works</a><a href="features.html">Features</a><a href="safety.html">Safety</a><a href="compare.html">Compare</a><a href="android.html">Android</a><a href="faq.html">FAQ</a>
     </nav>
     <div class="actions">
       <a class="btn ghost" href="https://github.com/mugenkyou/Slipstream">GitHub</a>
-      <a class="btn hot" href="install.html">Install<span class="long">on Windows</span></a>
+      <a class="btn hot" href="install.html">Download<span class="long">for Windows</span></a>
       <details class="menu">
         <summary>Menu</summary>
-        <nav aria-label="Mobile"><a href="features.html">Features</a><a href="how-it-works.html">How it works</a><a href="use-cases.html">Use cases</a><a href="compare.html">Compare</a><a href="android.html">Android</a><a href="faq.html">FAQ</a><a href="https://github.com/mugenkyou/Slipstream">GitHub</a></nav>
+        <nav aria-label="Mobile"><a href="how-it-works.html">How it works</a><a href="features.html">Features</a><a href="safety.html">Safety</a><a href="compare.html">Compare</a><a href="android.html">Android</a><a href="faq.html">FAQ</a><a href="https://github.com/mugenkyou/Slipstream">GitHub</a></nav>
       </details>
     </div>
   </div>
@@ -53,16 +53,17 @@
     <div>
       <details id="q-free" open><summary>Is Slipstream free?</summary><p>Yes. It is MIT licensed. You pay only for a hosted model or service if you connect one.</p></details>
       <details id="q-os"><summary>Does Slipstream work on Windows 10 and 11?</summary><p>Windows 11 is the main one. Windows 10 (version 1809 or later) should work but is not tested. There is an early <a href="https://github.com/mugenkyou/Slipstream/tree/main/ubuntu">Ubuntu version</a> and no Mac app.</p></details>
-      <details id="q-key"><summary>Do I need an API key?</summary><p>Not for app and window commands. Open-ended requests, research and memory questions need a language model.</p></details>
+      <details id="q-key"><summary>Do I need an API key?</summary><p>Not for app and window commands. Open-ended requests, research and memory questions need an AI service, such as OpenAI or Gemini, and it may charge you for use.</p></details>
       <details id="q-logins"><summary>Does Slipstream use my existing application logins?</summary><p>Yes. It works with the apps and sites on your PC, where you are already signed in.</p></details>
       <details id="q-offline"><summary>Does Slipstream work without the internet?</summary><p>Partly. App and window commands, the English wake phrase and a local Ollama model run on your PC. Websites, hosted models and online services need the internet. We have not tested a fully offline setup.</p></details>
       <details id="q-control"><summary>Can Slipstream control my desktop?</summary><p>Yes. It opens and arranges apps, and can click and type inside them through Windows-MCP. Clicking inside apps is early.</p></details>
       <details id="q-android"><summary>Can Slipstream work with Android?</summary><p>Yes, with the optional companion app. You build it yourself for now. It has been tested on an emulator, not yet on a real phone.</p></details>
-      <details id="q-approve"><summary>Does it ask before sending messages or making purchases?</summary><p>Yes. Silence means no. One gap: it does not yet notice every Send button inside chat apps.</p></details>
+      <details id="q-approve"><summary>Does it ask before sending messages or making purchases?</summary><p>Yes, when it recognises them, and no answer means no. One gap: a Send button that does not look like one can be missed, so watch it inside chat apps.</p></details>
       <details id="q-models"><summary>Which AI models can I use?</summary><p>OpenAI, Claude on Amazon Bedrock, Ollama, or any OpenAI-compatible server with tool calling.</p></details>
       <details id="q-memory"><summary>Where is my memory stored?</summary><p>On your PC, in a SQLite database: in %LOCALAPPDATA%\Slipstream for the installed app, or backend/data if you run from source. Keys you add are saved there too, encrypted for your Windows account. The browser agent library sends anonymous usage data unless you set ANONYMIZED_TELEMETRY=false.</p></details>
-      <details id="q-stop"><summary>Can I stop an action?</summary><p>Yes: the Stop button, Esc twice, “Hey Slipstream, stop” with voice on, or move the mouse before it clicks.</p></details>
-      <details id="q-oss"><summary>Is Slipstream open source?</summary><p>Yes. The code is on <a href="https://github.com/mugenkyou/Slipstream">GitHub</a>.</p></details>
+      <details id="q-stop"><summary>Can I stop an action?</summary><p>Yes: the Stop button, Esc twice, “Hey Pilot, stop” with voice on, or move the mouse before it clicks.</p></details>
+      <details id="q-warn"><summary>Why does Windows warn me about the installer?</summary><p>The file is not code-signed yet, so Windows may say “Windows protected your PC”. If you downloaded it from our GitHub release, choose More info, then Run anyway. You can compare it with the published <a href="https://github.com/mugenkyou/Slipstream/releases/download/v1.0.0/SHA256SUMS.txt">checksums</a> first.</p></details>
+      <details id="q-reliable"><summary>Can I leave it to work alone?</summary><p>Not yet. Opening and arranging apps is the solid part. Clicking and typing inside apps is early and can go wrong, so stay nearby.</p></details>
       <details id="q-install"><summary>How do I install Slipstream?</summary><p>On Windows, download the installer and open it. The <a href="install.html">install section</a> has the download and the Ubuntu commands.</p></details>
     </div>
   </div>
@@ -76,7 +77,7 @@
       <img src="assets/slipstream-horizontal-dark.svg" alt="Slipstream" width="160" height="41" loading="lazy">
       <p class="small">A voice and text agent for Windows, with an optional Android companion.</p>
     </div>
-    <div><h3>Product</h3><ul><li><a href="features.html">Features</a></li><li><a href="companion.html">The companion</a></li><li><a href="android.html">Android companion</a></li><li><a href="how-it-works.html">How it works</a></li><li><a href="use-cases.html">Use cases</a></li><li><a href="compare.html">Compare</a></li><li><a href="install.html">Downloads</a></li></ul></div>
+    <div><h3>Product</h3><ul><li><a href="features.html">Features</a></li><li><a href="companion.html">The companion</a></li><li><a href="android.html">Android companion</a></li><li><a href="how-it-works.html">How it works</a></li><li><a href="use-cases.html">Use cases</a></li><li><a href="safety.html">Control and privacy</a></li><li><a href="compare.html">Compare</a></li><li><a href="install.html">Downloads</a></li></ul></div>
     <div><h3>Documentation</h3><ul><li><a href="windows.html">Windows guide</a></li><li><a href="faq.html">FAQ</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="overview.html">Overview</a></li></ul></div>
     <div><h3>Community</h3><ul><li><a href="https://github.com/mugenkyou/Slipstream">GitHub</a></li><li><a href="https://github.com/mugenkyou/Slipstream/issues">Issues</a></li><li><a href="contributing.html">Contributing notes</a></li><li><a href="windows.html#network-and-security">Privacy and network</a></li><li><a href="faq.html#q-memory">Where data is stored</a></li><li><a href="license.html">License (MIT)</a></li></ul></div>
   </div>
