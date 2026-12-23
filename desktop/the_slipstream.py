@@ -36,9 +36,16 @@ BACKGROUND = "#0B0D12"           # the window behind the page: the island is alw
 
 
 def _hwnd(win: "webview.Window") -> int:
+    """0 when it is gone. Form.Handle makes a new window when there is none, on whichever thread asks: read while the bar
+    was closing, that left a window nobody answers for, and quitting waited for it forever."""
     import ctypes
+    known = getattr(win, "slipstream_hwnd", 0)
+    if known and ctypes.windll.user32.IsWindow(known):
+        return known
     try:
-        return int(win.native.Handle.ToInt64())
+        form = win.native
+        win.slipstream_hwnd = int(form.Handle.ToInt64()) if form.IsHandleCreated else 0
+        return win.slipstream_hwnd
     except Exception:                                   # not on the UI thread, or another GUI backend
         return ctypes.windll.user32.FindWindowW(None, win.title)
 
@@ -140,11 +147,7 @@ def _keep_on_top(win: "webview.Window") -> None:
     try:
         import ctypes
         from ctypes import wintypes
-        user32 = ctypes.windll.user32
-        try:
-            hwnd = int(win.native.Handle.ToInt64())
-        except Exception:                                   # not on the UI thread, or another GUI backend
-            hwnd = user32.FindWindowW(None, win.title)
+        user32, hwnd = ctypes.windll.user32, _hwnd(win)
         if hwnd and user32.IsWindowVisible(hwnd) and not (user32.GetWindowLongW(hwnd, -20) & 0x8):     # WS_EX_TOPMOST
             user32.SetWindowPos(wintypes.HWND(hwnd), wintypes.HWND(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)    # HWND_TOPMOST, NOSIZE|NOMOVE|NOACTIVATE
     except Exception:

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import ctypes
+import faulthandler
 import os
 import pathlib
 import sys
@@ -98,8 +99,19 @@ class App:
 
     def quit(self) -> None:
         self.quitting = True
+        threading.Thread(target=self.force_quit, daemon=True).start()
         for window in list(self.webview.windows):
             window.destroy()
+
+    def force_quit(self, after: float = 20) -> None:
+        """Closing the windows hung: end anyway, or an upgrade would replace files that are still in use."""
+        time.sleep(after)
+        print(f"still closing after {after:.0f} s: ending now")
+        faulthandler.dump_traceback(sys.stderr)
+        stop = threading.Thread(target=self.backend.stop, daemon=True)
+        stop.start()
+        stop.join(5)                             # --quit waits 30 s in all
+        os._exit(1)
 
     def retry(self) -> None:
         threading.Thread(target=self.boot, daemon=True).start()
@@ -329,7 +341,8 @@ class _SplashApi:
         self._app.quit()
 
 
-def main(argv: list[str]) -> None:
+def main(argv: list[str]) -> int | None:
+    """The exit code: 1 when --quit could not close Slipstream."""
     layout = Layout(ROOT)
     name = names(layout)
     if "--quit" in argv:
@@ -339,6 +352,7 @@ def main(argv: list[str]) -> None:
                 if not running(name["App"]):
                     break
                 time.sleep(0.25)
+            return int(running(name["App"]))
         else:
             Backend(layout).stop()               # a service left behind by a crashed app holds files open
         return

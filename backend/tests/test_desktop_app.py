@@ -5,6 +5,7 @@ The backend is stood in for by a few lines of HTTP server, so these run on every
 import json
 import socket
 import sys
+import types
 import threading
 import time
 import uuid
@@ -167,6 +168,31 @@ def test_an_installed_copy_keeps_user_data_outside_the_program_folder(tmp_path):
     assert "MB_DEFBUTTON2" in iss and "not UninstallSilent" in iss      # deleting data is asked, and No is the default
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="the bar's window is Windows")
+def test_a_closed_bar_is_not_given_a_new_window_which_blocked_quitting(monkeypatch):
+    monkeypatch.setitem(sys.modules, "webview", types.ModuleType("webview"))      # only the desktop environment has it
+    import the_slipstream
+
+    class Form:
+        IsHandleCreated = False
+
+        @property
+        def Handle(self):
+            pytest.fail("reading Handle on a closed form makes a new window")
+
+    class Window:
+        native, title = Form(), "Slipstream test window that is closed"
+
+    assert the_slipstream._hwnd(Window()) == 0
+
+
+def test_every_part_says_the_same_version():
+    import json
+    web = json.loads((ROOT / "web" / "package.json").read_text(encoding="utf-8"))["version"]
+    assert web == desktop_app.VERSION
+    assert (ROOT / "docs" / "releases" / f"v{web}.md").is_file()      # the release workflow publishes these notes
+
+
 def test_app_and_backend_agree_on_who_they_are(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "data_dir", tmp_path)
     layout = service.Layout(ROOT, {"DATA_DIR": str(tmp_path)})
@@ -179,6 +205,25 @@ def test_only_one_app_at_a_time():
     name = f"Local\\SlipstreamTest-{uuid.uuid4().hex}"
     assert not shell.running(name)
     assert shell.claim(name) and not shell.claim(name) and shell.running(name)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the desktop app is Windows")
+def test_a_quit_that_hangs_still_ends_and_a_quit_that_fails_says_so(monkeypatch, make):
+    import shell
+    ended, stopped = [], []
+    monkeypatch.setattr(shell.os, "_exit", ended.append)
+    monkeypatch.setattr(shell.faulthandler, "dump_traceback", lambda f: None)
+    app = shell.App(make().layout, True)
+    monkeypatch.setattr(app.backend, "stop", lambda: stopped.append(True))
+    app.force_quit(after=0)
+    assert ended == [1] and stopped
+
+    monkeypatch.setattr(shell, "signal", lambda name: None)
+    monkeypatch.setattr(shell.time, "sleep", lambda s: None)
+    monkeypatch.setattr(shell, "running", lambda name: True)
+    assert shell.main(["--quit"]) == 1                             # the installer stops instead of replacing files in use
+    iss = (ROOT / "installer" / "slipstream.iss").read_text(encoding="utf-8")
+    assert iss.count("if not QuitSlipstream then") == 2            # install and uninstall
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the Windows registry")

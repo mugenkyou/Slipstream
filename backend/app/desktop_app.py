@@ -17,7 +17,7 @@ from . import slipstream
 from .config import REPO_DIR, settings
 from .origin_guard import token_ok
 
-VERSION = "1.1.0"
+VERSION = "1.0.0"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 APPROVED_KEY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"   # Task Manager's on/off
 RUN_NAME = "Slipstream"

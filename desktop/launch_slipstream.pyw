@@ -7,4 +7,4 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import shell  # noqa: E402
 
-shell.main(sys.argv[1:])
+sys.exit(shell.main(sys.argv[1:]))

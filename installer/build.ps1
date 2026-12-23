@@ -1,4 +1,4 @@
-# Builds installer\out\SlipstreamSetup-<version>.exe. Needed only on the machine that builds: uv, Node 20+, Inno Setup 6.
+# Builds installer\out: Slipstream-Setup-<version>.exe, Slipstream-Portable-<version>.zip and SHA256SUMS.txt. Needed only on the machine that builds: uv, Node 20+, Inno Setup 6.
 #   powershell -ExecutionPolicy Bypass -File installer\build.ps1            full build
 #   powershell -ExecutionPolicy Bypass -File installer\build.ps1 -SkipRuntime   reuse the bundled Python from the last build
 #   -NoInstaller  stop after installer\build\app (a folder you can run: installer\build\app\Slipstream.exe)
@@ -26,8 +26,8 @@ if (Test-Path $stage) {
     Get-ChildItem $stage | Where-Object { -not ($SkipRuntime -and $_.Name -eq 'runtime') } | Remove-Item -Recurse -Force
 }
 New-Item -ItemType Directory -Force $stage | Out-Null
-# Only files git knows about (or would add): never .env, backend\data, keys, venvs or logs.
-$files = git ls-files --cached --others --exclude-standard -- backend/app backend/pc_control backend/eval/results backend/voice_agent.py `
+# Only files git tracks: never .env, backend\data, keys, venvs, logs or something left lying about.
+$files = git ls-files --cached -- backend/app backend/pc_control backend/eval/results backend/voice_agent.py `
     backend/requirements.txt desktop web/public .env.example LICENSE; Check 'git ls-files'
 foreach ($file in $files) {
     if (-not (Test-Path -LiteralPath $file)) { continue }
@@ -56,6 +56,10 @@ if (-not $SkipRuntime) {
     foreach ($dll in 'msvcp140.dll', 'msvcp140_1.dll') {
         if (-not (Test-Path (Join-Path $py $dll))) { Copy-Item (Join-Path $env:SystemRoot "System32\$dll") $py }
     }
+    # The windows are .NET, which refuses its own files when Windows marked them as downloaded (an unzipped portable copy).
+    foreach ($exe in 'python', 'pythonw') {
+        '<configuration><runtime><loadFromRemoteSources enabled="true"/></runtime></configuration>' | Set-Content -Encoding ascii (Join-Path $py "$exe.exe.config")
+    }
     Copy-Item $uv, (Join-Path (Split-Path $uv) 'uvx.exe') (Join-Path $stage 'runtime\bin')      # PC control starts with uvx
 }
 
@@ -66,10 +70,29 @@ $info = Join-Path $PSScriptRoot 'build\version.cs'
 & $csc /nologo /target:winexe "/win32icon:desktop\assets\slipstream.ico" /reference:System.Windows.Forms.dll `
     "/out:$stage\Slipstream.exe" installer\launcher.cs $info; Check 'csc'
 
+$private = Get-ChildItem $stage -Recurse -Force -File | Where-Object { $_.FullName -notlike "$stage\runtime\*" -and
+    ($_.Name -eq '.env' -or $_.Name -eq 'token' -or $_.Extension -in '.db', '.log', '.pem', '.key') }
+if ($private) { throw "Private files in the build: $($private.FullName -join ', ')" }
+
 if ($NoInstaller) { Write-Host "`nStaged in $stage"; return }
 Step 'Installer'
 $iscc = @((Get-Command iscc -ErrorAction SilentlyContinue).Source, "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
     "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 6 was not found: winget install JRSoftware.InnoSetup' }
 & $iscc /Qp "/DAppVersion=$version" installer\slipstream.iss; Check 'ISCC'
-Get-Item (Join-Path $PSScriptRoot "out\SlipstreamSetup-$version.exe") | Select-Object FullName, Length
+
+Step 'Portable ZIP'
+$out = Join-Path $PSScriptRoot 'out'
+$zip = Join-Path $out "Slipstream-Portable-$version.zip"
+if (Test-Path $zip) { Remove-Item $zip }
+$root = Join-Path $PSScriptRoot 'build\Slipstream'       # the folder's name inside the ZIP
+if (Test-Path $root) { [IO.Directory]::Delete($root) }    # only the link
+New-Item -ItemType Junction -Path $root -Target $stage | Out-Null
+try { & "$env:SystemRoot\System32\tar.exe" -a -c -f $zip -C (Split-Path $root) --exclude '__pycache__' 'Slipstream/*'; Check 'tar' }
+finally { [IO.Directory]::Delete($root) }
+
+$made = Get-ChildItem $out -File | Where-Object Name -in "Slipstream-Setup-$version.exe", "Slipstream-Portable-$version.zip"
+if (@($made).Count -ne 2) { throw 'The installer or the ZIP is missing.' }
+$sums = $made | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" }
+[IO.File]::WriteAllText((Join-Path $out 'SHA256SUMS.txt'), ($sums -join "`n") + "`n")
+$made | Select-Object FullName, Length

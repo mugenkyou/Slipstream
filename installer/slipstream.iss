@@ -13,6 +13,11 @@ AppName=Slipstream
 AppVersion={#AppVersion}
 AppPublisher=mugenkyou
 AppPublisherURL=https://github.com/mugenkyou/Slipstream
+AppSupportURL=https://github.com/mugenkyou/Slipstream/issues
+AppUpdatesURL=https://github.com/mugenkyou/Slipstream/releases
+VersionInfoVersion={#AppVersion}
+VersionInfoProductName=Slipstream
+VersionInfoDescription=Slipstream Setup
 DefaultDirName={localappdata}\Programs\Slipstream
 ; the folder is fixed: an upgrade clears its program folders, which must never be somebody's own files
 DisableDirPage=yes
@@ -22,7 +27,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir=out
-OutputBaseFilename=SlipstreamSetup-{#AppVersion}
+OutputBaseFilename=Slipstream-Setup-{#AppVersion}
 SetupIconFile=..\desktop\assets\slipstream.ico
 UninstallDisplayIcon={app}\Slipstream.exe
 UninstallDisplayName=Slipstream
@@ -63,6 +68,7 @@ Type: dirifempty; Name: "{app}"
 
 [Code]
 const
+  StillOpen = 'Slipstream is still running and could not be closed. Quit it from its tray icon, or restart the PC, then run this again.';
   WebView2Client = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
 
 function FirstInstall: Boolean;
@@ -77,18 +83,23 @@ begin
              RegQueryStringValue(HKCU, 'Software\' + WebView2Client, 'pv', v)) and (v <> '') and (v <> '0.0.0.0');
 end;
 
-procedure QuitSlipstream;
+function QuitSlipstream: Boolean;
 var code: Integer;
 begin
-  if FileExists(ExpandConstant('{app}\Slipstream.exe')) then
-    Exec(ExpandConstant('{app}\Slipstream.exe'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, code);
+  { a copy whose files are damaged cannot be asked, and must stay possible to repair or remove }
+  Result := not FileExists(ExpandConstant('{app}\runtime\python\pythonw.exe')) or
+    not Exec(ExpandConstant('{app}\Slipstream.exe'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, code) or (code = 0);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var code: Integer;
 begin
   Result := '';
-  QuitSlipstream;
+  if not QuitSlipstream then
+  begin
+    Result := StillOpen;
+    exit;
+  end;
   if not HasWebView2 then
   try
     DownloadTemporaryFile('https://go.microsoft.com/fwlink/p/?LinkId=2124703', 'MicrosoftEdgeWebview2Setup.exe', '', nil);
@@ -104,7 +115,11 @@ var value, data: String;
 begin
   if Step = usUninstall then
   begin
-    QuitSlipstream;
+    if not QuitSlipstream then
+    begin
+      SuppressibleMsgBox(StillOpen, mbError, MB_OK, IDOK);
+      Abort;
+    end;
     { the startup entry, only if it is this installation's }
     if RegQueryStringValue(HKCU, '{#RunKey}', 'Slipstream', value) and (Pos(Lowercase(ExpandConstant('{app}')), Lowercase(value)) > 0) then
     begin

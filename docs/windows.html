@@ -45,7 +45,7 @@
 <article class="sec doc">
 <h1 id="slipstream-on-windows-install-run-fix-remove">Slipstream on Windows: install, run, fix, remove</h1>
 <h2 id="the-desktop-app-installer">The desktop app (installer)</h2>
-<p>For using Slipstream: run <code>SlipstreamSetup-&lt;version&gt;.exe</code>. It needs Windows 10 (1809) or 11, 64-bit, and no Python, Git,
+<p>For using Slipstream: run <code>Slipstream-Setup-&lt;version&gt;.exe</code> from <a href="https://github.com/mugenkyou/Slipstream/releases/latest">Releases</a>. It needs Windows 10 (1809) or 11, 64-bit, and no Python, Git,
 Node or administrator rights. A microphone is needed only for voice.</p>
 <div class="scroll"><table>
 <thead>
@@ -87,6 +87,8 @@ Node or administrator rights. A microphone is needed only for voice.</p>
 <td>Windows Settings &gt; Apps &gt; Slipstream. It asks whether to delete your data; the default is to keep it</td>
 </tr>
 </tbody></table></div>
+<p><code>Slipstream-Portable-&lt;version&gt;.zip</code> is the same program without installing: unzip it to a short path and open <code>Slipstream.exe</code>. It adds
+no shortcuts, and uses the same data folder as an installed copy.</p>
 <p>The program is in <code>%LOCALAPPDATA%\Programs\Slipstream</code>. Your data is in <code>%LOCALAPPDATA%\Slipstream</code> (database, keys,
 logs; an optional <code>.env</code> there overrides settings). Saved API keys are encrypted for your Windows user (DPAPI).
 The installer is not code-signed, so SmartScreen may show &quot;Windows protected your PC&quot;: <strong>More info &gt; Run anyway</strong>.</p>
@@ -98,8 +100,15 @@ and a bundled Chromium (the browser tool uses Edge). PC control downloads Window
 <p>On a machine with <code>uv</code>, Node 20+ and Inno Setup 6 (<code>winget install JRSoftware.InnoSetup</code>):</p>
 <pre><code class="language-bat">powershell -ExecutionPolicy Bypass -File installer\build.ps1
 </code></pre>
-<p>The result is <code>installer\out\SlipstreamSetup-&lt;version&gt;.exe</code>. Inno Setup rather than MSIX: an MSIX must be signed to
+<p>The results are in <code>installer\out</code>: <code>Slipstream-Setup-&lt;version&gt;.exe</code>, <code>Slipstream-Portable-&lt;version&gt;.zip</code> and <code>SHA256SUMS.txt</code>. Only files
+git tracks go in. Inno Setup rather than MSIX: an MSIX must be signed to
 install at all, blocks writes beside the program and virtualises the startup registry key.</p>
+<h3 id="release-it">Release it</h3>
+<p><code>installer\verify.ps1 -Dir installer\out -Full</code> installs the build for real and checks starting, settings, voice, PC control, upgrading,
+uninstalling and the portable copy. It refuses to run on a PC that already has Slipstream or its data.</p>
+<p><code>.github/workflows/windows-release.yml</code> does the same on clean machines: push a branch named <code>release/...</code> to try it. To publish, set the
+version in <code>backend/app/desktop_app.py</code> and <code>web/package.json</code>, write <code>docs/releases/v&lt;version&gt;.md</code>, and push the tag <code>v&lt;version&gt;</code>. The
+release is published only if every test and check passes.</p>
 <h3 id="check-it-on-a-real-pc">Check it on a real PC</h3>
 <ol>
 <li>Install with Desktop shortcut on. Start menu and Desktop show <strong>Slipstream</strong>; the setup window opens, no terminal.</li>

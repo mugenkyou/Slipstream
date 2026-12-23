@@ -41,9 +41,9 @@ Slipstream is an alternative to ChatGPT Skydive for Windows (Skydive is macOS on
 
 ## Install
 
-**The desktop app:** run `SlipstreamSetup-<version>.exe`, then open **Slipstream** from Start or the Desktop. No Python,
-Git or terminal. Setup is a few screens inside the app. Build the installer with `installer\build.ps1`
-([docs/WINDOWS.md](docs/WINDOWS.md)).
+**The desktop app:** download `Slipstream-Setup-<version>.exe` from [Releases](https://github.com/mugenkyou/Slipstream/releases/latest),
+run it, then open **Slipstream** from Start or the Desktop. No Python, Git or terminal. Setup is a few screens inside the app.
+There is also a portable ZIP. Both can be built with `installer\build.ps1` ([docs/WINDOWS.md](docs/WINDOWS.md)).
 
 **Let your coding agent do it** (Claude Code, Codex, Cursor or any agent that can run commands). Paste this:
 
@@ -169,7 +169,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [computer interaction]
 | Linux | development only: the backend, web app and most tests; no desktop control |
 | macOS | not tested |
 
-You need Python 3.11+, Git, and Node.js 20+ for the web app. A model key is optional for plain commands.
+To run it from source you need Python 3.11+, Git, and Node.js 20+ for the web app. A model key is optional for plain commands.
 
 ## Troubleshooting
 

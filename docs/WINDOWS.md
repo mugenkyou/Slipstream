@@ -2,7 +2,7 @@
 
 ## The desktop app (installer)
 
-For using Slipstream: run `SlipstreamSetup-<version>.exe`. It needs Windows 10 (1809) or 11, 64-bit, and no Python, Git,
+For using Slipstream: run `Slipstream-Setup-<version>.exe` from [Releases](https://github.com/mugenkyou/Slipstream/releases/latest). It needs Windows 10 (1809) or 11, 64-bit, and no Python, Git,
 Node or administrator rights. A microphone is needed only for voice.
 
 | What | How |
@@ -15,6 +15,9 @@ Node or administrator rights. A microphone is needed only for voice.
 | Connect a phone | tick **Let my Android phone connect**, then scan the QR in Settings > Desktop and devices |
 | Upgrade or repair | run the newest installer; keys, memory and settings are kept |
 | Uninstall | Windows Settings > Apps > Slipstream. It asks whether to delete your data; the default is to keep it |
+
+`Slipstream-Portable-<version>.zip` is the same program without installing: unzip it to a short path and open `Slipstream.exe`. It adds
+no shortcuts, and uses the same data folder as an installed copy.
 
 The program is in `%LOCALAPPDATA%\Programs\Slipstream`. Your data is in `%LOCALAPPDATA%\Slipstream` (database, keys,
 logs; an optional `.env` there overrides settings). Saved API keys are encrypted for your Windows user (DPAPI).
@@ -34,8 +37,18 @@ On a machine with `uv`, Node 20+ and Inno Setup 6 (`winget install JRSoftware.In
 powershell -ExecutionPolicy Bypass -File installer\build.ps1
 ```
 
-The result is `installer\out\SlipstreamSetup-<version>.exe`. Inno Setup rather than MSIX: an MSIX must be signed to
+The results are in `installer\out`: `Slipstream-Setup-<version>.exe`, `Slipstream-Portable-<version>.zip` and `SHA256SUMS.txt`. Only files
+git tracks go in. Inno Setup rather than MSIX: an MSIX must be signed to
 install at all, blocks writes beside the program and virtualises the startup registry key.
+
+### Release it
+
+`installer\verify.ps1 -Dir installer\out -Full` installs the build for real and checks starting, settings, voice, PC control, upgrading,
+uninstalling and the portable copy. It refuses to run on a PC that already has Slipstream or its data.
+
+`.github/workflows/windows-release.yml` does the same on clean machines: push a branch named `release/...` to try it. To publish, set the
+version in `backend/app/desktop_app.py` and `web/package.json`, write `docs/releases/v<version>.md`, and push the tag `v<version>`. The
+release is published only if every test and check passes.
 
 ### Check it on a real PC
 
