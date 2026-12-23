@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Install | Slipstream</title>
-<meta name="description" content="Install Slipstream on Windows.">
+<meta name="description" content="Download Slipstream for Windows, or install it on Ubuntu.">
 <link rel="canonical" href="https://mugenkyou.github.io/Slipstream/install.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Slipstream">
 <meta property="og:title" content="Install | Slipstream">
-<meta property="og:description" content="Install Slipstream on Windows.">
+<meta property="og:description" content="Download Slipstream for Windows, or install it on Ubuntu.">
 <meta property="og:url" content="https://mugenkyou.github.io/Slipstream/install.html">
 <meta property="og:image" content="https://mugenkyou.github.io/Slipstream/og.png">
 <meta property="og:image:width" content="1200">
@@ -47,13 +47,16 @@
     <picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/mascot/done.png"><img src="assets/mascot/done.svg" alt="" width="110" height="110" loading="lazy"></picture>
     <h1>Your PC, by voice. Free.</h1>
     <p>Install Slipstream, choose a model if you want one, and start talking to your PC.</p>
-    <a class="btn hot" href="windows.html">Install free on Windows</a>
+    <a class="btn hot" href="https://github.com/mugenkyou/Slipstream/releases/download/v1.0.0/Slipstream-Setup-1.0.0.exe">Download for Windows</a>
   </header>
   <div class="installs">
-    <div class="card"><h3>Source ZIP</h3><a class="btn" href="https://github.com/mugenkyou/Slipstream/archive/refs/heads/main.zip">Download ZIP</a><p class="muted small">Unzip it, then run install.bat. Needs Python 3.11 or newer. This is the source, not a packaged installer, and the ZIP route is untested.</p></div>
-    <div class="card"><h3>Install from source</h3><pre><code id="cmd">git clone https://github.com/mugenkyou/Slipstream
+    <div class="card"><h3>Windows app</h3><a class="btn" href="https://github.com/mugenkyou/Slipstream/releases/download/v1.0.0/Slipstream-Setup-1.0.0.exe">Download for Windows (.exe)</a><p class="muted small">Version 1.0.0, 187 MB, 64-bit. No Python, Git or administrator rights needed. It is not code-signed yet, so Windows may warn you: choose More info, then Run anyway.</p><p class="muted small">Also: <a href="https://github.com/mugenkyou/Slipstream/releases/download/v1.0.0/Slipstream-Portable-1.0.0.zip">portable ZIP</a>, <a href="https://github.com/mugenkyou/Slipstream/releases/download/v1.0.0/SHA256SUMS.txt">checksums</a>, <a href="https://github.com/mugenkyou/Slipstream/releases/tag/v1.0.0">release notes</a>.</p></div>
+    <div class="card"><h3>Ubuntu (early)</h3><pre><code id="cmd-ubuntu">git clone https://github.com/mugenkyou/Slipstream
+cd Slipstream/ubuntu
+./scripts/install.sh --install-sys-deps</code></pre><button type="button" class="btn ghost copy" data-copy="cmd-ubuntu">Copy</button><p class="muted small">A separate app for GNOME, installed from source. Tested in Ubuntu 24.04 containers, not yet on a real desktop. <a href="https://github.com/mugenkyou/Slipstream/tree/main/ubuntu">Ubuntu guide</a></p></div>
+    <div class="card"><h3>Windows, from source</h3><pre><code id="cmd">git clone https://github.com/mugenkyou/Slipstream
 cd Slipstream
-.&#92;install.bat</code></pre><button type="button" class="btn ghost copy" data-copy="cmd">Copy</button><p class="muted small">Creates the environments and settings file, adds a Desktop icon and starts Slipstream. Needs Git.</p></div>
+.&#92;install.bat</code></pre><button type="button" class="btn ghost copy" data-copy="cmd">Copy</button><p class="muted small">Creates the environments and settings file, adds a Desktop icon and starts Slipstream. Needs Git and Python 3.11 or newer.</p></div>
     <div class="card"><h3>Ask your coding agent</h3><pre><code id="prompt">Clone https://github.com/mugenkyou/Slipstream and follow the section &quot;If you are a coding agent asked to install Slipstream&quot; in AGENTS.md. Never print keys.</code></pre><button type="button" class="btn ghost copy" data-copy="prompt">Copy</button><p class="muted small">Or read the <a href="windows.html">Windows guide</a> first.</p></div>
   </div>
   <p class="small">No key yet? App and window commands work without one.</p>

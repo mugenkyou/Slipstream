@@ -29,12 +29,6 @@
   <img src="docs/images/slipstream-on-your-devices.png" alt="The Slipstream app on a laptop and a pizza search on a phone, with app icons around them" width="100%">
 </p>
 
-<p align="center">
-  <a href="docs/media/slipstream-launch.mp4"><img src="docs/media/slipstream-launch-poster.jpg" alt="Watch the Slipstream launch video, with sound" width="100%"></a><br>
-  <a href="docs/media/slipstream-launch.mp4"><b>▶ Watch the video (41 seconds, with sound)</b></a><br>
-  <sub>Music: "Voxel Revolution" by Kevin MacLeod (incompetech.com), licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Edited for length.</sub>
-</p>
-
 ## Why Slipstream
 
 - **One sentence, several actions.** *"Hey Pilot, open YouTube, GitHub and Maps"* opens three windows and tiles them in about two seconds.
@@ -47,15 +41,23 @@ Slipstream is an alternative to ChatGPT Skydive for Windows (Skydive is macOS on
 
 ## Install
 
-**The desktop app:** download `Slipstream-Setup-<version>.exe` from [Releases](https://github.com/mugenkyou/Slipstream/releases/latest),
+**Windows app:** download `Slipstream-Setup-<version>.exe` from [Releases](https://github.com/mugenkyou/Slipstream/releases/latest),
 run it, then open **Slipstream** from Start or the Desktop. No Python, Git or terminal. Setup is a few screens inside the app.
 There is also a portable ZIP. Both can be built with `installer\build.ps1` ([docs/WINDOWS.md](docs/WINDOWS.md)).
+
+**Ubuntu (early):** a separate app for GNOME, in [`ubuntu/`](ubuntu/README.md). It has been tested in Ubuntu 24.04 containers, not yet on a real desktop.
+
+```bash
+git clone https://github.com/mugenkyou/Slipstream
+cd Slipstream/ubuntu
+./scripts/install.sh --install-sys-deps
+```
 
 **Let your coding agent do it** (Claude Code, Codex, Cursor or any agent that can run commands). Paste this:
 
 > Clone https://github.com/mugenkyou/Slipstream and follow the section "If you are a coding agent asked to install Slipstream" in AGENTS.md. Ask me for any key you need, never print keys, and tell me when Slipstream is running.
 
-**Or do it yourself** (Windows 10/11, Python 3.11+, Git):
+**Or run it from source** (Windows 10/11, Python 3.11+, Git):
 
 ```bat
 git clone https://github.com/mugenkyou/Slipstream
@@ -172,7 +174,8 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [computer interaction]
 | Windows 11 | main target, used in testing |
 | Windows 10 | expected to work, not tested for this release |
 | Android | optional companion, built from source |
-| Linux | development only: the backend, web app and most tests; no desktop control |
+| Ubuntu | early, separate app in [`ubuntu/`](ubuntu/README.md), installed from source; not yet tested on a real desktop |
+| Other Linux | development only: the backend, web app and most tests; no desktop control |
 | macOS | not tested |
 
 To run it from source you need Python 3.11+, Git, and Node.js 20+ for the web app. A model key is optional for plain commands.

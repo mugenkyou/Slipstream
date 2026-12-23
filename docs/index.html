@@ -20,7 +20,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Slipstream","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 10, Windows 11, Android (optional companion)","license":"https://opensource.org/licenses/MIT","url":"https://mugenkyou.github.io/Slipstream/","codeRepository":"https://github.com/mugenkyou/Slipstream","author":{"@type":"Person","name":"Sachin Patel"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Slipstream","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 10, Windows 11, Ubuntu (early), Android (optional companion)","license":"https://opensource.org/licenses/MIT","url":"https://mugenkyou.github.io/Slipstream/","codeRepository":"https://github.com/mugenkyou/Slipstream","author":{"@type":"Person","name":"Sachin Patel"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -47,7 +47,7 @@
   <h1>Say it. Your Windows PC does the work.</h1>
   <p class="lede">Free, open-source voice and text agent for Windows, with an optional Android companion. Open apps, arrange windows and control your workflow with simple instructions. Sensitive actions wait for your approval.</p>
   <div class="cta">
-    <a class="btn hot" href="#install">Install free on Windows</a>
+    <a class="btn hot" href="#install">Download for Windows</a>
     <a class="btn" href="android.html">Install on your Android phone</a>
     <a class="btn ghost" href="https://github.com/mugenkyou/Slipstream">View on GitHub</a>
   </div>
@@ -62,7 +62,7 @@
 <main id="main" class="frame">
 
 <section class="sec trust" aria-labelledby="trust-h">
-  <p class="muted" id="trust-h">Runs on Windows 10 and 11. Works with the services you choose.</p>
+  <p class="muted" id="trust-h">Runs on Windows 10 and 11, with an early Ubuntu version. Works with the services you choose.</p>
   <ul>
     <li>OpenAI</li><li>Claude on Amazon Bedrock</li><li>Ollama</li><li>OpenAI-compatible servers</li><li>Sarvam</li><li>Tavily</li><li>Gmail</li><li>Calendar (read-only)</li><li>Groww</li><li>Android</li>
   </ul>
@@ -180,7 +180,7 @@
       <caption class="skip">Slipstream compared with OpenAI Skydive</caption>
       <thead><tr><td></td><th scope="col"><img class="ico" src="assets/logos/slipstream.svg" alt="" width="18" height="18">Slipstream <span class="pill-free">Free</span><small>Open source</small></th><th scope="col">Skydive <small>In the ChatGPT app</small></th></tr></thead>
       <tbody>
-        <tr><th scope="row">Platform</th><td data-l="Slipstream">Windows 10 and 11</td><td data-l="Skydive">macOS first; Windows since 18 December 2026</td></tr>
+        <tr><th scope="row">Platform</th><td data-l="Slipstream">Windows 10 and 11; early Ubuntu version</td><td data-l="Skydive">macOS first; Windows since 18 December 2026</td></tr>
         <tr><th scope="row">Price</th><td data-l="Slipstream">Free. You pay your own model usage, if any</td><td data-l="Skydive">ChatGPT Pro (from $100 a month) or Business Premium. Plus and Business Standard: a free hour a week until 2 January 2027, with region limits</td></tr>
         <tr><th scope="row">Source available</th><td data-l="Slipstream"><span class="yes" aria-hidden="true">✓</span> Open, MIT license</td><td data-l="Skydive"><span class="no" aria-hidden="true">✕</span> Closed</td></tr>
         <tr><th scope="row">Local execution</th><td data-l="Slipstream">The agent, memory and app commands run on your PC; a local model is optional</td><td data-l="Skydive">Uses OpenAI’s hosted models</td></tr>
@@ -189,7 +189,7 @@
         <tr><th scope="row">Desktop control</th><td data-l="Slipstream">Opens and arranges apps; clicking inside apps is early</td><td data-l="Skydive">Yes</td></tr>
         <tr><th scope="row">Mobile companion</th><td data-l="Slipstream">Android, optional and early</td><td data-l="Skydive">Not stated</td></tr>
         <tr><th scope="row">Safety and approvals</th><td data-l="Slipstream">Sends, purchases and deletions wait for your tap; some chat-app Send buttons are not caught</td><td data-l="Skydive">Reported to pause for review before actions such as sending or deleting</td></tr>
-        <tr><th scope="row">Installation</th><td data-l="Slipstream">Run an installer script; needs Python 3.11+</td><td data-l="Skydive">Part of the ChatGPT desktop app</td></tr>
+        <tr><th scope="row">Installation</th><td data-l="Slipstream">Windows installer; no Python needed</td><td data-l="Skydive">Part of the ChatGPT desktop app</td></tr>
       </tbody>
     </table>
   </div>
@@ -233,7 +233,7 @@
     </header>
     <div>
       <details id="q-free" open><summary>Is Slipstream free?</summary><p>Yes. It is MIT licensed. You pay only for a hosted model or service if you connect one.</p></details>
-      <details id="q-os"><summary>Does Slipstream work on Windows 10 and 11?</summary><p>Yes, both; Windows 11 is the main one. There is no Mac or Linux desktop app.</p></details>
+      <details id="q-os"><summary>Does Slipstream work on Windows 10 and 11?</summary><p>Windows 11 is the main one. Windows 10 (version 1809 or later) should work but is not tested. There is an early <a href="https://github.com/mugenkyou/Slipstream/tree/main/ubuntu">Ubuntu version</a> and no Mac app.</p></details>
       <details id="q-key"><summary>Do I need an API key?</summary><p>Not for app and window commands. Open-ended requests, research and memory questions need a language model.</p></details>
       <details id="q-logins"><summary>Does Slipstream use my existing application logins?</summary><p>Yes. It works with the apps and sites on your PC, where you are already signed in.</p></details>
       <details id="q-offline"><summary>Does Slipstream work without the internet?</summary><p>Partly. App and window commands, the English wake phrase and a local Ollama model run on your PC. Websites, hosted models and online services need the internet. We have not tested a fully offline setup.</p></details>
@@ -241,10 +241,10 @@
       <details id="q-android"><summary>Can Slipstream work with Android?</summary><p>Yes, with the optional companion app. You build it yourself for now. It has been tested on an emulator, not yet on a real phone.</p></details>
       <details id="q-approve"><summary>Does it ask before sending messages or making purchases?</summary><p>Yes. Silence means no. One gap: it does not yet notice every Send button inside chat apps.</p></details>
       <details id="q-models"><summary>Which AI models can I use?</summary><p>OpenAI, Claude on Amazon Bedrock, Ollama, or any OpenAI-compatible server with tool calling.</p></details>
-      <details id="q-memory"><summary>Where is my memory stored?</summary><p>On your PC, in a SQLite database under backend/data. Keys you add are saved in backend/data or your .env file. The browser agent library sends anonymous usage data unless you set ANONYMIZED_TELEMETRY=false.</p></details>
+      <details id="q-memory"><summary>Where is my memory stored?</summary><p>On your PC, in a SQLite database: in %LOCALAPPDATA%\Slipstream for the installed app, or backend/data if you run from source. Keys you add are saved there too, encrypted for your Windows account. The browser agent library sends anonymous usage data unless you set ANONYMIZED_TELEMETRY=false.</p></details>
       <details id="q-stop"><summary>Can I stop an action?</summary><p>Yes: the Stop button, Esc twice, “Hey Slipstream, stop” with voice on, or move the mouse before it clicks.</p></details>
       <details id="q-oss"><summary>Is Slipstream open source?</summary><p>Yes. The code is on <a href="https://github.com/mugenkyou/Slipstream">GitHub</a>.</p></details>
-      <details id="q-install"><summary>How do I install Slipstream?</summary><p>On Windows, clone the repository and run install.bat. The <a href="#install">install section</a> has the commands.</p></details>
+      <details id="q-install"><summary>How do I install Slipstream?</summary><p>On Windows, download the installer and open it. The <a href="#install">install section</a> has the download and the Ubuntu commands.</p></details>
     </div>
   </div>
 </section>
@@ -273,13 +273,16 @@
     <picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/mascot/done.png"><img src="assets/mascot/done.svg" alt="" width="110" height="110" loading="lazy"></picture>
     <h2>Your PC, by voice. Free.</h2>
     <p>Install Slipstream, choose a model if you want one, and start talking to your PC.</p>
-    <a class="btn hot" href="windows.html">Install free on Windows</a>
+    <a class="btn hot" href="https://github.com/mugenkyou/Slipstream/releases/download/v1.0.0/Slipstream-Setup-1.0.0.exe">Download for Windows</a>
   </header>
   <div class="installs">
-    <div class="card"><h3>Source ZIP</h3><a class="btn" href="https://github.com/mugenkyou/Slipstream/archive/refs/heads/main.zip">Download ZIP</a><p class="muted small">Unzip it, then run install.bat. Needs Python 3.11 or newer. This is the source, not a packaged installer, and the ZIP route is untested.</p></div>
-    <div class="card"><h3>Install from source</h3><pre><code id="cmd">git clone https://github.com/mugenkyou/Slipstream
+    <div class="card"><h3>Windows app</h3><a class="btn" href="https://github.com/mugenkyou/Slipstream/releases/download/v1.0.0/Slipstream-Setup-1.0.0.exe">Download for Windows (.exe)</a><p class="muted small">Version 1.0.0, 187 MB, 64-bit. No Python, Git or administrator rights needed. It is not code-signed yet, so Windows may warn you: choose More info, then Run anyway.</p><p class="muted small">Also: <a href="https://github.com/mugenkyou/Slipstream/releases/download/v1.0.0/Slipstream-Portable-1.0.0.zip">portable ZIP</a>, <a href="https://github.com/mugenkyou/Slipstream/releases/download/v1.0.0/SHA256SUMS.txt">checksums</a>, <a href="https://github.com/mugenkyou/Slipstream/releases/tag/v1.0.0">release notes</a>.</p></div>
+    <div class="card"><h3>Ubuntu (early)</h3><pre><code id="cmd-ubuntu">git clone https://github.com/mugenkyou/Slipstream
+cd Slipstream/ubuntu
+./scripts/install.sh --install-sys-deps</code></pre><button type="button" class="btn ghost copy" data-copy="cmd-ubuntu">Copy</button><p class="muted small">A separate app for GNOME, installed from source. Tested in Ubuntu 24.04 containers, not yet on a real desktop. <a href="https://github.com/mugenkyou/Slipstream/tree/main/ubuntu">Ubuntu guide</a></p></div>
+    <div class="card"><h3>Windows, from source</h3><pre><code id="cmd">git clone https://github.com/mugenkyou/Slipstream
 cd Slipstream
-.&#92;install.bat</code></pre><button type="button" class="btn ghost copy" data-copy="cmd">Copy</button><p class="muted small">Creates the environments and settings file, adds a Desktop icon and starts Slipstream. Needs Git.</p></div>
+.&#92;install.bat</code></pre><button type="button" class="btn ghost copy" data-copy="cmd">Copy</button><p class="muted small">Creates the environments and settings file, adds a Desktop icon and starts Slipstream. Needs Git and Python 3.11 or newer.</p></div>
     <div class="card"><h3>Ask your coding agent</h3><pre><code id="prompt">Clone https://github.com/mugenkyou/Slipstream and follow the section &quot;If you are a coding agent asked to install Slipstream&quot; in AGENTS.md. Never print keys.</code></pre><button type="button" class="btn ghost copy" data-copy="prompt">Copy</button><p class="muted small">Or read the <a href="windows.html">Windows guide</a> first.</p></div>
   </div>
   <p class="small">No key yet? App and window commands work without one.</p>

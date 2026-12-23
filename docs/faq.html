@@ -52,7 +52,7 @@
     </header>
     <div>
       <details id="q-free" open><summary>Is Slipstream free?</summary><p>Yes. It is MIT licensed. You pay only for a hosted model or service if you connect one.</p></details>
-      <details id="q-os"><summary>Does Slipstream work on Windows 10 and 11?</summary><p>Yes, both; Windows 11 is the main one. There is no Mac or Linux desktop app.</p></details>
+      <details id="q-os"><summary>Does Slipstream work on Windows 10 and 11?</summary><p>Windows 11 is the main one. Windows 10 (version 1809 or later) should work but is not tested. There is an early <a href="https://github.com/mugenkyou/Slipstream/tree/main/ubuntu">Ubuntu version</a> and no Mac app.</p></details>
       <details id="q-key"><summary>Do I need an API key?</summary><p>Not for app and window commands. Open-ended requests, research and memory questions need a language model.</p></details>
       <details id="q-logins"><summary>Does Slipstream use my existing application logins?</summary><p>Yes. It works with the apps and sites on your PC, where you are already signed in.</p></details>
       <details id="q-offline"><summary>Does Slipstream work without the internet?</summary><p>Partly. App and window commands, the English wake phrase and a local Ollama model run on your PC. Websites, hosted models and online services need the internet. We have not tested a fully offline setup.</p></details>
@@ -60,10 +60,10 @@
       <details id="q-android"><summary>Can Slipstream work with Android?</summary><p>Yes, with the optional companion app. You build it yourself for now. It has been tested on an emulator, not yet on a real phone.</p></details>
       <details id="q-approve"><summary>Does it ask before sending messages or making purchases?</summary><p>Yes. Silence means no. One gap: it does not yet notice every Send button inside chat apps.</p></details>
       <details id="q-models"><summary>Which AI models can I use?</summary><p>OpenAI, Claude on Amazon Bedrock, Ollama, or any OpenAI-compatible server with tool calling.</p></details>
-      <details id="q-memory"><summary>Where is my memory stored?</summary><p>On your PC, in a SQLite database under backend/data. Keys you add are saved in backend/data or your .env file. The browser agent library sends anonymous usage data unless you set ANONYMIZED_TELEMETRY=false.</p></details>
+      <details id="q-memory"><summary>Where is my memory stored?</summary><p>On your PC, in a SQLite database: in %LOCALAPPDATA%\Slipstream for the installed app, or backend/data if you run from source. Keys you add are saved there too, encrypted for your Windows account. The browser agent library sends anonymous usage data unless you set ANONYMIZED_TELEMETRY=false.</p></details>
       <details id="q-stop"><summary>Can I stop an action?</summary><p>Yes: the Stop button, Esc twice, “Hey Slipstream, stop” with voice on, or move the mouse before it clicks.</p></details>
       <details id="q-oss"><summary>Is Slipstream open source?</summary><p>Yes. The code is on <a href="https://github.com/mugenkyou/Slipstream">GitHub</a>.</p></details>
-      <details id="q-install"><summary>How do I install Slipstream?</summary><p>On Windows, clone the repository and run install.bat. The <a href="install.html">install section</a> has the commands.</p></details>
+      <details id="q-install"><summary>How do I install Slipstream?</summary><p>On Windows, download the installer and open it. The <a href="install.html">install section</a> has the download and the Ubuntu commands.</p></details>
     </div>
   </div>
 </section>

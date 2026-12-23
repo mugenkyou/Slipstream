@@ -33,7 +33,7 @@ SECTIONS = {
     "compare": ("Compare", "Slipstream compared with OpenAI Skydive.", "compare"),
     "faq": ("FAQ", "Questions about Slipstream, answered.", "faq"),
     "android": ("Android companion", "The optional Android companion to Slipstream for Windows.", "android"),
-    "install": ("Install", "Install Slipstream on Windows.", "install"),
+    "install": ("Install", "Download Slipstream for Windows, or install it on Ubuntu.", "install"),
 }
 # page: (title, description, Markdown source relative to the repository root)
 MARKDOWN = {

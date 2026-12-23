@@ -1,6 +1,6 @@
 # Slipstream
 
-> Open-source (MIT) voice and text agent for Windows 10/11, with an optional Android companion, by Sachin Patel.
+> Open-source (MIT) voice and text agent for Windows 10/11, with an early Ubuntu version and an optional Android companion, by Sachin Patel.
 
 - App and window commands work with no API key; open-ended requests need a language model you choose.
 - Sends, purchases and deletions wait for the user's approval.
@@ -8,5 +8,7 @@
 
 ## Links
 - Source: https://github.com/mugenkyou/Slipstream
+- Windows download: https://github.com/mugenkyou/Slipstream/releases/latest
+- Ubuntu version: https://github.com/mugenkyou/Slipstream/tree/main/ubuntu
 - Windows guide: https://mugenkyou.github.io/Slipstream/windows.html
 - Architecture: https://mugenkyou.github.io/Slipstream/architecture.html

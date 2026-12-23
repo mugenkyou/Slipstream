@@ -28,7 +28,7 @@ No. With no keys, app and window commands still work. Keys add the thinking and 
 Slipstream runs locally. Keys are saved only on your computer. Anything that sends a message or moves money waits for your explicit Yes, and silence cancels it.
 
 ## How do I install it?
-Windows 10 or 11 with Python 3.11 or newer: clone the repository and run `install.bat`. A coding agent such as Claude Code can do it for you by following the "If you are a coding agent asked to install Slipstream" section in AGENTS.md.
+On Windows, download `Slipstream-Setup-<version>.exe` from [Releases](https://github.com/mugenkyou/Slipstream/releases/latest) and open it; nothing else is needed. To run it from source instead (Python 3.11 or newer), clone the repository and run `install.bat`. On Ubuntu, follow the [Ubuntu guide](../ubuntu/README.md). A coding agent such as Claude Code can do it for you by following the "If you are a coding agent asked to install Slipstream" section in AGENTS.md.
 
 ## Which languages does it understand?
 English, Hindi and Telugu, including mixed sentences, when a Sarvam key is set.
