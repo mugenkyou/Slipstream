@@ -1,7 +1,7 @@
 """Speech to text on this PC: one recording in, the words out. Moonshine by default, Whisper as the alternative.
 
-The engine is chosen in Settings > Voice and audio (`stt_engine`). If it cannot load, the other one is used and the reason is
-reported: `Recognizer.engine` always names the engine that really runs. Neither gives a calibrated confidence, so none is
+The engine is chosen in Settings > Voice and audio (`stt_engine`). If it cannot load, the other one is used when it is installed
+and the user allows it (`stt_fallback`), and the reason is reported; nothing is downloaded here and nothing goes to the cloud: `Recognizer.engine` always names the engine that really runs. Neither gives a calibrated confidence, so none is
 invented: `Heard.unsure` is a reason only when the recording or the text itself shows that something went wrong."""
 from __future__ import annotations
 
@@ -88,9 +88,14 @@ def _moonshine():
 
 
 def _whisper():
-    from faster_whisper import WhisperModel
+    import models
     size = os.getenv("VOICE_STT_MODEL", "base.en" if LANGUAGE == "en" else "small")
-    model = WhisperModel(size, device="cpu", compute_type="int8")
+    # only what is already here: install.py is the one place that downloads
+    folder = models.speech_engines.model_folder(WHISPER)
+    if size == "base.en" and not folder:
+        raise RuntimeError(models.NOT_INSTALLED.format("Whisper"))
+    from faster_whisper import WhisperModel
+    model = WhisperModel(str(folder) if size == "base.en" else size, device="cpu", compute_type="int8", local_files_only=True)
 
     def run(audio, name: str) -> str:                        # the nickname is not given as a hint: that can put it where it was not said
         segments, _ = model.transcribe(audio, language=LANGUAGE, beam_size=5, vad_filter=True, condition_on_previous_text=False)
@@ -102,11 +107,12 @@ ENGINES = {MOONSHINE: _moonshine, WHISPER: _whisper}
 
 
 class Recognizer:
-    def __init__(self, wanted: str = MOONSHINE) -> None:
-        """Loads `wanted`, or the other engine when it cannot. Raises RuntimeError when neither loads."""
+    def __init__(self, wanted: str = MOONSHINE, fallback: bool = True) -> None:
+        """Loads `wanted`, or with `fallback` the other engine when it cannot. Raises RuntimeError when none loads."""
         self.wanted = wanted = wanted if wanted in ENGINES else MOONSHINE
+        self.fallback = fallback
         failed = {}
-        for name in (wanted, *(e for e in ENGINES if e != wanted)):
+        for name in (wanted, *(e for e in ENGINES if fallback and e != wanted)):
             try:
                 self._run, self.model = ENGINES[name]()
             except Exception as e:  # noqa: BLE001 - a missing package, a failed download, a bad file: say which and try the other
@@ -126,5 +132,7 @@ class Recognizer:
         return Heard(text, doubt(audio, text))
 
 
-if __name__ == "__main__":        # install.ps1: download the model now instead of at the first sentence
-    Recognizer()
+if __name__ == "__main__":        # install.py's test: python stt.py --engine moonshine recording.flac
+    import sys
+    hear = Recognizer(sys.argv[2], fallback=False)
+    print(hear(sys.argv[3]).text)

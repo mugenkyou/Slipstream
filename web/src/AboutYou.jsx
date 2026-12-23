@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { api } from "./api.js";
+import { NATIVE, api } from "./api.js";
 import { savePrefs, usePrefs } from "./theme.js";
 
 export const FIELDS = [
   { key: "name", label: "Your name", placeholder: "Sachin Patel" },
   { key: "call_me", label: "What should I call you?", placeholder: "Sachin" },
+  { key: "pronouns", label: "Your pronouns (optional)", placeholder: "she/her, he/him, they/them", extra: true },
   { key: "city", label: "Your city (optional)", placeholder: "Hyderabad", hint: "Only used when you ask for places nearby. Never detected, only what you type." },
   { key: "work", label: "What you do (optional)", placeholder: "Building AI agents" },
   { key: "about", label: "Anything else I should know (optional)", placeholder: "I like short answers.", long: true },
@@ -86,6 +87,44 @@ export function Avatar({ big }) {
   const size = big ? " big" : "";
   return src ? <img className={"avatar face" + size} src={src} onError={() => setBroken(src)} alt="" />
     : <span className={"avatar" + size} aria-hidden="true">{name ? name[0].toUpperCase() : "·"}</span>;
+}
+
+// A centre-cropped 256 px JPEG: small enough to store, and nothing but pixels survives (no EXIF).
+async function shrink(file) {
+  const img = await createImageBitmap(file);
+  const side = Math.min(img.width, img.height);
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 256;
+  canvas.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
+  return canvas.toDataURL("image/jpeg", 0.86);
+}
+
+export function AvatarPicker() {
+  const [prefs] = usePrefs();
+  const [error, setError] = useState("");
+  const save = async (values) => {
+    setError("");
+    try { await savePrefs(values); } catch (e) { setError(e.message); }
+  };
+  const upload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    let picture;
+    try { picture = await shrink(file); } catch { setError("That file isn't an image I can read."); return; }
+    await save({ avatar_image: picture });
+  };
+  return (
+    <>
+      <div className="memrow">
+        {/* the Android WebView has no file chooser yet, so no dead button there */}
+        {!NATIVE && <label className="chip filebtn">Upload a picture<input type="file" accept="image/png,image/jpeg,image/webp" onChange={upload} /></label>}
+        <button type="button" className="chip" onClick={() => save({ avatar_seed: newSeed(), avatar_image: "" })}>New generated face</button>
+        {prefs.avatar_image && <button type="button" className="chip" onClick={() => save({ avatar_image: "" })}>Remove upload</button>}
+      </div>
+      {error && <p className="err" role="alert">{error}</p>}
+    </>
+  );
 }
 
 // The profile lives at the bottom of the left side: the picture with your name. It opens the Profile page.

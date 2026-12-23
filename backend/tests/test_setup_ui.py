@@ -1,0 +1,317 @@
+"""First-run setup, the phone's setup, speech engines, devices and privacy in the built web app, against a real throwaway backend.
+Set UI_SHOTS=folder to keep pictures of the screens."""
+import os
+import re
+from pathlib import Path
+
+import pytest
+from test_web_ui import browser, card, page, pytestmark, server  # noqa: F401 - fixtures
+
+
+def shot(pg, name):
+    if os.getenv("UI_SHOTS"):
+        pg.screenshot(path=str(Path(os.environ["UI_SHOTS"]) / f"{name}.png"))
+
+
+def url(server, extra=""):
+    import bench
+    return f"http://127.0.0.1:{server.port}/app2/?token={bench.TOKEN}{extra}"
+
+
+def got(server, path):
+    return server.call("GET", path)[1]
+
+
+def engine(name, state="not_installed", **more):
+    return {"id": name.lower(), "name": name, "model": "m", "by": "b", "licence": "MIT", "languages": ["English"], "note": "", "size_mb": 100, "state": state,
+            "problem": "", "verified": 0, "shared": False, "partial": False, "runtime": False, **more}
+
+
+def engines(*rows, job=None, **more):
+    idle = {"engine": "", "action": "", "running": False, "cancelled": False, "error": "", "stage": "", "text": "", "done": 0, "total": 0}
+    return {"engines": list(rows), "job": {**idle, **(job or {})}, "selected": "moonshine", "fallback": True, "effective": "", "using": None,
+            "runtime_mb": 400, "free_mb": 90000, **more}
+
+
+SHELL = {"shell": True, "onboarded": False, "version": "1", "llm": [], "voice": False, "pc_control": "off", "lan": False, "lan_wanted": False,
+         "autostart": {"supported": True, "enabled": False, "blocked": False}, "data_dir": "x"}
+
+
+@pytest.fixture
+def setup(server, browser):
+    """The Windows app's first launch: only the app's own state is a stand-in."""
+    server.call("PUT", "/api/v1/ui", {"onboarded": False, "setup_step": ""})
+    server.call("PUT", "/api/v1/profile", {"name": "", "call_me": "", "pronouns": ""})
+    state = dict(SHELL)
+    pg = browser.new_page(viewport={"width": 1280, "height": 860})
+    errors = []
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+
+    def desktop(route):
+        if route.request.method == "PUT":
+            state.update(route.request.post_data_json)
+        route.fulfill(json=state)
+    pg.route("**/api/v1/desktop", desktop)
+    pg.state = state
+    pg.goto(url(server))
+    pg.get_by_role("heading", name="Welcome to Slipstream").wait_for()
+    yield pg
+    pg.close()
+    assert not errors, errors
+
+
+def forward(pg, heading):
+    pg.get_by_role("button", name=re.compile("^(Get Started|Continue)$")).click()
+    pg.get_by_role("heading", name=heading).wait_for()
+
+
+def test_setup_from_start_to_finish_saves_the_profile_and_is_not_shown_again(server, setup):
+    pg = setup
+    shot(pg, "1-welcome")
+    forward(pg, "Nice to meet you")
+    pg.get_by_label("Your name").fill("Ada")
+    pg.get_by_label("Gender (optional)").select_option("undisclosed")
+    shot(pg, "2-profile")
+    forward(pg, "Talk to Slipstream")
+    pg.get_by_role("article", name="Moonshine").wait_for()
+    shot(pg, "3-voice")
+    forward(pg, "Connect the thinking part")
+    shot(pg, "4-ai")
+    forward(pg, "Permissions")
+    pg.get_by_text("Controlling apps").wait_for()
+    shot(pg, "5-permissions")
+    forward(pg, "Slipstream is ready")
+    pg.get_by_text("Slipstream calls you Ada.").wait_for()
+    pg.get_by_text("Not connected").first.wait_for()                       # no AI service here, and it says so
+    shot(pg, "6-ready")
+    pg.get_by_role("button", name="Open Slipstream").click()
+    pg.get_by_role("dialog").wait_for(state="detached")
+    pg.wait_for_timeout(300)
+    assert pg.state["onboarded"] is True and got(server, "/api/v1/profile")["name"] == "Ada"
+    assert got(server, "/api/v1/ui")["gender"] == "undisclosed"
+    pg.reload()
+    pg.get_by_label("Message").wait_for()
+    pg.wait_for_timeout(800)
+    assert not pg.get_by_role("dialog").count()
+
+
+def test_closing_half_way_comes_back_to_the_same_step_and_back_works(server, setup):
+    forward(setup, "Nice to meet you")
+    forward(setup, "Talk to Slipstream")
+    setup.reload()
+    setup.get_by_role("heading", name="Talk to Slipstream").wait_for()
+    setup.get_by_role("button", name="Back").click()
+    setup.get_by_role("heading", name="Nice to meet you").wait_for()
+
+
+def test_a_step_saved_by_the_earlier_version_opens_its_new_place(server, setup):
+    server.call("PUT", "/api/v1/ui", {"setup_step": "privacy"})
+    setup.reload()
+    setup.get_by_role("heading", name="Permissions").wait_for()
+
+
+def test_skipping_ends_setup_and_settings_opens_it_again(server, setup):
+    setup.get_by_role("button", name="Skip setup").click()
+    setup.get_by_role("dialog").wait_for(state="detached")
+    setup.evaluate("location.hash = 'settings/about'")
+    setup.get_by_role("button", name="Run setup again").click()
+    setup.get_by_role("heading", name="Welcome to Slipstream").wait_for()
+
+
+def test_someone_already_set_up_is_not_asked(server, page):
+    page.route("**/api/v1/desktop", lambda r: r.fulfill(json={**SHELL, "onboarded": True}))
+    page.reload()
+    page.get_by_label("Message").wait_for()
+    page.wait_for_timeout(600)
+    assert not page.get_by_role("dialog").count()
+
+
+def test_engine_cards_follow_the_real_state_of_the_installer(server, page):
+    now, posts = {"v": engines(engine("Moonshine"), engine("Whisper"))}, []
+    page.route("**/api/v1/speech/engines", lambda r: r.fulfill(json=now["v"]))
+    page.route("**/api/v1/speech/engines/**", lambda r: (posts.append((r.request.url.split("engines/")[1], r.request.post_data)), r.fulfill(status=202, json={"ok": True})))
+    page.evaluate("location.hash = 'settings/voice'")
+    one = page.get_by_role("article", name="Moonshine")
+    one.get_by_text("Not installed").wait_for()
+    one.get_by_role("button", name="Install", exact=True).click()
+    now["v"] = engines(engine("Moonshine"), engine("Whisper"), job={"engine": "moonshine", "action": "install", "running": True, "stage": "model", "text": "Downloading", "done": 50e6, "total": 200e6})
+    one.get_by_text("Downloading: 50 MB of 200 MB").wait_for()
+    assert one.get_by_role("progressbar").get_attribute("aria-valuenow") == "50000000"
+    assert page.get_by_role("article", name="Whisper").get_by_role("button", name="Install").is_disabled()       # one at a time
+    shot(page, "engine-installing")
+    one.get_by_role("button", name="Cancel").click()
+    now["v"] = engines(engine("Moonshine", partial=True), engine("Whisper"), job={"engine": "moonshine", "action": "install", "cancelled": True})
+    one.get_by_role("button", name="Continue installing").wait_for()
+    now["v"] = engines(engine("Moonshine", "broken", problem="a file is damaged"), engine("Whisper"), job={"engine": "moonshine", "action": "install", "error": "a file is damaged"})
+    one.get_by_role("alert").filter(has_text="a file is damaged").wait_for()
+    one.get_by_role("button", name="Retry").wait_for()
+    one.get_by_role("button", name="Repair").click()
+    now["v"] = engines(engine("Moonshine", "installed"), engine("Whisper", "installed"), effective="moonshine")
+    one.get_by_role("button", name="Uninstall").click()
+    one.get_by_role("button", name="Whisper, on this PC").click()           # the engine in use: say what replaces it
+    page.wait_for_timeout(200)
+    assert [p[0] for p in posts] == ["moonshine/install", "cancel", "moonshine/repair", "moonshine/uninstall"]
+    assert '"then":"whisper"' in posts[-1][1]
+
+
+def test_an_active_fallback_is_said(server, page):
+    state = engines(engine("Moonshine", "installed"), engine("Whisper", "installed"), effective="moonshine", using={"engine": "whisper", "model": "m", "note": "It would not load."})
+    page.route("**/api/v1/speech/engines", lambda r: r.fulfill(json=state))
+    page.evaluate("location.hash = 'settings/voice'")
+    page.get_by_role("alert").filter(has_text="Fallback is active").wait_for()
+
+
+def test_the_sidebar_reaches_every_page_and_stop_all_stays_in_view(server, page):
+    for name, hash_ in (("Chats", "chats"), ("Automations", "automations"), ("Devices", "devices"), ("Insights", "insights"), ("Settings", "settings")):
+        page.get_by_role("button", name=name, exact=True).first.click()
+        page.wait_for_function("h => location.hash.slice(1) === h", arg=hash_)
+        shot(page, f"page-{hash_}")
+    page.set_viewport_size({"width": 1024, "height": 520})
+    assert page.get_by_role("button", name="Stop all").evaluate("e => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; }")
+
+
+@pytest.mark.parametrize("width,height", [(390, 844), (1280, 800)])
+def test_the_new_pages_do_not_scroll_sideways(server, page, width, height):
+    page.set_viewport_size({"width": width, "height": height})
+    for name in ("chats", "automations", "devices", "profile", "settings/voice", "settings/assistant", "settings/privacy"):
+        page.evaluate("h => location.hash = h", name)
+        page.wait_for_timeout(500)
+        shot(page, f"{width}-{name.replace('/', '-')}")
+        assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 1, name
+        assert page.evaluate("(() => { const m = document.querySelector('main.scroll'); return m.scrollWidth - m.clientWidth; })()") <= 1, name
+
+
+def test_settings_picked_here_are_still_there_after_a_reload(server, page):
+    page.evaluate("location.hash = 'settings/assistant'")
+    page.get_by_label("Response style").select_option("short")
+    page.get_by_label("Listen for the wake phrase").uncheck()
+    page.wait_for_timeout(400)
+    page.reload()
+    page.wait_for_function("document.querySelector('#pick-reply_style')?.value === 'short'")
+    assert not page.get_by_label("Listen for the wake phrase").is_checked()
+    assert got(server, "/api/v1/voice/wake")["hands_free"] is False
+    server.call("PUT", "/api/v1/ui", {"reply_style": "balanced", "wake_enabled": True})
+
+
+def test_privacy_shows_what_was_decided_and_a_blocked_microphone(server, page):
+    approval = card(server, "Send “hello” to Mira?")
+    server.call("POST", f"/api/v1/approvals/{approval}/decision", {"approved": False})
+    page.route("**/api/v1/desktop/permissions", lambda r: r.fulfill(json={"permissions": [
+        {"id": "microphone", "name": "Microphone", "state": "blocked", "why": "To hear you.", "asked_by": "Windows", "can_open": True}]}))
+    page.evaluate("location.hash = 'settings/privacy'")
+    page.get_by_text("Blocked in Windows").wait_for()
+    page.get_by_role("button", name="Open Windows settings").wait_for()
+    page.get_by_text("Send “hello” to Mira?").wait_for()
+    page.get_by_text("You said no").first.wait_for()
+
+
+def test_a_paired_phone_can_be_disconnected_and_the_main_code_cannot(server, page):
+    """The screen's side; that access really ends is in test_pairing.py."""
+    row = {"ip": "192.168.1.7", "first_seen": 1.0, "last_seen": 2.0, "requests": 3, "active": False, "you": False}
+    rows, posts = [{**row, "id": "c_a", "label": "Pixel", "access": "own"}, {**row, "id": "c_b", "label": "Old laptop", "access": "main"}], []
+
+    def cut(route):
+        posts.append(route.request.url.rsplit("/api/v1/", 1)[1])
+        rows[0]["access"] = "ended"
+        route.fulfill(json={"clients": rows})
+    page.route("**/api/v1/clients", lambda r: r.fulfill(json={"clients": rows, "token_set": True, "owner": True}))
+    page.route("**/api/v1/clients/*/disconnect", cut)
+    page.evaluate("location.hash = 'devices'")
+    page.get_by_role("button", name="Disconnect Pixel").click()
+    assert posts == [] and not page.get_by_role("button", name="Disconnect Old laptop").count()
+    page.get_by_role("button", name="Yes, disconnect").click()
+    page.locator(".devrow").filter(has_text="· disconnected").wait_for()
+    assert posts == ["clients/c_a/disconnect"]
+
+
+PHONE = """(() => { window.asked = []; window.allowed = %s;
+  window.SlipstreamNative = { status: () => JSON.stringify({hands: false, notifications: false}), permissions: () => JSON.stringify(window.allowed),
+    askPermission: (id) => { window.asked.push(id); window.allowed[id] = window.answer || 'granted'; }, openAppSettings: () => window.asked.push('settings'),
+    openAccessibility() {}, openNotificationAccess() {}, syncNow() {}, openSettings() {}, bubbleState: () => '{}',
+    startListening() {}, stopListening: () => window.__native.transcript(JSON.stringify({text: 'open YouTube', model: 'test'})) }; })()"""
+
+
+@pytest.fixture
+def phone(server, browser):
+    server.call("PUT", "/api/v1/ui", {"onboarded": True, "setup_step": ""})          # the computer finished its own setup long ago
+    pages = []
+
+    def opened(allowed="{microphone: 'ask', notifications: 'ask'}", known=False):
+        ctx = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+        if known:
+            ctx.add_init_script("localStorage.getItem('slipstream.client') || localStorage.setItem('slipstream.client', 'old1')")
+        ctx.add_init_script(PHONE % allowed)
+        pg = ctx.new_page()
+        pg.goto(url(server, "&native=1"))
+        pages.append(ctx)
+        return pg
+    yield opened
+    for ctx in pages:
+        ctx.close()
+
+
+def test_a_new_phone_is_guided_to_its_first_spoken_request(phone):
+    pg = phone()
+    pg.get_by_role("heading", name="Welcome to Slipstream").wait_for()
+    shot(pg, "phone-1")
+    pg.get_by_role("button", name="Get Started").click()
+    pg.get_by_role("button", name="Continue").click()
+    pg.get_by_role("heading", name="What this phone allows").wait_for()
+    assert pg.evaluate("asked") == []                                     # nothing is asked before the user presses Allow
+    shot(pg, "phone-2")
+    pg.get_by_role("button", name="Allow", exact=True).first.click()
+    pg.get_by_text("Allowed", exact=True).wait_for()
+    assert pg.evaluate("asked") == ["microphone"]
+    pg.reload()                                                            # closed half way
+    pg.get_by_role("heading", name="What this phone allows").wait_for()
+    pg.get_by_role("button", name="Continue").click()
+    pg.get_by_role("button", name="Test speech recognition").click()
+    pg.get_by_role("button", name="Done speaking").click()
+    pg.get_by_role("button", name="Do it: “open YouTube”").wait_for()
+    shot(pg, "phone-3")
+    pg.get_by_role("button", name="Do it: “open YouTube”").click()
+    pg.get_by_role("dialog").wait_for(state="detached")
+    pg.get_by_text("open YouTube").first.wait_for()
+    pg.reload()
+    pg.get_by_label("Message").wait_for()
+    pg.wait_for_timeout(600)
+    assert not pg.get_by_role("dialog").count()
+
+
+def test_a_refused_permission_says_how_to_undo_it(phone):
+    pg = phone("{microphone: 'blocked', notifications: 'granted'}")
+    pg.get_by_role("button", name="Get Started").click()
+    pg.get_by_role("button", name="Continue").click()
+    pg.get_by_text("Android won’t ask again").wait_for()
+    pg.get_by_role("button", name="Open settings").click()
+    assert pg.evaluate("asked") == ["settings"]
+
+
+@pytest.mark.parametrize("allowed,known", [("{microphone: 'ask'}", True), ("{microphone: 'granted'}", False)])
+def test_a_phone_that_was_used_before_is_not_asked(phone, allowed, known):
+    pg = phone(allowed, known)
+    pg.get_by_label("Message").wait_for()
+    pg.wait_for_timeout(800)
+    assert not pg.get_by_role("dialog").count()
+
+
+def test_a_disconnected_phone_is_told_what_to_do(phone):
+    pg = phone(known=True)
+    pg.route("**/api/v1/**", lambda r: r.fulfill(status=401, json={"detail": "no"}))
+    pg.reload()
+    pg.get_by_role("heading", name="This phone is not connected").wait_for()
+
+
+def test_a_slow_save_does_not_undo_the_next_change(server, page):
+    held = []
+    page.route("**/api/v1/ui", lambda r: held.append(r) if r.request.method == "PUT" else r.continue_())
+    page.evaluate("location.hash = 'settings/assistant'")
+    page.get_by_label("Response style").select_option("short")
+    page.get_by_label("Preferred language").select_option("hi")
+    page.wait_for_timeout(200)
+    held[0].fulfill(json={"reply_style": "short", "language": "auto"})             # the server had not seen the second change yet
+    page.wait_for_timeout(200)
+    assert page.get_by_label("Preferred language").input_value() == "hi"
+    held[1].fulfill(status=500, json={"detail": "no"})                             # and a failed save goes back, alone
+    page.get_by_text("Couldn’t save").wait_for()
+    assert (page.get_by_label("Response style").input_value(), page.get_by_label("Preferred language").input_value()) == ("short", "auto")

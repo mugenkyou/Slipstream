@@ -444,7 +444,8 @@ class Supervisor:
             summary = agents[0]["summary"] or "The email agent returned no summary."
             return {"spoken": summary, "details_markdown": summary, "follow_ups": [], "agents": agents,
                     "artifacts": [], "provider": llm.last_provider}
-        system = SYNTH_SYSTEM.format(lang=plan.language)
+        from .persona import personal
+        system = SYNTH_SYSTEM.format(lang=plan.language) + personal()
         if task["source"] == "voice":
             from .persona import SPOKEN_STYLE
             system += "\nApply this to the spoken reply only: " + SPOKEN_STYLE

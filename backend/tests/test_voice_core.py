@@ -189,6 +189,7 @@ def test_voice_id_still_guards_commands_but_not_stop(monkeypatch, talk, said, ow
     monkeypatch.setattr(daemon, "Conversation", lambda *_: talk)
     class Hear:
         wanted = engine = talk.backend.engine = "moonshine"
+        fallback = talk.backend.fallback = True
 
         def __init__(self, *_):
             pass

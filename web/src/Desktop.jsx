@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BASE, TOKEN, api } from "./api.js";
+import { api } from "./api.js";
 import { Card } from "./ui.jsx";
 
 // Settings > Desktop and devices for the Windows app (first-run setup is in Onboarding.jsx). It uses /api/v1/desktop, which answers only on
@@ -39,7 +39,6 @@ export function DesktopCard() {
   if (!d || !d.shell) return null;
   const run = (p) => { setError(""); p.catch((e) => setError(String(e.message || e))); };
   const command = (cmd) => run(api("/api/v1/desktop/command", { method: "POST", body: JSON.stringify({ cmd }) }));
-  const qr = `${BASE}/api/v1/pair/qr.svg${TOKEN ? `?token=${encodeURIComponent(TOKEN)}` : ""}`;
   return (
     <Card title="Desktop app" aside={<small className="muted">This PC · version {d.version}</small>}>
       <Line ok={connected} name="Slipstream">{connected ? "Running." : "Not responding. It restarts by itself."}</Line>
@@ -52,7 +51,6 @@ export function DesktopCard() {
             <small>{d.autostart.blocked ? "Switched off in Windows (Task Manager or Settings > Apps > Startup). Tick this to switch it back on." : "Starts quietly in the system tray."}</small></span></label>)}
       <label className="row"><input type="checkbox" checked={d.lan} onChange={(e) => run(change({ lan: e.target.checked }))} />
         <span><strong>Let my Android phone connect</strong><small>Devices on your Wi-Fi can reach this PC. Changing this restarts Slipstream for a few seconds.</small></span></label>
-      {d.lan && <div className="row"><img src={qr} alt="QR code to pair your phone" width="160" height="160" /><small>Scan with your phone on the same Wi-Fi, VPN off, then tap “Open Slipstream”.</small></div>}
       <p className="muted">To update or repair, run the newest Slipstream installer: your keys, memory and settings are kept. They are stored in {d.data_dir}</p>
       <div className="actions">
         <button className="chip" onClick={() => command("restart")}>Restart Slipstream</button>

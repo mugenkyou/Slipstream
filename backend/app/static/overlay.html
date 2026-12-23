@@ -751,9 +751,7 @@ async function toggleCall(byHand) {
     workletReady ||= loadSampler(ctx).catch((error) => { workletReady = null; throw error; });
     await workletReady;
     if (!micOn || epoch !== micEpoch) return;
-    const granted = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
-    });
+    const granted = await chosenMic({ echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 });
     if (!micOn || epoch !== micEpoch) { granted.getTracks().forEach((track) => track.stop()); return; }
     stream = granted;
     input = ctx.createMediaStreamSource(stream);
@@ -918,6 +916,20 @@ $("#keyboardForm").onsubmit = (event) => {
 // ---- the wake phrase. IDLE: an open mic only waits for "Hey <nickname>", which is recognized on this computer
 // (backend/app/wake.py, wake_ear.py). ACTIVE: for a few seconds after the phrase alone, or after you press the mic, the next
 // sentence is the request. Then it is IDLE again: a sentence nobody addressed to Slipstream is dropped and never saved.
+// The microphone picked in Settings > Voice and audio, by name; the Windows default when it is not plugged in.
+async function chosenMic(audio) {
+  const granted = await navigator.mediaDevices.getUserMedia({ audio });
+  try {
+    const { mic_label: wanted } = await (await api("/api/v1/ui", {}, 4000)).json();
+    if (!wanted || granted.getAudioTracks()[0].label === wanted) return granted;
+    const device = (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === "audioinput" && d.label === wanted);
+    if (!device) return granted;
+    const better = await navigator.mediaDevices.getUserMedia({ audio: { ...audio, deviceId: { exact: device.deviceId } } });
+    granted.getTracks().forEach((track) => track.stop());
+    return better;
+  } catch { return granted; }
+}
+
 let wake = { phrase: "Hey Pilot", window_s: 8 }, handsFree = false, awakeUntil = 0, saidYes = false;
 let mediaPlaying = false, mediaSince = 0;                // Slipstream just started a video or song
 async function loadWake() {

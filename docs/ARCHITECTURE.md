@@ -76,6 +76,12 @@ folder does recovery and reminders (`instance_lock.py`).
   Whisper when chosen or when Moonshine cannot load) before anything is sent; the same engine writes the command unless the hosted service is chosen
   (`stt_engine` in `ui_prefs.py`); the mic
   switches itself off when quiet or in the background, and silence is never sent for transcription.
+- Speech engines are installed by `desktop/voice/install.py`, started by `engines.py` (this PC only, one at a time). What may be downloaded is fixed in
+  `desktop/voice/engines.json` (address, size, SHA-256) and `requirements.lock` (hashes); a page can only name an engine and an action.
+  `speech_engines.py` says what is really installed. Nothing falls back to the online service by itself.
+- Pairing (`pairing.py`): the QR holds a one-time, five-minute code. The device swaps it for a token of its own, stored as a hash, which
+  Devices > Disconnect ends at once. The main token (`APP_TOKEN`) is in no QR.
+- `permissions.py` reads the microphone and notification switches from Windows; what cannot be read is shown as unknown, never as allowed.
 - A blue light on the bar shows while a picture of the screen is taken or read (`perception.py`). Reading a window's controls does not light it.
 - Text from mail, pages and apps is untrusted data. The phone agent never taps inside the Slipstream app itself.
 - Tests never touch real accounts or the real database (`backend/tests/conftest.py`).

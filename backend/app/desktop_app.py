@@ -146,13 +146,13 @@ async def _online() -> bool:
 
 
 def _state() -> dict:
-    from . import mcp_hub, phone, voice
+    from . import mcp_hub, phone, speech_engines, voice
     from .llm import llm
     pc = mcp_hub.status().get(mcp_hub.PC_SERVER, {}).get("status", "off")
     return {"shell": under_shell(), "version": VERSION, "onboarded": onboarded(),
             "lan": settings.host != "127.0.0.1", "lan_wanted": prefs().get("lan"), "port": settings.port,
             "data_dir": str(settings.data_dir), "installed": (REPO_DIR / "Slipstream.exe").is_file(), "autostart": autostart(),
-            "llm": llm.active(), "voice": voice.configured(), "pc_control": pc,
+            "llm": llm.active(), "voice": voice.configured() or bool(speech_engines.installed()), "pc_control": pc,
             "phone_online": bool(phone.status().get("online"))}
 
 
@@ -189,6 +189,25 @@ async def change(request: Request, body: Change):
         if under_shell() and body.lan != (settings.host != "127.0.0.1"):
             slipstream.queue_command({"cmd": "restart"})          # the app restarts the backend with the new address
     return _state()
+
+
+@router.get("/permissions")
+def permissions_get(request: Request):
+    from . import permissions
+    guard(request)
+    return {"permissions": permissions.report()}
+
+
+@router.post("/permissions/{name}/open")
+def permissions_open(name: str, request: Request):
+    from . import permissions
+    guard(request)
+    if name not in permissions.PAGES:
+        raise HTTPException(404, "There is no Windows setting for that.")
+    if sys.platform != "win32":
+        raise HTTPException(409, "Windows only.")
+    permissions.open_page(name)
+    return {"ok": True}
 
 
 class Command(BaseModel):

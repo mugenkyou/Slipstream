@@ -34,7 +34,7 @@ import re
 import jsonschema
 
 from .pc import control
-from . import context, devices, lang, risk, sessions
+from . import context, devices, lang, persona, risk, sessions
 from . import numbers
 from .config import settings
 from .events import bus
@@ -415,6 +415,7 @@ async def run(text: str, *, device: str = "", session_id: str | None = None, tas
         system = SYSTEM + "\n" + ASK_POLICY + "\n\n" + context.render(layers)
     messages: list[dict] = [{"role": "system", "content": system},
                             *_history(session_id, limit=6 if spoken else 8), {"role": "user", "content": numbers.normalize(text)}]
+    messages[0]["content"] += persona.personal()
     messages[0]["content"] += "\n" + lang.prompt(text)      # language lock: the current message's language, named outright
     messages[0]["content"] += NEWEST_ONLY
     if chosen == "hybrid":

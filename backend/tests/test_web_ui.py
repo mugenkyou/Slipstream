@@ -78,12 +78,12 @@ def test_first_launch_shows_setup_and_finishing_it_opens_the_app(server, browser
     server.call("PUT", "/api/v1/ui", {"onboarded": False})
     pg = browser.new_page()
     pg.goto(f"http://127.0.0.1:{server.port}/app2/?token={bench.TOKEN}")
-    pg.get_by_role("heading", name="Meet Slipstream").wait_for()
+    pg.get_by_role("heading", name="Welcome to Slipstream").wait_for()
     pg.keyboard.press("Escape")
-    pg.get_by_role("heading", name="Meet Slipstream").wait_for(state="detached")
+    pg.get_by_role("heading", name="Welcome to Slipstream").wait_for(state="detached")
     pg.reload()
     pg.get_by_label("Message").wait_for()
-    assert not pg.get_by_role("heading", name="Meet Slipstream").count()
+    assert not pg.get_by_role("heading", name="Welcome to Slipstream").count()
     pg.close()
 
 

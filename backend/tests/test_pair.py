@@ -19,15 +19,16 @@ class _Req:
 def test_public_home_never_carries_the_token(monkeypatch):
     monkeypatch.setattr(settings, "app_token", "s3cret-token-value")
     anon = _Req()
-    assert "t=" not in pair.pair_url(anon)                         # the QR on a public page has no key in it
+    assert "?" not in pair.pair_url(anon)                         # the QR on a public page has no key in it
     assert "s3cret" not in pair.home_html(anon) and "s3cret" not in pair.pair_html(anon, "")
-    assert "Enter your access code" in pair.pair_html(anon, "")     # the pair page asks for the code instead
+    assert "enter your access code" in pair.pair_html(anon, "")     # the pair page asks for the code instead
 
 
-def test_owner_with_the_token_gets_a_qr_that_carries_it(monkeypatch):
+def test_the_owners_qr_carries_a_short_code_and_never_the_token(monkeypatch):
     monkeypatch.setattr(settings, "app_token", "s3cret-token-value")
     owner = _Req(query={"token": "s3cret-token-value"})
-    assert "t=s3cret-token-value" in pair.pair_url(owner)
+    url = pair.pair_url(owner)
+    assert "?c=" in url and "s3cret" not in url and pair.pair_url(owner) != url
     assert pair.authed(_Req(headers={"x-equal-token": "s3cret-token-value"}))
     assert not pair.authed(_Req(query={"token": "wrong"}))
 

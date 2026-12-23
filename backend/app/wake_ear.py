@@ -12,11 +12,10 @@ import re
 import sys
 from typing import NamedTuple
 
-from .config import REPO_DIR
+from . import speech_engines
 
 log = logging.getLogger("slipstream.wake_ear")
-FOLDER = REPO_DIR / "desktop" / "voice"
-PYTHON = FOLDER / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+FOLDER = speech_engines.CODE
 QUIET_S = 600                    # nothing to listen to for this long: give its memory back
 _SECRET = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL", re.I)
 
@@ -33,7 +32,8 @@ class Unavailable(Exception):
 
 
 def installed() -> bool:
-    return PYTHON.is_file()
+    """The programs that recognize speech are here. Which engines have their model too: speech_engines.installed()."""
+    return speech_engines.runtime_ready()
 
 
 class Ear:
@@ -48,26 +48,26 @@ class Ear:
             return self._proc
         if not installed():
             raise Unavailable("The voice add-on is not installed.")
-        env = {k: v for k, v in os.environ.items() if not _SECRET.search(k)}
+        env = {**{k: v for k, v in os.environ.items() if not _SECRET.search(k)}, "SLIPSTREAM_VOICE_HOME": str(speech_engines.home())}
         self._proc = await asyncio.create_subprocess_exec(
-            str(PYTHON), str(FOLDER / "ear.py"), stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+            str(speech_engines.venv_python()), str(FOLDER / "ear.py"), stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL, env=env, cwd=str(FOLDER),
             **({"creationflags": 0x08000000} if sys.platform == "win32" else {}))       # no console window
         return self._proc
 
-    async def warm(self, engine: str) -> None:
+    async def warm(self, engine: str, fallback: bool = True) -> None:
         """Load the engine now, so the first sentence does not wait for it."""
-        await self.hear(b"", "", engine)
+        await self.hear(b"", "", engine, fallback=fallback)
 
-    async def hear(self, wav: bytes, nickname: str, engine: str, timeout: float = 0) -> Heard:
+    async def hear(self, wav: bytes, nickname: str, engine: str, timeout: float = 0, fallback: bool = True) -> Heard:
         """The words in this recording, recognized on this computer."""
         async with self._lock:                             # one at a time: replies come back in order
             try:
                 proc = await self._start()
-                proc.stdin.write(json.dumps({"bytes": len(wav), "name": nickname, "engine": engine}).encode() + b"\n" + wav)
+                proc.stdin.write(json.dumps({"bytes": len(wav), "name": nickname, "engine": engine, "fallback": fallback}).encode() + b"\n" + wav)
                 await proc.stdin.drain()
-                # the first reply also loads the engine, which may have to download its model
-                line = await asyncio.wait_for(proc.stdout.readline(), timeout or (60 if self.using else 900))
+                # the first reply also loads the engine
+                line = await asyncio.wait_for(proc.stdout.readline(), timeout or (60 if self.using else 180))
                 reply = json.loads(line)
             except BaseException as e:                     # a cancelled request leaves its reply unread: start afresh
                 self.close()

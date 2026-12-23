@@ -14,15 +14,23 @@ from urllib.parse import urlsplit
 
 from .config import settings
 
-_TOKEN = re.compile(r"([?&]token=)[^&\s\"']+")
+_TOKEN = re.compile(r"([?&](?:token|t|c)=)[^&\s\"']+")
 _LOOPBACK = {"localhost", "127.0.0.1", "::1"}
 # The Android floating head loads its page under this name. It is Google's reserved WebView domain: no website has it.
 _ANDROID_ASSETS = "https://appassets.androidplatform.net"
 
 
-def token_ok(given: str | None) -> bool:
-    """Compare in constant time, so the token cannot be guessed from how long a refusal takes."""
+def owner_ok(given: str | None) -> bool:
+    """The main access token itself. Compared in constant time, so it cannot be guessed from how long a refusal takes."""
     return hmac.compare_digest((given or "").encode(), settings.app_token.encode())
+
+
+def token_ok(given: str | None) -> bool:
+    """The main access token, or the own token of a paired device that was not disconnected."""
+    if owner_ok(given):
+        return True
+    from . import pairing
+    return bool(pairing.device_of(given))
 
 
 class HideToken(logging.Filter):

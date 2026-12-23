@@ -296,30 +296,62 @@ def _transcript(raw: str, language: str, probability: float | None, terms: int, 
     return out
 
 
+OPENAI_VOICES = ["nova", "alloy", "ash", "coral", "echo", "fable", "onyx", "sage", "shimmer"]
+OPENAI_NEW_VOICES = ["ballad", "verse", "marin", "cedar"]                 # not in the older tts-1 models
+# Sarvam publishes no list a program can read: these are the ones its documentation names (December 2026)
+SARVAM_V4_VOICES = ["sanchita_en_companion", "simran_en_customer", "shubh_enhi_ads", "ishita_enhi_companion", "aparna_hi_customer"]
+
+
+def options() -> dict:
+    """Voices of the connected speech service. Only what that service really honours is offered."""
+    if not configured():
+        return {"provider": "", "voices": [], "default": "", "speed": False}
+    if settings.voice_provider == "openai":
+        old, default = settings.openai_tts_model in {"tts-1", "tts-1-hd"}, settings.openai_tts_voice
+        voices, speed = OPENAI_VOICES + ([] if old else OPENAI_NEW_VOICES), old     # the newer models ignore the speed
+    else:
+        default, speed = settings.sarvam_tts_speaker, True
+        voices = SARVAM_V4_VOICES if settings.sarvam_tts_model == "bulbul:v4-flash" else [default] if default else []
+    return {"provider": settings.voice_provider, "default": default, "speed": speed,
+            "voices": voices if not default or default in voices else [default, *voices]}
+
+
+def _chosen() -> tuple[str, float]:
+    """(voice, speed) from Settings, where the connected service has them; otherwise its defaults."""
+    from . import ui_prefs
+    prefs, can = ui_prefs.get(), options()
+    return prefs["tts_voice"] if prefs["tts_voice"] in can["voices"] else can["default"], prefs["tts_speed"] if can["speed"] else 1.0
+
+
 async def speak(text: str, language: str | None, *, timeout: float = 45) -> bytes:
     """Return WAV audio in the language of the supplied text."""
     if not configured():
         raise VoiceUnavailable(f"Voice provider {settings.voice_provider} is not configured")
     from .textutil import speakable
     text = (speakable(text.strip()[:2400]) or text.strip())[:2400]     # say it, don't read the punctuation out
+    speaker, speed = _chosen()
     if settings.voice_provider == "openai":
-        style = {"instructions": TTS_STYLE} if settings.openai_tts_model not in {"tts-1", "tts-1-hd"} else {}
+        style = {"instructions": TTS_STYLE} if settings.openai_tts_model not in {"tts-1", "tts-1-hd"} else {"speed": speed}
         try:
             audio = await _openai(timeout).audio.speech.create(
-                model=settings.openai_tts_model, voice=settings.openai_tts_voice,
+                model=settings.openai_tts_model, voice=speaker,
                 input=text, response_format="wav", **style)
             return audio.content
         except OpenAIError as exc:
             raise VoiceUnavailable(_openai_failure(exc)) from exc
     voice_lang, _ = lang.conform(transcript_language(text, language))
-    payload = {"text": text, "language_code": voice_lang, "model": settings.sarvam_tts_model, "pace": 1.0,
+    payload = {"text": text, "language_code": voice_lang, "model": settings.sarvam_tts_model, "pace": speed,
                "speech_sample_rate": 24000}
-    if settings.sarvam_tts_speaker:
-        payload["speaker"] = settings.sarvam_tts_speaker
+    if speaker:
+        payload["speaker"] = speaker
     r = await _sarvam_post("/text-to-speech", timeout, json=payload)
     if r.status_code == 422 or (r.status_code == 400 and "language" in r.text):
         # Older API versions named the field target_language_code.
         payload["target_language_code"] = payload.pop("language_code")
+        r = await _sarvam_post("/text-to-speech", timeout, json=payload)
+    if r.status_code == 400 and speaker != settings.sarvam_tts_speaker:
+        log.warning("the voice %s was refused; using the default one", speaker)
+        payload["speaker"] = settings.sarvam_tts_speaker
         r = await _sarvam_post("/text-to-speech", timeout, json=payload)
     if r.status_code >= 400:
         raise VoiceUnavailable(f"Sarvam TTS returned HTTP {r.status_code}.")

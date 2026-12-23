@@ -20,7 +20,10 @@ The program is in `%LOCALAPPDATA%\Programs\Slipstream`. Your data is in `%LOCALA
 logs; an optional `.env` there overrides settings). Saved API keys are encrypted for your Windows user (DPAPI).
 The installer is not code-signed, so SmartScreen may show "Windows protected your PC": **More info > Run anyway**.
 
-Not in the installer: hands-free voice (`desktop/voice`, below, from a source checkout), the LiveKit live-call server
+Speech engines (Moonshine, Whisper) are installed from inside the app: Settings > Voice and audio > Speech recognition, or during setup.
+They go to `%LOCALAPPDATA%\Slipstream\data\voice` and need about 700 MB in all.
+
+Not in the installer: the always-listening program (`desktop/voice/daemon.py`, below, from a source checkout), the LiveKit live-call server
 and a bundled Chromium (the browser tool uses Edge). PC control downloads Windows-MCP the first time it starts.
 
 ### Build the installer

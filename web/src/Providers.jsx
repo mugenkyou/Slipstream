@@ -71,26 +71,3 @@ export function MemoryUpdates({ onDone }) {
     </Card>
   );
 }
-
-// Who has this server's access token: every browser or app that used it, so a stranger who scanned a code is visible.
-export function Devices() {
-  const { data } = useApi("/api/v1/clients", { every: 15000 });
-  const rows = data?.clients || [];
-  const when = (t) => {
-    const s = Math.max(0, Date.now() / 1000 - t);
-    return s < 90 ? "now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`;
-  };
-  return (
-    <Card title="Devices with access" aside={<small className="muted">{rows.length} so far</small>}>
-      <p className="muted provnote">Every browser and phone that has signed in to this Slipstream. If you see one you don’t recognise, change the access code, which signs everything out.</p>
-      <details className="more"><summary>How to change the access code</summary><p className="muted">Hosted copy: run <code>deploy/publish.py --rotate-token</code>. On your own PC: quit Slipstream, delete the file named <code>token</code> in its data folder, then start it again. A code you set yourself as <code>APP_TOKEN</code> is changed there.</p></details>
-      {rows.length === 0 && <p className="muted">Nothing yet.</p>}
-      {rows.map((r) => (
-        <div className="devrow" key={r.id}>
-          <div>{r.label}{r.you ? " (this device)" : ""}<small>{r.ip} · first seen {when(r.first_seen)} · {r.requests} visits</small></div>
-          {r.active ? <span className="live">active now</span> : <small>{when(r.last_seen)}</small>}
-        </div>
-      ))}
-    </Card>
-  );
-}

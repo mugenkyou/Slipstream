@@ -62,7 +62,7 @@ def test_public_pages_never_hand_the_token_to_a_stranger(secured):
     c = TestClient(main.app, base_url="http://192.168.1.5:8080")
     for path in ("/", "/pair", "/pair?t=wrong", "/api/v1/pair/qr.svg", "/overlay"):
         assert secured not in c.get(path).text, path
-    assert secured in c.get(f"/pair?t={secured}").text           # the scanned code carries it on to the phone
+    assert secured not in c.get(f"/pair?t={secured}").text       # an old link connects, but with a token of the device's own
 
 
 def test_a_generated_token_does_not_let_a_phone_change_keys(secured):

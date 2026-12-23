@@ -23,6 +23,7 @@ import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -69,10 +70,13 @@ class MainActivity : ComponentActivity() {
     private var levelJob: Job? = null
     private var pendingTaskId: String? = null
     private var webReady = false
+    private var offline = false
 
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) startListening() else js("window.__native.transcript({error:'Microphone permission is needed'})")
     }
+    // Asked one at a time from the setup screens, after they said why: see Bridge.askPermission.
+    private val onePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     private val contextPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         syncNow()
     }
@@ -95,11 +99,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.WHITE
         window.navigationBarColor = Color.WHITE
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            registerForActivityResult(ActivityResultContracts.RequestPermission()) {}.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        askContextPermissions()
         handleTaskNotification(intent)
         handlePair(intent)
         handleShare(intent)
@@ -158,7 +157,13 @@ class MainActivity : ComponentActivity() {
                 return true
             }
 
+            // The computer is off or out of reach. Android's own error page would show the address, and the address carries the token.
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame) { offline = true; view.loadDataWithBaseURL(null, OFFLINE_PAGE, "text/html", "utf-8", null) }
+            }
+
             override fun onPageFinished(view: WebView, url: String) {
+                if (offline) return
                 webReady = true
                 openPendingTask()
             }
@@ -166,7 +171,7 @@ class MainActivity : ComponentActivity() {
         loadUrl(appUrl())
     }
 
-    private fun reload() { webReady = false; web?.loadUrl(appUrl()) }
+    private fun reload() { webReady = false; offline = false; web?.loadUrl(appUrl()) }
 
     private fun js(code: String) { runOnUiThread { web?.evaluateJavascript(code, null) } }
 
@@ -200,6 +205,20 @@ class MainActivity : ComponentActivity() {
     }
 
     // ---- phone controls ----------------------------------------------------------------------------
+    private fun permissionOf(id: String): String? = when (id) {
+        "microphone" -> Manifest.permission.RECORD_AUDIO
+        "notifications" -> if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null      // older Android: no question to ask
+        else -> null
+    }
+
+    /** "granted", "ask", or "blocked" when Android will not show its question again. */
+    private fun permissionState(id: String): String {
+        if (id == "notifications" && !NotificationManagerCompat.from(this).areNotificationsEnabled() && Build.VERSION.SDK_INT < 33) return "blocked"
+        val name = permissionOf(id) ?: return "granted"
+        if (ContextCompat.checkSelfPermission(this, name) == PackageManager.PERMISSION_GRANTED) return "granted"
+        return if (vm.prefs.asked(id) && !shouldShowRequestPermissionRationale(name)) "blocked" else "ask"
+    }
+
     private fun askContextPermissions() {
         val need = listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.READ_SMS, Manifest.permission.READ_CALL_LOG,
             Manifest.permission.READ_CALENDAR)
@@ -238,6 +257,16 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun stopListening() = runOnUiThread { this@MainActivity.stopListening() }
         @JavascriptInterface fun openAccessibility() = startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         @JavascriptInterface fun openNotificationAccess() = startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        @JavascriptInterface fun permissions(): String = JSONObject()
+            .put("microphone", permissionState("microphone"))
+            .put("notifications", permissionState("notifications"))
+            .toString()
+        @JavascriptInterface fun askPermission(id: String) = runOnUiThread {
+            permissionOf(id)?.let { vm.prefs.setAsked(id); onePermission.launch(it) }
+        }
+        @JavascriptInterface fun openAppSettings() =
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        @JavascriptInterface fun retry() = runOnUiThread { reload() }
         @JavascriptInterface fun syncNow() = runOnUiThread { askContextPermissions(); this@MainActivity.syncNow() }
         @JavascriptInterface fun openSettings() = runOnUiThread { showSettings = true }
         @JavascriptInterface fun exportMemory() = runOnUiThread { memoryExport.launch("MEMORY.md") }
@@ -326,3 +355,10 @@ class MainActivity : ComponentActivity() {
         Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
     }.getOrNull()
 }
+
+private const val OFFLINE_PAGE = """<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{font:16px/1.5 sans-serif;margin:0;padding:48px 24px;color:#0b1026;background:#f5f9ff}h1{font-size:24px}li{margin:8px 0}
+button{font:inherit;padding:12px 20px;border-radius:999px;border:1px solid #c9d4ee;background:#fff;margin:8px 8px 0 0}.p{background:#2b59e8;color:#fff;border-color:#2b59e8}</style>
+<h1>Can’t reach your computer</h1><p>Slipstream runs on your computer, and this phone cannot connect to it right now.</p>
+<ul><li>Is the computer on, with Slipstream open?</li><li>Are both on the same Wi-Fi, with VPN off?</li><li>Did the computer’s address change? Scan the code under Devices on the computer again.</li></ul>
+<button class="p" onclick="SlipstreamNative.retry()">Try again</button><button onclick="SlipstreamNative.openSettings()">Server settings</button>"""

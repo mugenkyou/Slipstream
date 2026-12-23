@@ -24,6 +24,10 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("bubble", false)
         set(v) = sp.edit().putBoolean("bubble", v).apply()
 
+    /** Android only tells "never asked" from "refused for good" if we remember that we asked. */
+    fun asked(permission: String) = sp.getBoolean("asked_$permission", false)
+    fun setAsked(permission: String) = sp.edit().putBoolean("asked_$permission", true).apply()
+
     var lastSmsSync: Long
         get() = sp.getLong("last_sms_sync", 0L)
         set(v) = sp.edit().putLong("last_sms_sync", v).apply()

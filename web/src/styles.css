@@ -32,6 +32,8 @@ a { color: var(--link); }
 .side { padding: 20px 12px 12px; border-right: 1px solid var(--line); background: var(--side); display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; }
 .brand { padding: 2px 10px 18px; }
 .brand img { display: block; }
+.navs { flex: 1 1 auto; min-height: 60px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; scrollbar-width: thin; }
+.navgroup { flex: none; padding: 10px 11px 3px; font-size: 11px; font-weight: 600; color: var(--faint); }
 .nav { display: flex; align-items: center; gap: 11px; width: 100%; padding: 9px 11px; border-radius: 10px; color: var(--muted); font-weight: 500; text-align: left; flex: none; transition: background .15s, color .15s; }
 .nav svg { width: 18px; height: 18px; flex: none; }
 .nav:hover { background: var(--hover); color: var(--ink); }
@@ -195,6 +197,8 @@ dialog.ask .row .primary { order: 2; }
   .app { display: block; height: var(--app-h, 100dvh); }
   .side { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; flex-direction: row; justify-content: space-around; gap: 0; overflow: visible; padding: 4px 2px calc(4px + env(safe-area-inset-bottom)); border-right: 0; border-top: 1px solid var(--line); }
   .side .brand, .side .foot, .side .wide, .themebtn { display: none; }
+  .navs { display: contents; }
+  .navgroup { display: none; }
   .side .nav { width: auto; flex: 1; min-width: 0; flex-direction: column; gap: 2px; padding: 6px 1px; font-size: 11px; }
   .side .nav.stop-all { margin-top: 0; }
   main { position: absolute; top: 0; left: 0; right: 0; bottom: 58px; bottom: calc(58px + env(safe-area-inset-bottom, 0px)); height: calc(var(--app-h, 100vh) - 58px - env(safe-area-inset-bottom, 0px)); padding: 12px 14px 0; overflow: hidden; }

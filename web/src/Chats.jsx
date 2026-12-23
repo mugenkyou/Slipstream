@@ -6,14 +6,14 @@ import { ProfileRow } from "./AboutYou.jsx";
 const clip = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + "…" : s || "");
 const small = () => Boolean(NATIVE) || matchMedia("(max-width: 760px)").matches;
 
-function useChats() {
+export function useChats() {
   const [data, setData] = useState({ current: null, chats: [] });
   const load = () => api("/api/v1/chats").then(setData).catch(() => {});
   useEffect(() => { load(); const t = setInterval(load, 8000); return () => clearInterval(t); }, []);
   return [data, load];
 }
 
-function List({ data, onOpen }) {
+export function List({ data, onOpen }) {
   return (
     <>
       {data.chats.length === 0 && <p className="muted pad">No chats yet.</p>}

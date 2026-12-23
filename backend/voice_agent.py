@@ -31,7 +31,7 @@ except ImportError:      # optional
 
 from app import authkey
 from app.config import settings
-from app.persona import SPOKEN_STYLE, STT_PROMPT, TOOL_RULES, TTS_STYLE
+from app.persona import SPOKEN_STYLE, personal, STT_PROMPT, TOOL_RULES, TTS_STYLE
 
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 log = logging.getLogger("slipstream.voice")
@@ -124,7 +124,7 @@ class Slipstream(Agent):
                  "desktop": "The user is talking from their PC."}.get(device, "")
         device_headers = {**HEADERS, "X-Equal-Device": device}
         super().__init__(
-            instructions=INSTRUCTIONS + ("\n\n" + where if where else ""),
+            instructions=INSTRUCTIONS + personal() + ("\n\n" + where if where else ""),
             mcp_servers=[mcp.MCPServerHTTP(url=f"{BACKEND}/mcp/sse", headers=device_headers, timeout=10,
                                            client_session_timeout_seconds=180)],
         )

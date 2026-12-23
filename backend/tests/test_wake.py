@@ -71,7 +71,7 @@ def cloud(monkeypatch):
 
 
 def hears(monkeypatch, text):
-    async def hear(wav, name, engine, timeout=0):
+    async def hear(wav, name, engine, timeout=0, fallback=True):
         if isinstance(text, Exception):
             raise text
         return wake_ear.Heard(*text, engine, "fake") if isinstance(text, tuple) else wake_ear.Heard(text, "", engine, "fake")
@@ -193,7 +193,8 @@ def test_the_ear_talks_to_its_process_and_reports_a_crash(monkeypatch, tmp_path)
     fake.write_text("import sys,json\nwhile h := sys.stdin.buffer.readline():\n    a = json.loads(h); d = sys.stdin.buffer.read(a['bytes'])\n"
                     "    if d == b'die': sys.exit(1)\n"
                     "    print(json.dumps({'text': a['name'] + str(len(d)), 'engine': 'whisper', 'model': 'm', 'note': 'why'}), flush=True)\n")
-    monkeypatch.setattr(wake_ear, "PYTHON", type(tmp_path)(sys.executable))
+    monkeypatch.setattr(wake_ear, "installed", lambda: True)
+    monkeypatch.setattr(wake_ear.speech_engines, "venv_python", lambda: sys.executable)
     monkeypatch.setattr(wake_ear, "FOLDER", tmp_path)
 
     async def go():
@@ -208,6 +209,38 @@ def test_the_ear_talks_to_its_process_and_reports_a_crash(monkeypatch, tmp_path)
             ear.close()
         await asyncio.sleep(0.2)                                         # let Windows close the pipes
     asyncio.run(go())
-    monkeypatch.setattr(wake_ear, "PYTHON", tmp_path / "missing")
+    monkeypatch.setattr(wake_ear, "installed", lambda: False)
     with pytest.raises(wake_ear.Unavailable):
         asyncio.run(wake_ear.Ear().hear(b"1", "Pilot", "moonshine"))
+
+
+def test_a_phone_uses_this_computers_engine_when_no_speech_service_is_connected(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app import main, voice, wake_ear
+
+    async def hear(wav, nickname, engine, timeout=0, fallback=True):
+        return wake_ear.Heard("open YouTube", "", "moonshine", "m")
+    monkeypatch.setattr(voice, "configured", lambda: False)
+    monkeypatch.setattr(wake_ear, "installed", lambda: True)
+    monkeypatch.setattr(wake_ear.ear, "hear", hear)
+    r = TestClient(main.app).post("/api/v1/voice/transcribe", headers={"X-Equal-Device": "phone"}, files={"audio": ("a.wav", b"x", "audio/wav")})
+    assert (r.status_code, r.json()["text"]) == (200, "open YouTube")
+
+
+@pytest.mark.parametrize("was,status,sent", [(True, 503, 0), (False, 200, 1)])
+def test_a_broken_or_repairing_engine_never_sends_the_recording_online(monkeypatch, was, status, sent):
+    from fastapi.testclient import TestClient
+
+    from app import main, speech_engines, voice, wake_ear
+    online = []
+
+    async def cloud(*a, **k):
+        online.append(1)
+        return {"text": "hi", "language_code": "en-IN"}
+    monkeypatch.setattr(voice, "configured", lambda: True)
+    monkeypatch.setattr(voice, "transcribe", cloud)
+    monkeypatch.setattr(wake_ear, "installed", lambda: False)
+    monkeypatch.setattr(speech_engines, "was_installed", lambda: was)
+    r = TestClient(main.app).post("/api/v1/voice/transcribe", headers={"X-Equal-Surface": "web", "X-Equal-Mic": "3"}, files={"audio": ("a.wav", b"x", "audio/wav")})
+    assert (r.status_code, len(online)) == (status, sent)

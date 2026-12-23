@@ -3,9 +3,13 @@ from __future__ import annotations
 
 import hashlib
 import tarfile
+import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent / "models"
+sys.path.append(str(Path(__file__).resolve().parents[2] / "backend"))
+from app import speech_engines  # noqa: E402 - standard library only
+
+HERE = speech_engines.home() / "models"
 _BASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
 # name -> (url, sha256). The speaker model is WeSpeaker ResNet34 trained on VoxCeleb (CC-BY-4.0); Kokoro is Apache-2.0.
 FILES = {
@@ -13,6 +17,7 @@ FILES = {
     "kokoro.tar.bz2": (_BASE + "tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2",
                        "72c347230107ef8a31098ec4d468a605244beef5f1ed00db97efa13518800653"),
 }
+NOT_INSTALLED = "{} is not installed. Install it in Settings > Voice and audio."
 KOKORO_DIR = HERE / "kokoro-int8-multi-lang-v1_0"
 
 
@@ -56,7 +61,13 @@ def kokoro() -> Path:
 
 
 def moonshine(arch) -> str:
-    """The folder of a Moonshine English model. Its own downloader fetches it once and checks size and CRC32C."""
+    """The folder of a Moonshine English model that is already here. Only install.py downloads one."""
     from moonshine_voice import download
-    folder, _ = download.download_model_from_info(download.find_model_info("en", arch), cache_root=HERE)
-    return folder
+    info = download.find_model_info("en", arch)
+    folder = HERE / info["download_url"].removeprefix("https://")
+    official = speech_engines.registry()["moonshine"]["folder"]
+    if speech_engines.notes().get("moonshine", {}).get("removed") or not (
+            speech_engines.model_folder("moonshine") if folder == HERE / official
+            else all((folder / f).is_file() for f in download.get_components_for_model_info(info))):
+        raise RuntimeError(NOT_INSTALLED.format("Moonshine"))
+    return str(folder)

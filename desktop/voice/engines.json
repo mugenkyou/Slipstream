@@ -1,0 +1,93 @@
+{
+ "moonshine": {
+  "name": "Moonshine",
+  "model": "Medium, English",
+  "by": "Moonshine AI",
+  "licence": "MIT",
+  "languages": [
+   "English"
+  ],
+  "note": "More accurate than Whisper on our Indian English test clips.",
+  "package": "moonshine_voice",
+  "url": "https://download.moonshine.ai/model/medium-streaming-en/quantized_26_11_02/",
+  "folder": "download.moonshine.ai/model/medium-streaming-en/quantized_26_11_02",
+  "files": [
+   {
+    "name": "adapter.ort",
+    "size": 3651256,
+    "sha256": "cbc25da09b781d3c7e4519fe7e7869d47caa6659e73b7d6f3dcc00613a5947af"
+   },
+   {
+    "name": "cross_kv.ort",
+    "size": 11643720,
+    "sha256": "5a93856515ee2ba577ab968f1238a55b84e6d4cc55b005f7d82d618d7b2db0fc"
+   },
+   {
+    "name": "decoder_kv.ort",
+    "size": 147137432,
+    "sha256": "83916c35fe11999ab1034cbc840602268b4f054282d4d7e0376ff2e55dcd4810"
+   },
+   {
+    "name": "encoder.ort",
+    "size": 94705336,
+    "sha256": "29ceb7c83876b44a2c47200f5f864c602e4a91d80fd8a09b17246b5b64f2341d"
+   },
+   {
+    "name": "frontend.model.ort",
+    "size": 28768,
+    "sha256": "70d3b8de94e3b8e3b81b0fbb019e32a67d3eb40a174292e0db2e3536bdd833ba"
+   },
+   {
+    "name": "frontend.weights.ort",
+    "size": 11889512,
+    "sha256": "627934b415c8db6f275a14e59ff419436b27279e00bbc8ea30a274973dfc6dec"
+   },
+   {
+    "name": "streaming_config.json",
+    "size": 513,
+    "sha256": "28e83b7a28e91472692a035e0dae3116422ae43aeb2bef5ed822c44ce89b88af"
+   },
+   {
+    "name": "tokenizer.bin",
+    "size": 249974,
+    "sha256": "6884b35fd6377d4c4d32336a0bc152f36b64d1e45b6503683cdc238250a8472d"
+   }
+  ]
+ },
+ "whisper": {
+  "name": "Whisper",
+  "model": "base.en, English",
+  "by": "OpenAI (faster-whisper by Systran)",
+  "licence": "MIT",
+  "languages": [
+   "English"
+  ],
+  "note": "A smaller download. A good second engine if Moonshine cannot run.",
+  "package": "faster_whisper",
+  "url": "https://huggingface.co/Systran/faster-whisper-base.en/resolve/3d3d5dee26484f91867d81cb899cfcf72b96be6c/",
+  "folder": "faster-whisper-base.en",
+  "shared": "models--Systran--faster-whisper-base.en/snapshots/3d3d5dee26484f91867d81cb899cfcf72b96be6c",
+  "files": [
+   {
+    "name": "config.json",
+    "size": 2227,
+    "sha256": "f3bc3821e9fc76a27bae538e11ae5b677dcdd352b4600429ce7951d398569aeb"
+   },
+   {
+    "name": "model.bin",
+    "size": 145216508,
+    "sha256": "2a166925539a16005f14ff328359f9b9adb9dc4fb631bb3b227526862e93e2ef"
+   },
+   {
+    "name": "tokenizer.json",
+    "size": 2128466,
+    "sha256": "929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df"
+   },
+   {
+    "name": "vocabulary.txt",
+    "size": 422309,
+    "sha256": "ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf"
+   }
+  ]
+ }
+}

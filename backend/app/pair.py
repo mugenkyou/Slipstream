@@ -1,12 +1,13 @@
 """The home page (`/`) and phone pairing (`/pair`): scan the QR, the phone connects to this server.
 
-The QR holds the address of THIS server (the PC's address on the hotspot, or the cloud address) and, when the server has an
-access token, the token. Any number of phones and laptops can scan the same QR: they all talk to the same Slipstream and share
-its memory. Nothing here stores a secret; the token is only read from the server's own settings."""
+The QR holds the address of THIS server (the PC's address on the hotspot, or the cloud address) and, when the owner is looking at
+it, a code that works once and for five minutes (pairing.py). The page asks before it connects, and the device then gets a token
+of its own. All paired devices talk to the same Slipstream and share its memory. The main access token is in none of this."""
 
 from __future__ import annotations
 
 import io
+import json
 import socket
 from html import escape
 from urllib.parse import quote
@@ -15,7 +16,8 @@ from fastapi import Request
 from fastapi.responses import HTMLResponse, Response
 
 from .config import settings
-from .origin_guard import token_ok
+from . import pairing
+from .origin_guard import owner_ok
 
 
 def _lan_ip() -> str:
@@ -40,18 +42,18 @@ def base_url(request: Request) -> str:
 
 
 def authed(request: Request) -> bool:
-    """True when this request itself carries the right token (or the server has none). Only then may a page hand the token on."""
+    """True when this request carries the main token (or the server has none). Only its holder may let another device in:
+    a paired phone cannot, so disconnecting it is the end of it."""
     if not settings.app_token:
         return True
-    given = request.headers.get("x-equal-token") or request.query_params.get("token") or ""
-    return token_ok(given)
+    return owner_ok(request.headers.get("x-equal-token") or request.query_params.get("token"))
 
 
 def pair_url(request: Request) -> str:
-    """What the QR holds. The token is included ONLY for a viewer who already has it: the home page is public on a hosted server,
-    so a QR with the token in it would hand the key to anyone who opens the page."""
+    """What the QR holds. A code is included ONLY for the owner: the home page is public on a hosted server, so a QR with a
+    code in it would let in anyone who opens the page."""
     url = base_url(request) + "/pair"
-    return url + "?t=" + quote(settings.app_token) if settings.app_token and authed(request) else url
+    return url + "?c=" + pairing.new_code() if settings.app_token and authed(request) else url
 
 
 def qr_svg(text: str) -> str:
@@ -83,10 +85,11 @@ a{color:inherit}.btn{display:inline-block;padding:13px 20px;border-radius:12px;b
 def home_html(request: Request) -> str:
     link = pair_url(request)
     shown = base_url(request)
-    tokq = f"?token={quote(settings.app_token)}" if settings.app_token and authed(request) else ""
+    tokq = f"?token={quote(settings.app_token)}" if settings.app_token and authed(request) else ""      # they sent it themselves
     qr = qr_svg(link)
+    fresh = '<meta http-equiv="refresh" content="240">' if "?c=" in link else ""       # the code in the QR lasts five minutes
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Slipstream</title>{FONTS}<style>{STYLE}
+<title>Slipstream</title>{fresh}{FONTS}<style>{STYLE}
 .wrap{{min-height:100vh;display:grid;grid-template-columns:1.15fr 1fr;gap:56px;align-items:center;max-width:1180px;margin:0 auto;padding:48px 32px}}
 .mark{{display:flex;align-items:center;gap:12px;font-weight:600;letter-spacing:.02em}}
 .logo{{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center}}
@@ -120,36 +123,64 @@ footer{{margin-top:36px;color:var(--muted);font-size:13px}}
 <div class="qr">{qr}</div>
 <h2>Scan to connect your phone</h2>
 <p>Point your camera here. It joins this Slipstream and shares its memory.</p>
-<p>A second phone or laptop? Scan the same code.</p>
+<p>Each code works once. For a second phone or laptop, reload this page.</p>
 <p><span class="addr">{escape(shown)}</span></p>
 </section></main></body></html>"""
 
 
-def pair_html(request: Request, token: str) -> str:
+def pair_html(request: Request, code: str) -> str:
+    """The phone's side. Nothing is connected until the person presses a button, so a link preview cannot use the code up."""
     base = base_url(request)
-    tq = f"?token={quote(token)}" if token else ""
-    ask = ""
-    if settings.app_token and not token:        # no valid code came with the link: ask for it
-        ask = ('<div class="step"><b>Enter your access code</b><p>This Slipstream is private. Type the code you were given.</p>'
-               '<form onsubmit="location.href=&quot;/app2/?token=&quot;+encodeURIComponent(this.c.value);return false">'
-               '<input name="c" type="password" autocomplete="off" placeholder="Access code" '
-               'style="width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;font:inherit">'
-               '<button class="btn" style="width:100%;margin-top:10px;cursor:pointer">Continue</button></form></div>')
-    deep = f"slipstream://pair?server={quote(base, safe='')}" + (f"&token={quote(token, safe='')}" if token else "")
+    open_server = not settings.app_token
+    if code or open_server:
+        title, lead = "Connect this device?", f"""It will be able to use the Slipstream at <b>{escape(base)}</b>: chat with it, see its
+memory and activity, and ask it to act on your devices. You can disconnect it any time on the PC, under Settings &gt; Desktop and devices."""
+        steps = """<div class="step"><b>Use it in the browser</b><p>No install. Talk, type, and see steps and approvals.</p>
+<button class="btn" data-go="web">Connect and open Slipstream</button></div>
+<div class="step"><b>Use the Android app</b><p>Adds the microphone, phone control and the floating head.</p>
+<button class="btn" data-go="app">I have the app: connect it</button><button class="btn ghost" data-go="apk">Download the app first</button></div>
+<p id="note" role="status"></p>"""
+    else:                                       # no valid code came with the link
+        title, lead = "Scan a new code", f"""Codes work once and for five minutes, and this one is missing, used or too old. On the PC open Slipstream,
+then Settings &gt; Desktop and devices, and scan the code shown there. This is the Slipstream at <b>{escape(base)}</b>."""
+        steps = """<div class="step"><b>Or enter your access code</b><p>For a hosted Slipstream: type the code you were given.</p>
+<form onsubmit="location.href='/app2/?token='+encodeURIComponent(this.c.value);return false">
+<input name="c" type="password" autocomplete="off" aria-label="Access code" placeholder="Access code" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;font:inherit">
+<button class="btn">Continue</button></form></div>"""
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Connect to Slipstream</title>{FONTS}<style>{STYLE}
+<meta name="referrer" content="no-referrer"><title>Connect to Slipstream</title>{FONTS}<style>{STYLE}
 main{{max-width:520px;margin:0 auto;padding:36px 20px}}h1{{font-family:var(--serif);font-weight:400;font-size:36px;margin:0 0 8px}}
 p{{color:var(--muted);line-height:1.5}}.step{{border:1px solid var(--line);border-radius:18px;padding:18px;margin:14px 0}}
-.step b{{display:block;margin-bottom:4px;font-weight:600;color:var(--ink)}}.btn{{margin-top:10px;display:block;text-align:center}}
-</style></head><body><main>
-<h1>You are connected.</h1><p>This phone can now use the Slipstream at <b>{escape(base)}</b>. Pick how you want to use it.</p>
-{ask}<div class="step"><b>1. Use it in the browser</b><p>No install. Talk, type, and see steps and approvals.</p><a class="btn" href="/app2/{tq}">Open Slipstream</a></div>
-<div class="step"><b>2. Install the Android app</b><p>Adds the floating head: hold it for 3 seconds to talk from any app, tap to mute.</p>
-<a class="btn ghost" href="/download/slipstream.apk{tq}">Download the app</a><a class="btn" href="{escape(deep)}">I have the app: connect it</a></div>
-</main></body></html>"""
+.step b{{display:block;margin-bottom:4px;font-weight:600;color:var(--ink)}}.btn{{margin-top:10px;display:block;text-align:center;width:100%;font:inherit;font-weight:500;cursor:pointer}}
+</style></head><body><main><h1>{title}</h1><p>{lead}</p>{steps}</main>
+<script>
+let token = {"''" if open_server else "null"};
+const note = document.getElementById("note"), code = new URLSearchParams(location.search).get("c") || {_js(code)};
+document.querySelectorAll("[data-go]").forEach((b) => b.onclick = async () => {{
+  note.textContent = "Connecting…";
+  try {{
+    if (token === null) {{                       // once: the code is used up, both buttons then share the token
+      const r = await fetch("/pair/redeem", {{ method: "POST", headers: {{ "content-type": "application/json" }}, body: JSON.stringify({{ code }}) }});
+      if (!r.ok) throw new Error((await r.json().catch(() => ({{}}))).detail || "That did not work. Scan a new code on the PC.");
+      token = (await r.json()).token;
+      history.replaceState(null, "", "/pair");
+    }}
+    const q = encodeURIComponent(token);
+    note.textContent = b.dataset.go === "app" ? "Connected. If the app did not open, install it first, then press the button again." : "Connected.";
+    location.href = {{ web: "/app2/" + (token ? "?token=" + q : ""), apk: "/download/slipstream.apk" + (token ? "?token=" + q : ""),
+      app: "slipstream://pair?server=" + encodeURIComponent({_js(base)}) + (token ? "&token=" + q : "") }}[b.dataset.go];
+  }} catch (e) {{ note.textContent = e.message; }}
+}});
+</script></body></html>"""
+
+
+def _js(value: str) -> str:
+    return json.dumps(value).replace("<", "\\u003c")
 
 
 def pair_page(request: Request) -> HTMLResponse:
-    t = request.query_params.get("t") or ""
-    token = settings.app_token if (settings.app_token and token_ok(t)) else ""      # only a correct code carries the token on
-    return HTMLResponse(pair_html(request, token), headers={"Cache-Control": "no-store"})
+    code = request.query_params.get("c") or ""
+    if not pairing.code_ok(code):
+        # an older link carries the main token itself: it still connects, but the device gets a token of its own
+        code = pairing.new_code() if settings.app_token and owner_ok(request.query_params.get("t")) else ""
+    return HTMLResponse(pair_html(request, code), headers={"Cache-Control": "no-store"})

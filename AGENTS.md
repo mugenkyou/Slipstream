@@ -52,7 +52,7 @@ Every part can run on an API or on a server you host. What is built and what is 
 | Part | API (works today) | Self-hosted |
 |---|---|---|
 | Language model | OpenAI (or Bedrock) | **Works through any OpenAI-compatible server** (vLLM, llama.cpp, LM Studio, a Qwen model). See below. Not run here: the project's cloud account has no GPU. |
-| Speech to text | Sarvam, or OpenAI (Telugu, Hindi, English; always used by the phone) | **On the PC, English only**, with the voice add-on (`install.ps1 -Voice`): Moonshine by default, or Whisper. Chosen in Settings > Voice and audio (`desktop/voice/stt.py`). Compare them with `benchmarks/stt_bench.py`. |
+| Speech to text | Sarvam, or OpenAI (Telugu, Hindi, English; always used by the phone) | **On the PC, English only**, installed with one click in Settings > Voice and audio (or `install.ps1 -Voice`): Moonshine by default, or Whisper. Chosen in Settings > Voice and audio (`desktop/voice/stt.py`). Compare them with `benchmarks/stt_bench.py`. |
 | Text to speech | Sarvam, or OpenAI | **Planned, not built** on a GPU server. The Engines card lists it as "planned". |
 | Memory | local SQLite | **Always self-hosted** by design (your server; Postgres is available for many accounts). |
 | Browser use | your PC's Chromium, or AWS AgentCore | **Always runs on your own machine** by design. |
@@ -262,7 +262,7 @@ It reads and answers, sets reminders, finds things, and acts on the phone or PC,
 |---|---|---|
 | Home page | `/` | public landing page with the pairing QR |
 | Phone pairing | `/pair` | what the QR opens: "Open Slipstream" in the browser, or connect the Android app |
-| Web app | `/app2/` | **Talk** (chat, mic, Act on switch, pick-one cards), **Today** (agenda and what needs you), **Insights** (charts from recorded activity), **Memory** (facts, memory updates), **Profile**, **Settings** (appearance, AI and models, voice, desktop and devices, privacy, about), **Activity** (live steps, scheduled reminders and tasks, approvals); **Trace** and **Evals** are developer pages |
+| Web app | `/app2/` | **Talk** (chat, mic, Act on switch, pick-one cards), **Today** (agenda and what needs you), **Insights** (charts from recorded activity), **Memory** (facts, memory updates), **Profile**, **Chats**, **Automations** (scheduled, waiting, history), **Devices** (this PC, the phone, who has access), **Settings** (appearance, assistant, AI and models, voice, desktop and devices, privacy, about), **Activity** (live steps, scheduled reminders and tasks, approvals); **Trace** and **Evals** are developer pages |
 | PC bar | `/overlay?device=desktop` | compact bar: type or talk, see steps and the answer drop down, approve or decline |
 | Android app | `android/` | the same web app in a WebView plus native microphone, phone hands (accessibility), notifications, the floating head |
 | Live voice | LiveKit (optional) | a spoken call with the agent |
@@ -312,7 +312,7 @@ With an `OPENAI_API_KEY`, `POST /api/v1/tasks` with `"remind me in 2 minutes to 
 
 ### Data and privacy
 Everything lives in one SQLite database under `DATA_DIR` (tables include memories, profile, tasks, approvals, schedules, devices, clients, sessions). Secrets live only in `.env`
-(gitignored) or the host's environment. SMS and call-log sync are off by default; Groww orders are off by default; the home page QR carries no token.
+(gitignored) or the host's environment. SMS and call-log sync are off by default; Groww orders are off by default; the QR holds a one-time code that works for five minutes, never the access token.
 
 ## 8. Working notes (for contributors and coding agents)
 

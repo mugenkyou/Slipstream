@@ -124,12 +124,15 @@ Slipstream starts without any key. To let it think and talk, open **Settings →
 
 ## Hands-free voice and desktop control (early)
 
+In the app: **Settings > Voice and audio > Speech recognition > Install** (also a step of the first-run setup). It downloads the engine and its
+model, checks every file and tests it; no terminal needed. From a terminal, with the always-listening program:
+
 ```bat
 powershell -ExecutionPolicy Bypass -File install.ps1 -Voice
 desktop\voice\.venv\Scripts\python desktop\voice\daemon.py
 ```
 
-Then say *"Hey Pilot, ..."* (change the nickname in **Settings > Voice and audio**). The add-on also lets the bar and the web app listen hands-free; without it their microphone is tap-to-talk. Speech is turned into text on this PC (English) by Moonshine; Whisper and your hosted speech service (for Telugu and Hindi) are the other choices in **Settings > Voice and audio > Speech recognition**. Add `--push-to-talk` to keep the microphone off until you press Enter.
+Then say *"Hey Pilot, ..."* (change the nickname in **Settings > Voice and audio**). A speech engine also lets the bar and the web app listen hands-free; without it their microphone is tap-to-talk. Speech is turned into text on this PC (English) by Moonshine; Whisper and your hosted speech service (for Telugu and Hindi) are the other choices in **Settings > Voice and audio > Speech recognition**. Add `--push-to-talk` to keep the microphone off until you press Enter.
 
 Slipstream can also work inside an app (*"in Notepad, write a shopping list"*). To stop it at any moment: press **Stop**, say *"Hey Pilot, stop"*, press **Esc** twice, or move the mouse.
 

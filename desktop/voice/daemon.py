@@ -40,7 +40,8 @@ class Backend:
         token = os.getenv("APP_TOKEN", "") or service.saved_token(root, root / "backend" / os.getenv("DATA_DIR", "data"))
         self.http = httpx.Client(base_url=os.getenv("SLIPSTREAM_URL", "http://127.0.0.1:8080"), timeout=150,
                                  headers={"X-Equal-Token": token} if token else {})
-        self.nickname, self.engine, self._warned = core.wake.DEFAULT, stt.MOONSHINE, False
+        self.nickname, self.engine, self.fallback, self._warned = core.wake.DEFAULT, stt.MOONSHINE, True, False
+        self.listens = True                                  # the wake phrase can be switched off in Settings
         self._refresh()
         threading.Thread(target=self._follow_nickname, daemon=True).start()
 
@@ -50,6 +51,7 @@ class Backend:
             r.raise_for_status()
             name = core.wake.valid_nickname(r.json().get("nickname"))
             engine = r.json().get("engine")
+            self.fallback, self.listens = r.json().get("fallback", True), r.json().get("hands_free", True)
         except Exception as e:  # noqa: BLE001 - Slipstream may still be starting: keep the last good name and say so
             if not self._warned:
                 print(f"[wake] could not read the nickname, using “{core.wake.phrase(self.nickname)}”: {e}", flush=True)
@@ -218,13 +220,15 @@ def enroll() -> None:
 def listen(push_to_talk: bool) -> None:
     speaker = speech.Speaker(speech.kokoro_engine())
     talk = Conversation(Backend(), speaker)
-    hear = stt.Recognizer(talk.backend.engine)
+    hear = stt.Recognizer(talk.backend.engine, talk.backend.fallback)
     owner_only = voiceid.Embedder() if voiceid.enrolled() else None
     for audio in utterances(push_to_talk):
+        if not push_to_talk and not getattr(talk.backend, "listens", True):
+            continue
         started = time.monotonic() - len(audio) / RATE
         name = talk.backend.nickname
-        if talk.backend.engine != hear.wanted:                # changed in Settings
-            hear = stt.Recognizer(talk.backend.engine)
+        if (talk.backend.engine, talk.backend.fallback) != (hear.wanted, hear.fallback):                # changed in Settings
+            hear = stt.Recognizer(talk.backend.engine, talk.backend.fallback)
         try:
             text, unsure = hear(audio, name)
         except Exception as e:  # noqa: BLE001 - one bad recording must not end the listener

@@ -41,6 +41,17 @@ export const Card = ({ title, aside, children, tone }) => (
   </section>
 );
 
+export const Choice = ({ name, value, options, onPick }) => (
+  <div className="setting">
+    <span>{name}</span>
+    <div className="seg" role="radiogroup" aria-label={name}>
+      {options.map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={value === v} className={value === v ? "on" : ""} onClick={() => onPick(v)}>{l}</button>)}
+    </div>
+  </div>
+);
+
+export const Status = ({ tone = "", children }) => <span className={`keypill ${tone}`}>{children}</span>;
+
 export const Empty = ({ children, hint }) => (
   <div className="empty"><p>{children}</p>{hint && <small>{hint}</small>}</div>
 );

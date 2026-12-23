@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 from .origin_guard import OriginGuard, HideToken, token_ok
 from . import desktop_app
 from . import approvals, browser_runtime, browser_use_runner, context_ingest, db, keystore, slipstream, memory, seed, voice
-from . import authkey, ui_prefs, wake, wake_ear
+from . import authkey, engines, speech_engines, ui_prefs, wake, wake_ear
 from .config import REPO_DIR, settings
 from .events import bus, task_events
 from .llm import llm
@@ -121,6 +121,7 @@ async def lifespan(app: FastAPI):
             task.cancel()
         await asyncio.gather(*maintenance, return_exceptions=True)
         await supervisor.shutdown()
+        await engines.job.cancel()
         wake_ear.ear.close()
         await voice.close()
         await browser_use_runner.shutdown()
@@ -174,7 +175,7 @@ def health():
 @app.get(f"{API}/config", dependencies=[Depends(auth)])
 def config():
     return {"llm_providers": llm.active(), "browser_mode": settings.browser_mode, "voice_stt": voice.configured(),
-            "voice_tts": voice.configured(), "voice_live": settings.voice_live_enabled,
+            "voice_tts": voice.configured(), "voice_local": wake_ear.installed() and bool(speech_engines.installed()), "voice_live": settings.voice_live_enabled,
             "voice_provider": settings.voice_provider, "telephony": settings.telephony_enabled,
             "profile": db.get_profile()}
 
@@ -261,6 +262,14 @@ class UiPrefs(BaseModel):
     approve_messages: bool | None = None
     nickname: str | None = None
     stt_engine: str | None = None
+    stt_fallback: bool | None = None
+    wake_enabled: bool | None = None
+    gender: str | None = None
+    language: str | None = None
+    reply_style: str | None = None
+    tts_voice: str | None = None
+    tts_speed: float | None = None
+    mic_label: str | None = None
 
 
 @app.get(f"{API}/ui", dependencies=[Depends(auth)])
@@ -498,6 +507,9 @@ class DecisionIn(BaseModel):
 
 @app.get(f"{API}/approvals", dependencies=[Depends(auth)])
 def list_approvals(status: str = "pending"):
+    if status == "decided":          # the last things that waited for a Yes, and what was answered
+        return db.query("SELECT id, title, target, risk, action_type, status, created_at FROM approvals WHERE status != 'pending' "
+                        "AND kind != 'clarification' ORDER BY created_at DESC LIMIT 20")
     return db.query("SELECT * FROM approvals WHERE status = ? ORDER BY created_at DESC", [status])
 
 
@@ -722,17 +734,22 @@ async def transcribe(request: Request, audio: UploadFile = File(...), language: 
     if not data:
         raise HTTPException(400, "empty audio")
     local, prefs = "", ui_prefs.get()
+    if listening == "idle" and not prefs["wake_enabled"]:          # switched off in Settings: nothing is recognized
+        return {"text": "", "wake": "ignored"}
     nickname, engine = prefs["nickname"], prefs["stt_engine"]
     on_pc = request.headers.get("x-equal-surface") in ("slipstream", "web") and request.headers.get("x-equal-device") != "phone"
     if voice.configured():
         here = on_pc and engine != "cloud" and (language or "en").lower()[:2] in ("en", "au", "un")       # auto, unknown
     else:
-        here = on_pc or listening == "open"
-    here = here and wake_ear.installed()
+        here = True                          # no service to send it to: the phone uses this computer's engine too
+    if here and not wake_ear.installed():
+        if engine != "cloud" and speech_engines.was_installed():
+            raise HTTPException(503, "The speech engine on this computer cannot run right now. See Settings > Voice and audio. Nothing was sent online.")
+        here = False
     if listening == "idle" or here:
         began = perf_counter()
         try:
-            heard = await wake_ear.ear.hear(data, nickname, "moonshine" if engine == "cloud" else engine)
+            heard = await wake_ear.ear.hear(data, nickname, "moonshine" if engine == "cloud" else engine, fallback=prefs["stt_fallback"])
         except wake_ear.Unavailable as e:
             if not listening:
                 raise HTTPException(503, str(e)) from e
@@ -789,15 +806,23 @@ async def transcribe(request: Request, audio: UploadFile = File(...), language: 
 @app.get(f"{API}/voice/wake", dependencies=[Depends(auth)])
 async def voice_wake(warm: bool = False):
     """The wake phrase, and whether this computer can listen for it. warm: a microphone was just opened, get ready."""
-    ready, prefs = wake_ear.installed(), ui_prefs.get()
-    if warm and ready:
+    prefs = ui_prefs.get()
+    installed = wake_ear.installed() and bool(speech_engines.installed())
+    ready = installed and prefs["wake_enabled"]
+    if warm and installed:
         try:
-            await wake_ear.ear.warm("moonshine" if prefs["stt_engine"] == "cloud" else prefs["stt_engine"])
+            await wake_ear.ear.warm("moonshine" if prefs["stt_engine"] == "cloud" else prefs["stt_engine"], prefs["stt_fallback"])
         except (wake_ear.Unavailable, OSError):
-            ready = False
+            ready = installed = False
     nickname = prefs["nickname"]
-    return {"nickname": nickname, "phrase": wake.phrase(nickname), "hands_free": ready, "window_s": wake.WINDOW_S,
-            "engine": prefs["stt_engine"], "using": wake_ear.ear.using}
+    return {"nickname": nickname, "phrase": wake.phrase(nickname), "hands_free": ready, "installed": installed, "window_s": wake.WINDOW_S,
+            "engine": prefs["stt_engine"], "fallback": prefs["stt_fallback"], "using": wake_ear.ear.using}
+
+
+@app.get(f"{API}/voice/voices", dependencies=[Depends(auth)])
+def voice_voices():
+    """The voices and whether the speed can be changed, for the speech service that is connected now."""
+    return voice.options()
 
 
 @app.post(f"{API}/voice/speak", dependencies=[Depends(auth)])
@@ -857,9 +882,12 @@ async def stream(ws: WebSocket, token: str | None = Query(None), task_id: str | 
         while True:
             try:
                 event = await asyncio.wait_for(q.get(), timeout=20)
-                await ws.send_json(event)
             except asyncio.TimeoutError:
-                await ws.send_json({"type": "ping", "ts": db.now()})
+                event = {"type": "ping", "ts": db.now()}
+            if settings.app_token and not token_ok(token):          # disconnected in the meantime
+                await ws.close(code=4401)
+                return
+            await ws.send_json(event)
     except (WebSocketDisconnect, RuntimeError):
         pass
     finally:
@@ -1060,6 +1088,12 @@ def schedules_list(all: bool = False):
     return [schedules.describe(r) for r in schedules.listing(include_finished=all)]
 
 
+@app.get(f"{API}/schedules/history", dependencies=[Depends(auth)])
+def schedules_history():
+    from . import schedules
+    return schedules.history()
+
+
 @app.post(f"{API}/schedules", dependencies=[Depends(auth)], status_code=201)
 def schedules_add(body: ScheduleIn):
     from . import schedules
@@ -1096,7 +1130,11 @@ async def schedules_run_now(schedule_id: str):
 async def _scheduled_run(instruction: str) -> str:
     """What a scheduled task does when its time comes: exactly what typing the instruction would do."""
     task = await _run_task(TaskIn(instruction=instruction, source="text"), "desktop", "scheduler")
-    return ((task.get("result") or {}).get("spoken") or task.get("error") or "").strip()
+    result = task.get("result") or {}
+    said = (result.get("spoken") or task.get("error") or "").strip()
+    if task["status"] == "FAILED" or result.get("outcome") == "failed":
+        raise RuntimeError(said or "it stopped with an error")           # recorded as failed in the history
+    return said
 
 
 @app.get(f"{API}/calendar", dependencies=[Depends(auth)])
@@ -1243,7 +1281,24 @@ def client_log_read(limit: int = 100, surface: str = ""):
 def clients_list(request: Request):
     """Every browser or app that has used this server's access token, newest first."""
     from . import clients
-    return {"clients": clients.listing(request), "token_set": bool(settings.app_token)}
+    return {"clients": clients.listing(request), "token_set": bool(settings.app_token), "owner": owner(request)}
+
+
+def owner(request: Request) -> bool:
+    from . import pair
+    return pair.authed(request)
+
+
+@app.post(f"{API}/clients/{{client_id}}/disconnect", dependencies=[Depends(auth)])
+def clients_disconnect(client_id: str, request: Request):
+    """End a paired device's access now. Only the owner's own pages may do it, not another paired device."""
+    from . import clients, pairing
+    if not owner(request):
+        raise HTTPException(403, "Devices are disconnected on the computer that runs Slipstream.")
+    if not any([pairing.disconnect(device) for device in clients.tokens_of(client_id)]):       # every one it used, not only the newest
+        raise HTTPException(409, "This device uses the main access code, so it cannot be disconnected on its own.")
+    bus.publish("device.disconnected", {"client": client_id}, actor="user")       # also wakes its open connection, which then ends
+    return {"clients": clients.listing(request), "token_set": True, "owner": True}
 
 
 @app.get(f"{API}/providers", dependencies=[Depends(auth)])
@@ -1431,6 +1486,7 @@ async def keys_clear(request: Request, name: str):
 
 
 app.include_router(desktop_app.router)
+app.include_router(engines.router)
 
 
 @app.get("/setup", include_in_schema=False)
@@ -1493,6 +1549,20 @@ def index(request: Request):
 def pair_page(request: Request):
     from . import pair
     return pair.pair_page(request)
+
+
+class RedeemIn(BaseModel):
+    code: str = Field(max_length=100)
+
+
+@app.post("/pair/redeem")
+def pair_redeem(request: Request, body: RedeemIn):
+    """A scanned code for a token of the device's own. The code is the permission: it works once and for five minutes."""
+    from . import clients, pairing
+    token = pairing.redeem(body.code, clients.label(request))
+    if not token:
+        raise HTTPException(410, "This code was already used or is too old. Scan a new one on the PC.")
+    return {"token": token}
 
 
 @app.get(f"{API}/pair/qr.svg")

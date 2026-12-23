@@ -180,3 +180,17 @@ def test_change_calendar_item_moves_and_removes():
     assert abs(db.query("SELECT due_at FROM memories WHERE id = ?", [a["id"]])[0]["due_at"] - (db.now() + 135 * 60)) < 5
     assert json.loads(tools_ext.change_calendar_item("deep build test", remove=True))["status"] == "removed"
     assert "error" in json.loads(tools_ext.change_calendar_item("deep build test", in_minutes=5))
+
+
+def test_history_keeps_every_run_and_says_which_failed():
+    async def broken(_):
+        raise RuntimeError("no network")
+
+    async def fine(_):
+        return "Read."
+    row = schedules.add("Nightly news", db.now() + 1, instruction="read the news", repeat="daily")
+    _run(schedules.fire(row, broken, now=db.now() + 2))
+    _run(schedules.fire(db.get("schedules", "id", row["id"]), fine, now=db.now() + 3))
+    runs = [r for r in schedules.history() if r["title"] == "Nightly news"]
+    assert [r["ok"] for r in runs] == [True, False] and "no network" in runs[1]["result"]
+    schedules.cancel(row["id"])

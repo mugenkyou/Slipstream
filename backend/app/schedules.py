@@ -166,17 +166,25 @@ async def fire(row: dict, run_task, *, now: float | None = None, advance: bool =
     if row["kind"] == "task":
         try:
             result = (await run_task(row["instruction"]) or "").strip()
+            ok = True
         except Exception as e:                                                      # a failing job must not stop the runner
             log.warning("scheduled task %s failed: %s", row["id"], type(e).__name__)
-            result = f"I couldn't finish that: {e}"
+            result, ok = f"I couldn't finish that: {e}", False
         text = f"{prefix}Scheduled: {row['title']}. {result}".strip()
     else:
-        result = ""
+        result, ok = "", True
         text = f"{prefix}Reminder: {row['title']}"
     db.update("schedules", "id", row["id"], {"last_result": (result or text)[:1500]})
     bus.publish("schedule.fired", {"id": row["id"], "title": row["title"], "kind": row["kind"], "text": text,
-                                   "repeat": row["repeat"], "result": result[:1500]}, actor="schedules")
+                                   "repeat": row["repeat"], "result": result[:1500], "ok": ok, "late": late}, actor="schedules")
     return {"id": row["id"], "text": text}
+
+
+def history(limit: int = 40) -> list[dict]:
+    """Every time a reminder or scheduled task went off, newest first. Runs recorded before `ok` existed have it as None."""
+    rows = db.query("SELECT seq, ts, data FROM events WHERE type = 'schedule.fired' ORDER BY seq DESC LIMIT ?", [limit])
+    return [{"seq": r["seq"], "ts": r["ts"], "title": r["data"].get("title", ""), "kind": r["data"].get("kind", ""),
+             "result": r["data"].get("result", ""), "ok": r["data"].get("ok"), "late": bool(r["data"].get("late"))} for r in rows]
 
 
 async def _run_one(row: dict, run_task) -> None:

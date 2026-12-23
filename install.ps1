@@ -36,11 +36,8 @@ Check 'Installing the desktop packages'
 
 if ($args -contains '-Voice') {
     Step 'Hands-free voice (optional): its own environment; about 300 MB for the Moonshine speech model'
-    if (-not (Test-Path 'desktop\voice\.venv\Scripts\python.exe')) { & $pyExe @pyArgs -m venv desktop\voice\.venv }
-    & desktop\voice\.venv\Scripts\python.exe -m pip install --quiet -r desktop\voice\requirements.txt
-    Check 'Installing the voice packages'
-    & desktop\voice\.venv\Scripts\python.exe desktop\voice\stt.py
-    if ($LASTEXITCODE) { Write-Host 'No speech model could be loaded yet (the reason is above). It is tried again when you first use the microphone.' }
+    & backend\.venv\Scripts\python.exe desktop\voice\install.py install moonshine
+    if ($LASTEXITCODE) { Write-Host 'Moonshine was not installed (the reason is above). You can install it later in Settings > Voice and audio.' }
 }
 
 Step 'Settings file'

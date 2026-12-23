@@ -11,12 +11,13 @@ from __future__ import annotations
 
 from . import db, knowledge, memory
 
-FIELDS = ("name", "call_me", "city", "work", "about")
+FIELDS = ("name", "call_me", "pronouns", "city", "work", "about")
 MAX_LEN = 300
 
 _SENTENCE = {
     "name": "The user's name is {v}.",
     "call_me": "The user likes to be called {v}.",
+    "pronouns": "The user's pronouns are {v}.",
     "city": "The user lives in {v} (they told Slipstream this themselves).",
     "work": "The user's work: {v}.",
     "about": "About the user, in their own words: {v}",

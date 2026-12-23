@@ -1,5 +1,6 @@
 // Push-to-talk + spoken replies, with an audio level for the Thread. Uses the backend's /voice/* (OpenAI or Sarvam).
 import { BASE, NATIVE, headers } from "./api.js";
+import { openMic } from "./mic.js";
 import { trace } from "./trace.js";
 
 let ac;
@@ -23,7 +24,7 @@ function nativeRecording(onLevel) {
 export async function startRecording(onLevel) {
   await ctx().resume();
   if (NATIVE) return nativeRecording(onLevel);
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  const stream = await openMic({ echoCancellation: true, noiseSuppression: true });
   const rec = new MediaRecorder(stream);
   const chunks = [];
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
@@ -78,8 +79,7 @@ export async function startConversation({ onLevel = () => {}, onHeard = () => {}
   const c = ctx();
   trace("mic.on", { state: c.state });
   await c.resume();
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  const stream = await openMic({ echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 });
   const src = c.createMediaStreamSource(stream);
   const proc = c.createScriptProcessor(1024, 1, 1);
   const quiet = c.createGain();

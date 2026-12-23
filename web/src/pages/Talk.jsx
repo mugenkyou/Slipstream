@@ -112,9 +112,10 @@ export default function Talk({ visible, go }) {
   }, []);
   useEffect(() => {
     const refresh = () => { if (!busy.current) syncTurns().catch(() => {}); };
+    window.addEventListener("slipstream:chat", refresh);
     refresh();
     const timer = setInterval(refresh, 2500);
-    return () => clearInterval(timer);
+    return () => { clearInterval(timer); window.removeEventListener("slipstream:chat", refresh); };
   }, [syncTurns]);
 
   const feed = useActivity();

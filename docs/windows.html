@@ -90,7 +90,9 @@ Node or administrator rights. A microphone is needed only for voice.</p>
 <p>The program is in <code>%LOCALAPPDATA%\Programs\Slipstream</code>. Your data is in <code>%LOCALAPPDATA%\Slipstream</code> (database, keys,
 logs; an optional <code>.env</code> there overrides settings). Saved API keys are encrypted for your Windows user (DPAPI).
 The installer is not code-signed, so SmartScreen may show &quot;Windows protected your PC&quot;: <strong>More info &gt; Run anyway</strong>.</p>
-<p>Not in the installer: hands-free voice (<code>desktop/voice</code>, below, from a source checkout), the LiveKit live-call server
+<p>Speech engines (Moonshine, Whisper) are installed from inside the app: Settings &gt; Voice and audio &gt; Speech recognition, or during setup.
+They go to <code>%LOCALAPPDATA%\Slipstream\data\voice</code> and need about 700 MB in all.</p>
+<p>Not in the installer: the always-listening program (<code>desktop/voice/daemon.py</code>, below, from a source checkout), the LiveKit live-call server
 and a bundled Chromium (the browser tool uses Edge). PC control downloads Windows-MCP the first time it starts.</p>
 <h3 id="build-the-installer">Build the installer</h3>
 <p>On a machine with <code>uv</code>, Node 20+ and Inno Setup 6 (<code>winget install JRSoftware.InnoSetup</code>):</p>

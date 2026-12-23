@@ -1,4 +1,6 @@
-"""How the app looks, the user's picture, and whether messages wait for a Yes, and the nickname in "Hey <nickname>". Kept in app_settings, never in the profile: the profile goes into every prompt."""
+"""How the app looks, the user's picture, whether messages wait for a Yes, how the assistant is called and speaks, and this PC's
+microphone and speech engine. Kept in app_settings, never in the profile: the profile goes into every prompt. Gender is only
+stored: nothing reads it, so nothing can be concluded from it."""
 
 from __future__ import annotations
 
@@ -8,8 +10,11 @@ import re
 from . import db, wake
 
 DEFAULTS = {"theme": "system", "density": "comfortable", "motion": "auto", "onboarded": False, "setup_step": "", "avatar_seed": "", "avatar_image": "",
-            "approve_messages": True, "nickname": wake.DEFAULT, "stt_engine": "moonshine"}
+            "approve_messages": True, "nickname": wake.DEFAULT, "stt_engine": "moonshine", "stt_fallback": True, "wake_enabled": True,
+            "gender": "", "language": "auto", "reply_style": "balanced", "tts_voice": "", "tts_speed": 1.0, "mic_label": ""}
 CHOICES = {"theme": ("light", "dark", "system"), "density": ("comfortable", "compact"), "motion": ("auto", "reduced"),
+           "gender": ("", "male", "female", "nonbinary", "undisclosed"), "language": ("auto", "en", "hi", "te"),
+           "reply_style": ("short", "balanced", "detailed"),
            "stt_engine": ("moonshine", "whisper", "cloud")}       # speech to text; "cloud": the hosted service
 MAX_IMAGE = 400_000                                   # characters; the app sends a 256 px JPEG, far below this
 _IMAGE = re.compile(r"data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+")
@@ -41,6 +46,9 @@ def save(values: dict) -> dict:
             raise ValueError(f"{key} must be one of {', '.join(CHOICES[key])}")
         if isinstance(DEFAULTS[key], bool):
             value = bool(value)
+        elif key == "tts_speed":
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0.5 <= value <= 2:
+                raise ValueError("The speaking speed goes from 0.5 to 2.")
         elif key == "nickname":
             value = wake.valid_nickname(value)
         elif not isinstance(value, str):
@@ -49,8 +57,10 @@ def save(values: dict) -> dict:
             raise ValueError("The picture must be a small PNG, JPEG or WebP image.")
         elif key == "setup_step":
             value = value[:16]
-        elif key == "avatar_seed":
+        elif key in ("avatar_seed", "tts_voice"):
             value = value[:64]
+        elif key == "mic_label":
+            value = value[:200]
         out[key] = value
     db.execute("INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)", ["ui_prefs", json.dumps(out)])
     return out

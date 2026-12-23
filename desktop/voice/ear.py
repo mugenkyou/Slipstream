@@ -1,7 +1,7 @@
 """Speech to text for the backend (backend/app/wake_ear.py), on this PC. It opens no microphone and no network.
 
-In: one JSON line {"bytes": n, "name": nickname, "engine": "moonshine" or "whisper"}, then n bytes of audio (none: just load the
-engine). Out: one JSON line, {"text", "unsure", "engine", "model", "note"} or {"error"}."""
+In: one JSON line {"bytes": n, "name": nickname, "engine": "moonshine" or "whisper", "fallback": bool}, then n bytes
+of audio (none: just load the engine). Out: one JSON line, {"text", "unsure", "engine", "model", "note"} or {"error"}."""
 from __future__ import annotations
 
 import json
@@ -18,9 +18,10 @@ def main() -> None:
         ask = json.loads(header)
         audio = stdin.read(ask["bytes"])
         try:
-            if hear is None or hear.wanted != ask["engine"]:
+            fallback = ask.get("fallback", True)
+            if hear is None or (hear.wanted, hear.fallback) != (ask["engine"], fallback):
                 hear = None                                 # free the old model before loading the next
-                hear = stt.Recognizer(ask["engine"])
+                hear = stt.Recognizer(ask["engine"], fallback)
             heard = hear(audio, ask["name"]) if audio else stt.Heard("")
             reply = {**heard._asdict(), "engine": hear.engine, "model": hear.model, "note": hear.note}
         except RuntimeError as e:

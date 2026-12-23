@@ -2,11 +2,11 @@ import { useState } from "react";
 import { api, signed } from "../api.js";
 import { Empty, Page, ago, fmtClock, useApi } from "../ui.jsx";
 
-const LIVE = new Set(["CREATED", "PLANNING", "RUNNING", "SYNTHESIZING"]);
+export const LIVE = new Set(["CREATED", "PLANNING", "RUNNING", "SYNTHESIZING"]);
 const FILTERS = [["all", "All"], ["live", "Running"], ["wait", "Waiting"], ["done", "Completed"], ["failed", "Failed"]];
 
 // One plain word for where a request stands: [group, label]. A pending question from it outranks "running".
-function statusOf(t, asks) {
+export function statusOf(t, asks) {
   const outcome = t.outcome ?? t.result?.outcome;
   const ask = asks.find((a) => a.task_id === t.id);
   if (ask && LIVE.has(t.status)) return ["wait", ask.kind === "clarification" ? "Needs your answer" : "Needs your OK"];
@@ -21,7 +21,7 @@ function statusOf(t, asks) {
   if (t.status === "CANCELLED") return ["other", "Stopped"];
   return ["other", t.status.toLowerCase().replaceAll("_", " ")];
 }
-const clip = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + "…" : s || "");
+export const clip = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + "…" : s || "");
 
 // Every recorded step of one request, fetched only when asked for.
 function Steps({ id }) {
@@ -72,7 +72,7 @@ function whenText(iso) {
 }
 
 // Reminders (Slipstream tells you) and scheduled tasks (Slipstream does it). Add here, or just say it to Slipstream.
-function Scheduled() {
+export function Scheduled() {
   const { data, reload } = useApi("/api/v1/schedules", { every: 5000 });
   const [text, setText] = useState("");
   const [when, setWhen] = useState(soon);

@@ -80,7 +80,7 @@ One measured request took about 8 seconds (model 1.8 s, two tools in parallel 3.
 
 ## Connect a phone or another computer
 
-In Slipstream on the PC, open Settings > Desktop and devices. It shows a QR code that carries your access token. Scan it:
+In Slipstream on the PC, open Settings > Desktop and devices. It shows a QR code that works once, for five minutes. The phone gets access of its own, which you can end under "Devices with access". Scan it:
 
 - the phone page opens **Slipstream in the browser** right away, or
 - install the Android app and tap **connect**, which saves the server address in the app (`slipstream://pair?server=...`).

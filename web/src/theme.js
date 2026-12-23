@@ -4,7 +4,8 @@ import { api } from "./api.js";
 // Appearance and picture settings live on the server (the desktop WebView forgets localStorage); the local copy only
 // paints the first frame in the right colours (see index.html).
 const KEY = "slipstream.ui";
-const DEFAULTS = { theme: "system", density: "comfortable", motion: "auto", onboarded: false, avatar_seed: "", avatar_image: "", approve_messages: true, nickname: "Pilot", stt_engine: "moonshine" };
+const DEFAULTS = { theme: "system", density: "comfortable", motion: "auto", onboarded: false, avatar_seed: "", avatar_image: "", approve_messages: true, nickname: "Pilot", stt_engine: "moonshine", stt_fallback: true, wake_enabled: true,
+  gender: "", language: "auto", reply_style: "balanced", tts_voice: "", tts_speed: 1, mic_label: "" };
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const dark = matchMedia("(prefers-color-scheme: dark)");
 const listeners = new Set();
@@ -23,6 +24,7 @@ function apply() {
 dark.addEventListener("change", apply);
 apply();
 
+export const currentPrefs = () => prefs;
 export async function loadPrefs() {
   try { prefs = await api("/api/v1/ui"); loaded = true; apply(); } catch { /* offline: keep what we have */ }
 }
@@ -30,8 +32,10 @@ export async function savePrefs(values) {
   const before = prefs;
   prefs = { ...prefs, ...values };
   apply();
-  try { prefs = await api("/api/v1/ui", { method: "PUT", body: JSON.stringify(values) }); apply(); }
-  catch (e) { prefs = before; apply(); throw e; }
+  // only this save's own settings are taken from the answer: another save may be under way, and its change must not flip back
+  const only = (from) => { prefs = { ...prefs, ...Object.fromEntries(Object.keys(values).map((k) => [k, from[k]])) }; apply(); };
+  try { only(await api("/api/v1/ui", { method: "PUT", body: JSON.stringify(values) })); }
+  catch (e) { only(before); throw e; }
 }
 export function usePrefs() {
   const [, tick] = useState(0);

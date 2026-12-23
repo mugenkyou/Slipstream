@@ -50,7 +50,7 @@ def capabilities() -> list[dict]:
              _opt("sarvam", f"Sarvam ({settings.sarvam_stt_model})", "api", voice_sarvam, "in use and tested" if voice_sarvam else "needs SARVAM_API_KEY", "VOICE_PROVIDER=sarvam"),
              _opt("openai", "OpenAI transcription", "api", voice_openai, "available if configured", "VOICE_PROVIDER=openai"),
              _opt("local", "Moonshine or Whisper on this PC (English)", "self-hosted", ear,
-                  "chosen in Settings > Voice and audio" if ear else "needs the voice add-on (install.ps1 -Voice)", ""),
+                  "chosen in Settings > Voice and audio" if ear else "not installed: Settings > Voice and audio", ""),
              _opt("self", "Self-hosted Indic model", "self-hosted", False, "planned: not built", ""),
          ]},
         {"id": "tts", "name": "Text to speech", "where": "backend", "current": settings.voice_provider if (voice_sarvam or voice_openai) else "none",
