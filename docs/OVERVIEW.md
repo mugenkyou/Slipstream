@@ -12,15 +12,15 @@ Built by Sachin Patel.
 ## See it
 
 <p align="center">
-  <img src="docs/images/01-one-voice-every-device.png" alt="A laptop playing a YouTube video and a phone showing a Zomato pizza search, side by side, with app icons around them" width="100%">
+  <img src="docs/images/slipstream-on-your-devices.png" alt="The Slipstream app on a laptop and a pizza search on a phone, with app icons around them" width="100%">
 </p>
 
 **One sentence, every device.** Say it once, in Telugu, Hindi or English: *"play MrBeast on YouTube on my PC, and search pizza on Zomato on my phone."* YouTube plays on the laptop while Zomato opens on the phone, because both are devices you already own and are signed in on.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/02-say-it-once.png" alt="The Slipstream bar opening on the PC with the spoken request"></td>
-    <td width="50%"><img src="docs/images/03-every-step-visible.png" alt="The bar showing live steps and an answer while the phone searches Zomato"></td>
+    <td width="50%"><img src="docs/images/02-say-it-once.png" alt="The Slipstream bar on the PC with a typed request: open YouTube, GitHub and Maps"></td>
+    <td width="50%"><img src="docs/images/03-every-step-visible.png" alt="The Slipstream bar showing an answer and the step it ran"></td>
   </tr>
   <tr>
     <td valign="top"><b>The bar opens where you are.</b> On the PC, a small always-on-top bar takes the request by voice or text.</td>

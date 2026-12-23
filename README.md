@@ -86,8 +86,8 @@ Chain as many as you like in one breath. These commands are handled by plain rul
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/02-say-it-once.png" alt="The Slipstream bar opening on the PC with the spoken request"></td>
-    <td width="50%"><img src="docs/images/03-every-step-visible.png" alt="The bar showing live steps and an answer while the phone searches Zomato"></td>
+    <td width="50%"><img src="docs/images/02-say-it-once.png" alt="The Slipstream bar on the PC with a typed request: open YouTube, GitHub and Maps"></td>
+    <td width="50%"><img src="docs/images/03-every-step-visible.png" alt="The Slipstream bar showing an answer and the step it ran"></td>
   </tr>
 </table>
 
