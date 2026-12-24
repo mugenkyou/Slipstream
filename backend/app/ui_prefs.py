@@ -8,12 +8,14 @@ import json
 import re
 
 from . import db, wake
+from .config import settings
 
 DEFAULTS = {"theme": "system", "density": "comfortable", "motion": "auto", "onboarded": False, "setup_step": "", "avatar_seed": "", "avatar_image": "",
-            "approve_messages": True, "nickname": wake.DEFAULT, "stt_engine": "moonshine", "stt_fallback": True, "wake_enabled": True,
-            "gender": "", "language": "auto", "reply_style": "balanced", "tts_voice": "", "tts_speed": 1.0, "mic_label": ""}
+            "approve_messages": True, "nickname": wake.DEFAULT, "greeting": wake.GREETING, "wake_slipstream": True, "wake_heard": "", "stt_engine": "whisper", "stt_fallback": True, "wake_enabled": True,
+            "gender": "", "language": "auto", "reply_style": "balanced", "tts_voice": "", "tts_speed": 1.0, "mic_label": "", "screen_reading": ""}
 CHOICES = {"theme": ("light", "dark", "system"), "density": ("comfortable", "compact"), "motion": ("auto", "reduced"),
            "gender": ("", "male", "female", "nonbinary", "undisclosed"), "language": ("auto", "en", "hi", "te"),
+           "screen_reading": ("", "on", "off"),                   # "": not chosen, so VISION_CLOUD in .env decides
            "reply_style": ("short", "balanced", "detailed"),
            "stt_engine": ("moonshine", "whisper", "cloud")}       # speech to text; "cloud": the hosted service
 MAX_IMAGE = 400_000                                   # characters; the app sends a 256 px JPEG, far below this
@@ -34,7 +36,22 @@ def get() -> dict:
         out["nickname"] = wake.valid_nickname(out["nickname"])
     except ValueError:                                # damaged: the default still wakes it
         out["nickname"] = wake.DEFAULT
+    try:
+        out["greeting"] = wake.valid_greeting(out["greeting"])
+    except ValueError:
+        out["greeting"] = wake.GREETING
     return out
+
+
+def screen_reading() -> bool:
+    """May pictures of the screen go to an online AI service? The user's choice wins over VISION_CLOUD."""
+    return {"on": True, "off": False}.get(get()["screen_reading"], settings.vision_cloud)
+
+
+def called(prefs: dict | None = None) -> dict:
+    """How the user calls Slipstream: the arguments of wake.after_wake and wake.command_from."""
+    prefs = prefs or get()
+    return {"nickname": prefs["nickname"], "greeting": prefs["greeting"], "slipstream": prefs["wake_slipstream"], "also": prefs["wake_heard"]}
 
 
 def save(values: dict) -> dict:
@@ -52,6 +69,12 @@ def save(values: dict) -> dict:
                 raise ValueError("The speaking speed goes from 0.5 to 2.")
         elif key == "nickname":
             value = wake.valid_nickname(value)
+            if value.lower() != out["nickname"].lower() and "wake_heard" not in values:
+                out["wake_heard"] = ""                       # these were for the old name
+        elif key == "wake_heard":
+            value = wake.valid_heard(value)
+        elif key == "greeting":
+            value = wake.valid_greeting(value)
         elif not isinstance(value, str):
             raise ValueError(f"{key} must be text")
         elif key == "avatar_image" and value and (len(value) > MAX_IMAGE or not _IMAGE.fullmatch(value)):

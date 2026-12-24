@@ -140,7 +140,7 @@ def test_open_site_opens_the_home_page_even_when_the_site_refuses_bots(monkeypat
     async def answer(client, url, **kw): return _Resp()
 
     monkeypatch.setattr(tools_ext.safehttp, "get", answer)
-    monkeypatch.setattr("app.slipstream.open_url", lambda u: opened.append(u) or True)
+    monkeypatch.setattr("app.slipstream.open_problem", lambda u: opened.append(u) or "")
     out = json.loads(_run(tools_ext.open_site("bloomberg", device="desktop")))
     assert opened == ["https://www.bloomberg.com/"] and out["status"] == "opened"
 

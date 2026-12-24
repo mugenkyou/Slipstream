@@ -27,7 +27,7 @@ if (Test-Path $stage) {
 }
 New-Item -ItemType Directory -Force $stage | Out-Null
 # Only files git tracks: never .env, backend\data, keys, venvs, logs or something left lying about.
-$files = git ls-files --cached -- backend/app backend/pc_control backend/eval/results backend/voice_agent.py `
+$files = git ls-files --cached -- backend/app backend/pc_control backend/voice_agent.py `
     backend/requirements.txt desktop web/public .env.example LICENSE; Check 'git ls-files'
 foreach ($file in $files) {
     if (-not (Test-Path -LiteralPath $file)) { continue }
@@ -36,8 +36,6 @@ foreach ($file in $files) {
     Copy-Item -LiteralPath $file $to
 }
 Copy-Item -Recurse web\dist (Join-Path $stage 'web\dist')
-$apk = 'android\app\build\outputs\apk\debug\app-debug.apk'
-if (Test-Path $apk) { New-Item -ItemType Directory -Force (Join-Path $stage (Split-Path $apk)) | Out-Null; Copy-Item $apk (Join-Path $stage $apk) }
 
 if (-not $SkipRuntime) {
     Step 'Bundled Python 3.11 with every package (a few minutes)'

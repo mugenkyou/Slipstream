@@ -7,7 +7,7 @@ import { NATIVE, NEW_CLIENT, api, store } from "./api.js";
 import { Pairing } from "./pages/Devices.jsx";
 import { savePrefs, usePrefs } from "./theme.js";
 import { Mascot, Modal, Status, useApi } from "./ui.jsx";
-import { MicTest, Recognition, SpeechTest } from "./VoiceSetup.jsx";
+import { MicTest, Recognition, SpeechTest, VoiceOffer, WakeWords, installVoice } from "./VoiceSetup.jsx";
 
 // The phone asks only about itself: the assistant, its keys and its engines were set up on the computer.
 const PHONE_STEPS = ["welcome", "you", "allow", "speak", "ready"];
@@ -15,7 +15,7 @@ const PC_STEPS = ["welcome", "you", "approval", "voice", "connect", "devices", "
 const RETIRED = { privacy: "devices", first: "ready" };         // steps saved by an earlier version
 const TITLES = { welcome: "Welcome to Slipstream", you: "Your profile", approval: "Message approval", voice: "Voice", connect: "The thinking part", devices: "Permissions",
   allow: "Permissions", speak: "Try your voice", ready: "Slipstream is ready" };
-const CAN = [["Understands your voice", "“Hey Pilot, what is due this week?”"], ["Works with your apps", "“Open the calculator”"],
+const CAN = [["Understands your voice", "“Pilot, what is due this week?”"], ["Works with your apps", "“Open the calculator”"],
   ["Sees the screen when you ask", "A blue light shows while it looks"], ["Does things on your computer", "It asks before it sends or spends"], ["Connects with your phone", "Same assistant, same memory"]];
 
 // This phone's own place in setup. It lives on the phone, so finishing on the computer does not skip it and the other way round.
@@ -49,8 +49,8 @@ function Summary({ desktop, connected }) {
   return (
     <div className="permlist">
       <Row name="Profile" tone={name ? "on" : ""} state={name ? "Created" : "Skipped"}>{name && `Slipstream calls you ${name}.`}</Row>
-      <Row name="Voice" tone={heard ? "on" : ""} state={heard ? "Ready" : "Not set up"}>
-        {engine ? `${engine}, on this PC.` : speech === "cloud" || (heard && config?.voice_stt) ? "Your speech service, online." : heard ? "Your computer turns speech into text." : "You can type everything instead."}</Row>
+      <Row name="Voice" tone={heard ? "on" : ""} state={heard ? "Ready" : engines?.job.running ? "Downloading" : "Not set up"}>
+        {!heard && engines?.job.running ? "Slipstream starts to listen when the download is done." : engine ? `${engine}, on this PC.` : speech === "cloud" || (heard && config?.voice_stt) ? "Your speech service, online." : heard ? "Your computer turns speech into text." : "You can type everything instead."}</Row>
       <Row name="AI service" tone={connected ? "on" : ""} state={connected ? "Connected" : "Not connected"}>{!connected && "Opening apps and sites still works."}</Row>
       <Row name="Microphone" tone={mic === "allowed" || mic === "granted" ? "on" : mic === "blocked" ? "bad" : ""}
         state={mic === "allowed" || mic === "granted" ? "Allowed" : mic === "blocked" ? "Blocked" : mic === "ask" ? "Not allowed yet" : "Can’t be read here"} />
@@ -58,7 +58,7 @@ function Summary({ desktop, connected }) {
       {NATIVE ? <Row name="Computer" tone="on" state="Connected">This phone is talking to it now.</Row>
         : <Row name="Phone" tone={devices?.devices?.phone?.online ? "on" : ""} state={devices?.devices?.phone?.online ? "Connected" : "Not connected"}>
           {devices?.devices?.phone?.online ? devices.devices.phone.name : desktop?.shell && !desktop.lan ? "Phone access is off." : "Connect one any time under Devices."}</Row>}
-      {!NATIVE && heard && <p className="muted">Say “Hey {prefs.nickname}” while the microphone is on.</p>}
+      {!NATIVE && heard && <p className="muted">Say “{prefs.nickname}”{prefs.wake_slipstream !== false && " or “Slipstream”"}, then what you want.</p>}
     </div>
   );
 }
@@ -73,6 +73,8 @@ export default function Onboarding({ desktop, go }) {
   const [step, setStep] = useState(null);          // null = closed
   const [draft, setDraft] = useState({});          // only what was edited; the rest shows what is saved
   const [approve, setApprove] = useState(null);    // null: not touched, so what is saved stays (on, unless they switched it off before)
+  const [model, setModel] = useState(true);        // download the voice model with Continue
+  const [names, setNames] = useState({});          // the wake words typed but not saved yet
   const [startup, setStartup] = useState(null);
   const [lan, setLan] = useState(null);
   const [heard, setHeard] = useState("");
@@ -122,6 +124,8 @@ export default function Onboarding({ desktop, go }) {
         }
       }
       if (step === "approval" && approve !== null) await savePrefs({ approve_messages: approve });
+      if (step === "voice" && Object.keys(names).length) await savePrefs(names);
+      if (step === "voice" && model) await installVoice();
       await goTo(STEPS[i + 1]);
       if (step === "devices" && shell) {
         // after the step is saved: changing phone access restarts the service and reloads this window
@@ -177,10 +181,13 @@ export default function Onboarding({ desktop, go }) {
 
         {step === "voice" && <>
           <h2>Talk to Slipstream</h2>
-          <p>Install a speech engine and what you say on this PC is turned into text here, not online. You can also skip this and type.</p>
+          <p>Call it by name and say what you want. For that, Slipstream needs a voice model on this PC.</p>
+          <VoiceOffer value={model} onPick={setModel} />
+          <WakeWords onDraft={setNames} />
           {(prefs.language === "hi" || prefs.language === "te") && <p className="notice">The engines on this PC only know English. For {prefs.language === "hi" ? "Hindi" : "Telugu"}, connect the speech service below and choose it.</p>}
-          <Recognition setup />
+          <p className="notice">Tip: add a Sarvam key to hear answers read out loud. To speak Telugu or Hindi too, also press “Use the speech service” under “Other speech engines” below. You can do both later in Settings.</p>
           <details className="more" open={prefs.language === "hi" || prefs.language === "te"}><summary>Connect a speech service (Telugu, Hindi and English)</summary><ApiKeys only={["sarvam"]} /></details>
+          <details className="more"><summary>Other speech engines</summary><Recognition setup /></details>
           <div className="onpicks"><MicTest /><SpeechTest /></div>
         </>}
 

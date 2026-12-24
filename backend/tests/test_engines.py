@@ -23,6 +23,9 @@ import install  # noqa: E402
 FILES = {"a.bin": b"a" * 300_000, "b.json": b"{}"}
 
 
+REAL_RUNTIME = install.install_runtime
+
+
 @pytest.fixture
 def site():
     """The official address, as this test wants it to behave."""
@@ -181,6 +184,18 @@ def test_a_runtime_made_by_someone_else_is_kept(pc):
     assert (pc / "voice" / ".venv").exists()
 
 
+def test_a_runtime_without_pip_is_made_again(pc, monkeypatch):
+    """Slipstream closed while it was being created: python is there, pip is not."""
+    import subprocess
+    home = pc / "voice" / ".venv"
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(home)], check=True)
+    speech_engines.note("runtime", ours=True)
+    ran = []
+    monkeypatch.setattr(install, "run", lambda command, *a: ran.append(command))
+    REAL_RUNTIME()
+    assert "--clear" in ran[0] and "pip" in ran[1] and speech_engines.notes()["runtime"]["ours"] is True
+
+
 def test_a_half_made_runtime_is_never_used(pc):
     install.install("moonshine")
     speech_engines.unfinished().touch()
@@ -259,6 +274,22 @@ def test_cancel_stops_the_installer_at_once(api, monkeypatch, tmp_path):
     assert (j["running"], j["cancelled"], j["error"]) == (False, True, "")
     time.sleep(3)
     assert not (tmp_path / "went_on").exists()
+
+
+def test_a_restart_goes_on_with_the_download_and_cancel_does_not(api, monkeypatch, tmp_path):
+    ran = tmp_path / "ran"
+    fake_installer(monkeypatch, tmp_path, f"open({str(ran)!r}, 'a').write('x')\nsay(stage='model', text='x', done=1, total=2)\ntime.sleep(20)")
+    api.post("/api/v1/speech/engines/whisper/install")
+    wait(api, lambda j: j["stage"] == "model")
+    call = api.portal.call
+    call(engines.job.cancel, True)                                              # Slipstream closes
+    assert not engines.job.running
+    call(engines.resume)
+    wait(api, lambda j: j["running"] and j["stage"] == "model")
+    assert engines.job.engine == "whisper" and ran.read_text() == "xx"
+    api.post("/api/v1/speech/engines/cancel")                                   # the user stops it
+    call(engines.resume)
+    assert not engines.job.running and ran.read_text() == "xx"
 
 
 def test_only_known_engines_and_actions_and_only_from_this_computer(api, monkeypatch, tmp_path):

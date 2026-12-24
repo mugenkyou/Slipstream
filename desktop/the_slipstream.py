@@ -16,7 +16,7 @@ import json
 import threading
 import time
 import urllib.request
-import webbrowser
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 import webview
@@ -30,6 +30,7 @@ BACKEND = os.getenv("SLIPSTREAM_URL", f"http://127.0.0.1:{os.getenv('PORT', '808
 _ROOT = pathlib.Path(__file__).resolve().parent.parent
 TOKEN = os.getenv("APP_TOKEN", "") or service.saved_token(_ROOT, _ROOT / "backend" / os.getenv("DATA_DIR", "data"))
 HEADERS = {"X-Equal-Token": TOKEN} if TOKEN else {}
+default_browser = service.backend_module(_ROOT, "default_browser")
 H_COLLAPSED = PILL_H
 TOP_GAP = 8                      # the island hangs from the top centre of the screen
 BACKGROUND = "#0B0D12"           # the window behind the page: the island is always dark
@@ -125,7 +126,7 @@ def create_bar(webview_module, url: str, api: "SlipstreamApi", **extra):
                                        transparent=False, background_color=BACKGROUND,   # shape = SetWindowRgn
                                        easy_drag=False, resizable=False, shadow=False, min_size=(W, H_COLLAPSED), **extra)
     api.win = win
-    win.expose(api.move_by, api.set_island, api.set_typing, api.watch_outside, api.give_back, api.open_link, api.set_state)
+    win.expose(api.move_by, api.set_island, api.set_typing, api.watch_outside, api.give_back, api.open_link, api.set_state, api.come_forward)
 
     def shown() -> None:
         if not api.dressed:
@@ -324,7 +325,18 @@ class SlipstreamApi:
         own = urlsplit(BACKEND)
         if TOKEN and (link.netloc, link.path) == (own.netloc, "/app2/"):      # our own app, opened signed in
             url = link._replace(query=f"token={TOKEN}").geturl()
-        return webbrowser.open(url, new=2)
+        return self.open_in_browser(url)
+
+    def open_in_browser(self, url: str) -> bool:
+        """The Windows default browser, or a message saying why not (backend/app/default_browser.py)."""
+        try:
+            default_browser.open_url(url)
+            return True
+        except default_browser.BrowserError as exc:
+            print("link not opened:", exc)
+            if self.tray:
+                self.tray.notify("Slipstream", str(exc))
+            return False
 
     def _apply_head(self) -> None:
         """The circle shows only in the round look, and only while the bar is closed."""
@@ -359,6 +371,10 @@ class SlipstreamApi:
         except OSError:
             pass
 
+    def come_forward(self) -> None:
+        """The wake phrase was heard while the bar was hidden."""
+        self.head_click(True)
+
     def _sync_visibility(self, visible: bool) -> None:
         if not self.win or self.visible == visible:
             return
@@ -392,6 +408,7 @@ def _animations() -> bool:
 
 
 def _follow_visibility(api: SlipstreamApi) -> None:
+    problem = ""
     while True:
         try:
             request = urllib.request.Request(f"{BACKEND}/api/v1/slipstream/heartbeat", method="POST", headers=HEADERS)
@@ -414,6 +431,10 @@ def _follow_visibility(api: SlipstreamApi) -> None:
             api.set_looking(bool((load.get("looking") or {}).get("active")))
         except (OSError, ValueError, KeyError):
             api.set_looking(False)                         # nobody can say it is still looking
+        except Exception as exc:                           # a window error must not end this loop: the bar could never be shown again
+            if problem != repr(exc):
+                problem = repr(exc)
+                print("bar:", problem)
         if api.win and api.visible:
             _keep_on_top(api.win)
             api.ensure_on_screen()
@@ -439,7 +460,7 @@ def _hotkey(api: SlipstreamApi) -> None:
         import keyboard
         def toggle() -> None:
             if api.win and api.visible:
-                api.win.run_js("void window.toggleCall?.(true)")
+                api.win.run_js("void window.talkKey?.()")
         keyboard.add_hotkey("ctrl+space", toggle)
     except Exception as e:  # global hotkeys may need extra rights on some systems; the mic button still works
         print("Ctrl+Space unavailable:", e)
@@ -500,6 +521,23 @@ def _allow_mic_for_slipstream() -> None:
     ec.EdgeChrome.on_webview_ready = ready
 
 
+def _links_in_default_browser(api: SlipstreamApi) -> None:
+    """Links on our pages that open a new window: pywebview hands them to Python's webbrowser, which may pick another browser."""
+    try:
+        from webview.platforms import edgechromium as ec
+    except Exception as exc:                      # another GUI backend: nothing to do
+        print("link hook unavailable:", exc)
+        return
+
+    def open_link(url: str) -> bool:
+        scheme = urlsplit(url).scheme
+        if scheme in ("mailto", "tel", "sms"):    # a message ready to send: its own Windows app
+            os.startfile(url)
+            return True
+        return scheme in ("http", "https") and api.open_in_browser(url)
+    ec.webbrowser = SimpleNamespace(open=open_link)
+
+
 def main() -> None:
     if not _single_instance():
         return
@@ -527,6 +565,7 @@ def main() -> None:
         threading.Thread(target=_follow_visibility, args=(api,), daemon=True).start()
 
     _allow_mic_for_slipstream()
+    _links_in_default_browser(api)
     try:
         webview.start(started, gui="edgechromium", icon=str(DESKTOP_DIR / "assets" / "slipstream.ico"))
     finally:

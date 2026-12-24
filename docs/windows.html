@@ -63,7 +63,11 @@ Node or administrator rights. A microphone is needed only for voice.</p>
 <td>a setup window: your profile, message approval (on unless you turn it off), voice engine and microphone test, AI provider key (optional), permissions, start-on-sign-in, phone access</td>
 </tr>
 <tr>
-<td>Close or minimise</td>
+<td>Minimise</td>
+<td>goes to the taskbar and keeps running</td>
+</tr>
+<tr>
+<td>Close</td>
 <td>stays in the system tray</td>
 </tr>
 <tr>
@@ -79,7 +83,15 @@ Node or administrator rights. A microphone is needed only for voice.</p>
 <td>tick <strong>Let my Android phone connect</strong>, then scan the QR in Settings &gt; Desktop and devices</td>
 </tr>
 <tr>
-<td>Upgrade or repair</td>
+<td>Keep or hide the bar</td>
+<td>Settings &gt; Desktop and devices &gt; Slipstream bar: <strong>Keep Slipstream Island running</strong> (on at first). Its X hides only the bar</td>
+</tr>
+<tr>
+<td>Update</td>
+<td>Settings &gt; About &gt; <strong>Check for updates</strong>. It asks before it downloads and again before it installs</td>
+</tr>
+<tr>
+<td>Upgrade or repair by hand</td>
 <td>run the newest installer; keys, memory and settings are kept</td>
 </tr>
 <tr>
@@ -92,10 +104,10 @@ no shortcuts, and uses the same data folder as an installed copy.</p>
 <p>The program is in <code>%LOCALAPPDATA%\Programs\Slipstream</code>. Your data is in <code>%LOCALAPPDATA%\Slipstream</code> (database, keys,
 logs; an optional <code>.env</code> there overrides settings). Saved API keys are encrypted for your Windows user (DPAPI).
 The installer is not code-signed, so SmartScreen may show &quot;Windows protected your PC&quot;: <strong>More info &gt; Run anyway</strong>.</p>
-<p>Speech engines (Moonshine, Whisper) are installed from inside the app: Settings &gt; Voice and audio &gt; Speech recognition, or during setup.
+<p>Speech engines are installed from inside the app: setup offers to download Whisper, and Moonshine is under Settings &gt; Voice and audio &gt; Speech recognition.
 They go to <code>%LOCALAPPDATA%\Slipstream\data\voice</code> and need about 700 MB in all.</p>
 <p>Not in the installer: the always-listening program (<code>desktop/voice/daemon.py</code>, below, from a source checkout), the LiveKit live-call server
-and a bundled Chromium (the browser tool uses Edge). PC control downloads Windows-MCP the first time it starts.</p>
+and a bundled Chromium (browser tasks use your Windows default browser). PC control downloads Windows-MCP the first time it starts.</p>
 <h3 id="build-the-installer">Build the installer</h3>
 <p>On a machine with <code>uv</code>, Node 20+ and Inno Setup 6 (<code>winget install JRSoftware.InnoSetup</code>):</p>
 <pre><code class="language-bat">powershell -ExecutionPolicy Bypass -File installer\build.ps1
@@ -107,7 +119,7 @@ install at all, blocks writes beside the program and virtualises the startup reg
 <p><code>installer\verify.ps1 -Dir installer\out -Full</code> installs the build for real and checks starting, settings, voice, PC control, upgrading,
 uninstalling and the portable copy. It refuses to run on a PC that already has Slipstream or its data.</p>
 <p><code>.github/workflows/windows-release.yml</code> does the same on clean machines: push a branch named <code>release/...</code> to try it. To publish, set the
-version in <code>backend/app/desktop_app.py</code> and <code>web/package.json</code>, write <code>docs/releases/v&lt;version&gt;.md</code>, and push the tag <code>v&lt;version&gt;</code>. The
+version in <code>backend/app/desktop_app.py</code> and <code>web/package.json</code> (and its lock file), write <code>docs/releases/v&lt;version&gt;.md</code>, and push the tag <code>v&lt;version&gt;</code>. The
 release is published only if every test and check passes.</p>
 <h3 id="check-it-on-a-real-pc">Check it on a real PC</h3>
 <ol>
@@ -118,6 +130,8 @@ release is published only if every test and check passes.</p>
 <li>Tray &gt; Quit: no <code>python</code> or <code>pythonw</code> from the Slipstream folder remains (other Python programs are untouched).</li>
 <li>Sign out and in: only the tray icon appears. Disable it in Task Manager, open the app: it stays disabled.</li>
 <li>Tick phone access, allow the firewall prompt, scan the QR with the phone.</li>
+<li>Settings &gt; About &gt; Check for updates finds a newer release, downloads it, and after <strong>Install and restart</strong> the app is back by itself with
+the new version, your keys and memory.</li>
 <li>Run the installer again (memory and keys remain), then uninstall and choose <strong>No</strong> (data folder remains).</li>
 </ol>
 <h2 id="source-install-developers">Source install (developers)</h2>
@@ -130,8 +144,18 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          :: keeps .env, m
 <p><code>-NoShortcut</code> and <code>-NoStart</code> skip the Desktop shortcut and the launch. <code>uninstall.ps1 -RemoveData</code> also deletes your
 keys, memory and voiceprint, after you type <code>DELETE</code>. To back up, copy <code>.env</code> and <code>backend\data</code>. API keys saved in the app
 are encrypted for this Windows user, so on another PC or account enter them again.</p>
+<h3 id="updates">Updates</h3>
+<p>The installed app looks at this repository&#39;s GitHub releases once a day and tells you about a newer stable version. You download and
+install it from Settings &gt; About. The file must come from this repository&#39;s release, match the size and SHA-256 the release states, be a
+Slipstream installer of that version and, once the app is signed, carry the same publisher&#39;s signature. Until then a checksum only proves
+that the file is the one on GitHub, not who made it. The installer closes Slipstream, moves the old program aside, and opens the new one;
+if it fails, the old one is put back. The log is <code>update.log</code> in the data folder. The portable copy and a source checkout only link to the
+download. Nothing can be found while the repository is private.</p>
 <h2 id="voice">Voice</h2>
-<p>Run <code>desktop\voice\.venv\Scripts\python desktop\voice\daemon.py</code> while Slipstream is running.</p>
+<p>In the app, calling &quot;Pilot&quot; or &quot;Slipstream&quot; (with or without &quot;Hey&quot;) needs a speech engine on the PC: Settings &gt; Voice and audio &gt; Speech recognition. From then on the microphone
+opens by itself, also while the bar is hidden or minimised, and sound is only checked on this PC until the name is heard. To switch it
+off: Settings &gt; Voice and audio &gt; the wake name switch. The microphone button on the bar mutes it until Slipstream is restarted.</p>
+<p>From a source checkout there is also a separate program: run <code>desktop\voice\.venv\Scripts\python desktop\voice\daemon.py</code> while Slipstream is running.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -141,7 +165,7 @@ are encrypted for this Windows user, so on another PC or account enter them agai
 </thead>
 <tbody><tr>
 <td>Speak a request</td>
-<td>&quot;Hey Pilot, ...&quot; (change the nickname in Settings &gt; Voice and audio)</td>
+<td>&quot;Pilot, ...&quot; or &quot;Slipstream, ...&quot; (change the names in Settings &gt; Voice and audio)</td>
 </tr>
 <tr>
 <td>Interrupt a reply</td>
@@ -168,10 +192,10 @@ speech, lower <code>VOICE_THRESHOLD</code> (default 0.012); if noise triggers it
 <h2 id="desktop-control-and-safety">Desktop control and safety</h2>
 <p>Slipstream can work inside apps. One part of it owns the mouse and keyboard at a time.</p>
 <ul>
-<li><strong>Stop:</strong> the Stop button (web app, bar, phone notification), &quot;Hey Pilot, stop&quot;, pressing Esc twice, or moving
+<li><strong>Stop:</strong> the Stop button (web app, bar, phone notification), &quot;Pilot, stop&quot;, pressing Esc twice, or moving
 the mouse while it is about to click.</li>
 <li>Sending, buying and deleting wait for your tap. Silence means no.</li>
-<li>Screenshots stay on this PC unless you set <code>VISION_CLOUD=1</code>.</li>
+<li>Screenshots stay on this PC unless you turn on <strong>Allow screen reading</strong> (during setup, or in Settings &gt; AI and models).</li>
 <li>It does not yet notice a message sent by pressing Send inside every chat app. Watch it in those.</li>
 </ul>
 <h2 id="local-models-optional">Local models (optional)</h2>

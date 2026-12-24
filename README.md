@@ -31,7 +31,7 @@
 
 ## Why Slipstream
 
-- **One sentence, several actions.** *"Hey Pilot, open YouTube, GitHub and Maps"* opens three windows and tiles them in about two seconds.
+- **One sentence, several actions.** *"Pilot, open YouTube, GitHub and Maps"* opens three windows and tiles them in about two seconds.
 - **Your devices, your logins.** Nothing runs on a rented cloud computer, so there is nothing to sign in to again.
 - **PC and phone are one agent.** The same sentence can reach your Android phone, with the same memory.
 - **It asks first.** Sends, payments and deletions that Slipstream can recognise wait for your Yes, and silence cancels. See the [limits](#safety-and-privacy).
@@ -71,7 +71,7 @@ It builds the environments, creates your settings file, puts a **Slipstream** ic
 
 | Say | What happens |
 |---|---|
-| *Hey Pilot, open YouTube, GitHub and Maps* | three windows open and tile themselves |
+| *Pilot, open YouTube, GitHub and Maps* | three windows open and tile themselves |
 | *open the calculator and search 30 plus 44* | the calculator types it and shows **74** |
 | *open 4 browsers, top left YouTube, top right GitHub, bottom left ChatGPT, bottom right Instagram* | four windows in exact quarters |
 | *move YouTube to the top right* | that window moves there and swaps with the one in the way |
@@ -140,9 +140,9 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Voice
 desktop\voice\.venv\Scripts\python desktop\voice\daemon.py
 ```
 
-Then say *"Hey Pilot, ..."* (change the nickname in **Settings > Voice and audio**). A speech engine also lets the bar and the web app listen hands-free; without it their microphone is tap-to-talk. Speech is turned into text on this PC (English) by Moonshine; Whisper and your hosted speech service (for Telugu and Hindi) are the other choices in **Settings > Voice and audio > Speech recognition**. Add `--push-to-talk` to keep the microphone off until you press Enter.
+Then say *"Pilot, ..."* or *"Slipstream, ..."*, with or without "Hey" (change the names in **Settings > Voice and audio**). A speech engine also lets the bar and the web app listen hands-free; without it their microphone is tap-to-talk. Speech is turned into text on this PC (English) by Moonshine; Whisper and your hosted speech service (for Telugu and Hindi) are the other choices in **Settings > Voice and audio > Speech recognition**. Add `--push-to-talk` to keep the microphone off until you press Enter.
 
-Slipstream can also work inside an app (*"in Notepad, write a shopping list"*). To stop it at any moment: press **Stop**, say *"Hey Pilot, stop"*, press **Esc** twice, or move the mouse.
+Slipstream can also work inside an app (*"in Notepad, write a shopping list"*). To stop it at any moment: press **Stop**, say *"Pilot, stop"*, press **Esc** twice, or move the mouse.
 
 ## Safety and privacy
 
@@ -152,7 +152,7 @@ Slipstream can also work inside an app (*"in Notepad, write a shopping list"*). 
 - **It controls your computer.** It can click, type, open and close apps, read files you ask about and run PowerShell
   after your approval. `PC_CONTROL=0` switches off the Windows-MCP tools. Stop it with **Stop**, **Esc** twice, or by moving the mouse.
 - **What leaves your PC:** your requests and the context needed to answer them go to the model provider you chose.
-  With `VISION_CLOUD=1`, **pictures of your screen** go there too, including anything visible on it. It is off by default.
+  With **Allow screen reading** on (Settings > AI and models), **pictures of your screen** go there too, including anything visible on it. It is off by default.
 - Keys and memory stay on your machine (`.env`, `backend/data`), never in git.
 - On a shared network, set `APP_TOKEN` or `HOST=127.0.0.1`. Details are in [docs/WINDOWS.md](docs/WINDOWS.md).
 
@@ -186,7 +186,7 @@ To run it from source you need Python 3.11+, Git, and Node.js 20+ for the web ap
 |---|---|
 | "No language model is connected" | add a key in Settings → AI and models |
 | Answers take very long or fail with a limit | pick a faster model, or wait: free tiers have per-minute and daily limits |
-| It cannot look at the screen | set `VISION_CLOUD=1` in `.env` and restart |
+| It cannot look at the screen | turn on **Allow screen reading** in Settings > AI and models |
 | Port 8080 is busy | set `PORT` in `.env` |
 | Code changes do nothing | restart Slipstream; for web changes run `npm run build` in `web` |
 

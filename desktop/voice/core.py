@@ -55,11 +55,11 @@ class Utterances:
 _PHANTOM = {"you", "thank you", "thanks", "thanks for watching", "thank you for watching", "bye", "bye bye", "so", "um", "uh", "hmm"}
 
 
-def decide(heard: str, awake: bool, name: str = wake.DEFAULT) -> tuple[str, str]:
+def decide(heard: str, awake: bool, name: str = wake.DEFAULT, **called) -> tuple[str, str]:
     """(what to do, the command): "ignore", "listen" (the wake phrase alone), "stop" or "ask"."""
     if not words(heard):                                  # silence, or noise with no words in it
         return "ignore", ""
-    command = after_wake(heard, name)
+    command = after_wake(heard, name, **called)
     if command is None:
         if not awake:
             return ("stop", "") if is_stop(heard) else ("ignore", "")   # "stop" alone is always obeyed
@@ -98,13 +98,13 @@ def is_echo(heard: str, saying: str) -> bool:
     return sum(w in ours for w in said) / len(said) >= 0.8
 
 
-def while_speaking(heard: str, saying: str, name: str = wake.DEFAULT) -> tuple[str, str]:
+def while_speaking(heard: str, saying: str, name: str = wake.DEFAULT, **called) -> tuple[str, str]:
     """What may interrupt a reply: only "stop" or a sentence that starts with the wake phrase. Anything else is noise or echo."""
-    command = after_wake(heard, name)
+    command = after_wake(heard, name, **called)
     if command is None:
         return ("stop", "") if is_stop(heard) and not is_echo(heard, saying) else ("ignore", "")
-    if wake.phrase(name).lower() in saying.lower() and is_echo(heard, saying) and not is_stop(command):
-        return "ignore", ""                                # the reply itself says "Hey Pilot, ..."
+    if any(n.lower() in saying.lower() for n in (name, wake.OWN)) and is_echo(heard, saying) and not is_stop(command):
+        return "ignore", ""                                # the reply itself says "Pilot, ..."
     if not command:
         return "listen", ""
     return ("stop", "") if is_stop(command) else ("ask", command)

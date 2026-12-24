@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 from .origin_guard import OriginGuard, HideToken, token_ok
 from . import desktop_app
 from . import approvals, browser_runtime, browser_use_runner, context_ingest, db, keystore, slipstream, memory, seed, voice
-from . import authkey, engines, speech_engines, ui_prefs, wake, wake_ear
+from . import authkey, engines, lang, speech_engines, ui_prefs, updates, wake, wake_ear
 from .config import REPO_DIR, settings
 from .events import bus, task_events
 from .llm import llm
@@ -99,15 +99,19 @@ async def lifespan(app: FastAPI):
         if not mcp_hub._under_tests():
             app_launch.warm()    # list installed Windows apps once, so "open Premiere Pro" is instant
         mcp_hub.start()          # PC control (Windows-MCP) and any MCP servers in mcp_servers.json, in the background
-        if not mcp_hub._under_tests() and slipstream.available() and slipstream.visible() and not slipstream.running():
+        if not mcp_hub._under_tests() and not desktop_app.under_shell() and slipstream.available() and slipstream.visible() and not slipstream.running():
             try:
                 slipstream.set_visible(True)   # open Slipstream bar at the top of the screen with the app (unless the user switched it off)
             except OSError:
                 log.warning("Slipstream bar could not start")
+    if not staging:
+        await engines.resume()
     maintenance = [] if staging else [asyncio.create_task(consolidate.scheduler()),   # consolidates quiet conversations
                    asyncio.create_task(db_maintenance.loop())]     # keeps the database tidy (retention rules)
     if not staging and lock is not None:
         maintenance.append(asyncio.create_task(schedules.loop(_scheduled_run)))     # reminders and timed tasks
+    if desktop_app.under_shell():
+        maintenance.append(asyncio.create_task(updates.loop()))
     if agent.available():
         maintenance.append(asyncio.create_task(agent.warmup()))     # first request must not pay the cold-start cost
     if mem0_bridge.configured():
@@ -121,7 +125,8 @@ async def lifespan(app: FastAPI):
             task.cancel()
         await asyncio.gather(*maintenance, return_exceptions=True)
         await supervisor.shutdown()
-        await engines.job.cancel()
+        await engines.job.cancel(resume=True)
+        await updates.job.cancel()
         wake_ear.ear.close()
         await voice.close()
         await browser_use_runner.shutdown()
@@ -194,6 +199,7 @@ class SlipstreamVisibility(BaseModel):
     style: str | None = None        # "bar" or "round"
     cursor_everywhere: bool | None = None
     companion: bool | None = None
+    keep_island: bool | None = None
     install_cursor_scheme: bool = False
 
 
@@ -222,7 +228,7 @@ async def slipstream_visibility(request: Request, body: SlipstreamVisibility):
     allowed_origins = {str(request.base_url).rstrip("/"), settings.public_base_url.rstrip("/")} - {""}
     if not (local or slipstream_remote()) or (origin and origin not in allowed_origins):
         raise HTTPException(403, "Slipstream bar must be controlled from your Slipstream app.")
-    changed = {name: value for name in ("cursor_everywhere", "companion") if (value := getattr(body, name)) is not None}
+    changed = {name: value for name in slipstream.FLAGS if (value := getattr(body, name)) is not None}
     for name, value in changed.items():
         slipstream.set_flag(name, value)
     if body.install_cursor_scheme:
@@ -243,9 +249,13 @@ async def slipstream_visibility(request: Request, body: SlipstreamVisibility):
     from . import embeddings
     if embeddings.live():
         raise HTTPException(409, "A call is in progress. Finish it before switching.")
+    if body.visible and desktop_app.under_shell() and not slipstream.running():      # the app owns the bar, and the bar is not checking in
+        log.warning("Slipstream bar was asked for but is not running; see app.log in the data folder")
+        raise HTTPException(503, "Slipstream bar isn't running. Quit Slipstream from its tray icon and open it again.")
     try:
         slipstream.set_visible(body.visible, launch_local=local)
     except OSError as exc:
+        log.warning("Slipstream bar could not start: %s", exc)
         raise HTTPException(503, "Slipstream bar couldn't start.") from exc
     bus.publish("slipstream.visibility", {"visible": body.visible}, actor="desktop")
     return {"available": True, "visible": body.visible, "style": slipstream.style()}
@@ -261,6 +271,9 @@ class UiPrefs(BaseModel):
     avatar_image: str | None = None
     approve_messages: bool | None = None
     nickname: str | None = None
+    greeting: str | None = None
+    wake_slipstream: bool | None = None
+    wake_heard: str | None = None
     stt_engine: str | None = None
     stt_fallback: bool | None = None
     wake_enabled: bool | None = None
@@ -270,6 +283,7 @@ class UiPrefs(BaseModel):
     tts_voice: str | None = None
     tts_speed: float | None = None
     mic_label: str | None = None
+    screen_reading: str | None = None
 
 
 @app.get(f"{API}/ui", dependencies=[Depends(auth)])
@@ -282,9 +296,12 @@ def ui_get():
 def ui_put(body: UiPrefs):
     from . import ui_prefs
     try:
-        return ui_prefs.save(body.model_dump(exclude_none=True))
+        saved = ui_prefs.save(body.model_dump(exclude_none=True))
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+    if body.model_fields_set & {"wake_enabled", "nickname", "greeting", "wake_slipstream", "wake_heard", "stt_engine", "mic_label"}:
+        bus.publish("voice.changed", {}, actor="desktop")
+    return saved
 
 
 @app.get(f"{API}/insights", dependencies=[Depends(auth)])
@@ -363,6 +380,8 @@ async def _run_task(body: TaskIn, device: str, surface: str):
     language = body.language
     if body.source == "voice" and (not language or language in {"auto", "unknown"}):
         language = voice.transcript_language(body.instruction)
+    if lang.only_english():
+        language = "en-IN"
     if device:
         devices.set_active(device)
         devices.seen(device)
@@ -716,13 +735,18 @@ class SpeakIn(BaseModel):
     language: str | None = None
 
 
+def _local_engine(chosen: str) -> str:
+    """The engine on this computer that listens for the name, also when requests go to the speech service."""
+    return chosen if chosen != "cloud" else next(iter(speech_engines.installed()), ui_prefs.DEFAULTS["stt_engine"])
+
+
 @app.post(f"{API}/voice/transcribe", dependencies=[Depends(auth)])
 async def transcribe(request: Request, audio: UploadFile = File(...), language: str | None = Form(None),
                      keyterms: bool | None = Form(None), listening: str = Form("")):
     """listening="idle": an open microphone heard this. It is checked for the wake phrase on this computer first, and goes
     no further without it. "open": the user may talk without the phrase just now. The reply then carries `wake`: "ignored",
     "unavailable", "stop", "listen" (the phrase alone), "unsure" (say it again: nothing may be done with it) or "command" (with
-    the phrase already taken off `text`). `raw_text` is always what the recognizer returned.
+    the phrase already taken off `text`). "name": how the name is written down here, for Settings. `raw_text` is always what the recognizer returned.
 
     On this PC the words come from the engine chosen in Settings (Moonshine or Whisper, both local). The hosted service is used
     when it is chosen, for the phone, for another language than English, and where the voice add-on is not installed."""
@@ -734,9 +758,18 @@ async def transcribe(request: Request, audio: UploadFile = File(...), language: 
     if not data:
         raise HTTPException(400, "empty audio")
     local, prefs = "", ui_prefs.get()
+    if listening == "name":                                        # Settings > Wake phrase: how is the name heard here?
+        try:
+            heard = await wake_ear.ear.hear(data, prefs["nickname"], _local_engine(prefs["stt_engine"]), fallback=prefs["stt_fallback"])
+        except wake_ear.Unavailable as e:
+            raise HTTPException(503, str(e)) from e
+        return {"text": heard.text, "known": wake.after_wake(heard.text, **ui_prefs.called(prefs)) is not None,
+                "spelling": wake.without_greeting(heard.text, prefs["greeting"])}
     if listening == "idle" and not prefs["wake_enabled"]:          # switched off in Settings: nothing is recognized
         return {"text": "", "wake": "ignored"}
-    nickname, engine = prefs["nickname"], prefs["stt_engine"]
+    called, engine = ui_prefs.called(prefs), prefs["stt_engine"]
+    if lang.only_english():
+        language = "en-IN"
     on_pc = request.headers.get("x-equal-surface") in ("slipstream", "web") and request.headers.get("x-equal-device") != "phone"
     if voice.configured():
         here = on_pc and engine != "cloud" and (language or "en").lower()[:2] in ("en", "au", "un")       # auto, unknown
@@ -749,12 +782,12 @@ async def transcribe(request: Request, audio: UploadFile = File(...), language: 
     if listening == "idle" or here:
         began = perf_counter()
         try:
-            heard = await wake_ear.ear.hear(data, nickname, "moonshine" if engine == "cloud" else engine, fallback=prefs["stt_fallback"])
+            heard = await wake_ear.ear.hear(data, prefs["nickname"], _local_engine(engine), fallback=prefs["stt_fallback"])
         except wake_ear.Unavailable as e:
             if not listening:
                 raise HTTPException(503, str(e)) from e
             return {"text": "", "wake": "unavailable", "message": str(e)}
-        local, command = heard.text, wake.after_wake(heard.text, nickname)
+        local, command = heard.text, wake.after_wake(heard.text, **called)
         reply = {"raw_text": local, "model": f"{heard.engine} {heard.model}", "language_code": "en-IN"}
         if listening and wake.is_stop(local if command is None else command):      # addressed: a bare "stop" may be room talk
             return {**reply, "text": "stop", "wake": "stop", "addressed": listening == "open" or command is not None}
@@ -788,10 +821,10 @@ async def transcribe(request: Request, audio: UploadFile = File(...), language: 
                                         language, use_keyterms=keyterms, timeout=timeout)
         trace.update(model=result.get("model"), language=result.get("language_code"), ok=True)
         if listening == "idle":
-            text = wake.command_from(result.get("text") or "", local, nickname)
+            text = wake.command_from(result.get("text") or "", local, **called)
             return {**result, "text": text, "wake": "command" if text else "listen"}
         if listening == "open":
-            said = wake.after_wake(result.get("text") or "", nickname)         # the phrase again, though not needed
+            said = wake.after_wake(result.get("text") or "", **called)         # the phrase again, though not needed
             if wake.is_stop(result.get("text") if said is None else said):
                 return {**result, "text": "stop", "wake": "stop", "addressed": True}
             return {**result, "wake": "command"} if said is None else {**result, "text": said, "wake": "command" if said else "listen"}
@@ -811,11 +844,13 @@ async def voice_wake(warm: bool = False):
     ready = installed and prefs["wake_enabled"]
     if warm and installed:
         try:
-            await wake_ear.ear.warm("moonshine" if prefs["stt_engine"] == "cloud" else prefs["stt_engine"], prefs["stt_fallback"])
+            await wake_ear.ear.warm(_local_engine(prefs["stt_engine"]), prefs["stt_fallback"])
         except (wake_ear.Unavailable, OSError):
             ready = installed = False
     nickname = prefs["nickname"]
-    return {"nickname": nickname, "phrase": wake.phrase(nickname), "hands_free": ready, "installed": installed, "window_s": wake.WINDOW_S,
+    # auto: the bar may open the microphone by itself. Never before setup is finished.
+    auto = ready and desktop_app.onboarded()
+    return {**ui_prefs.called(prefs), "phrase": wake.phrase(nickname), "hands_free": ready, "auto": auto, "installed": installed, "window_s": wake.WINDOW_S,
             "engine": prefs["stt_engine"], "fallback": prefs["stt_fallback"], "using": wake_ear.ear.using}
 
 
@@ -1321,7 +1356,7 @@ async def providers_validate(request: Request):
 def build_id():
     """Which web build is on the server: open pages compare this and reload themselves when it changes."""
     index = REPO_DIR / "web" / "dist" / "index.html"
-    return {"build": int(index.stat().st_mtime) if index.is_file() else 0}
+    return {"build": int(index.stat().st_mtime) if index.is_file() else 0, "version": desktop_app.VERSION}
 
 
 @app.get(f"{API}/chats", dependencies=[Depends(auth)])
@@ -1486,6 +1521,7 @@ async def keys_clear(request: Request, name: str):
 
 
 app.include_router(desktop_app.router)
+app.include_router(updates.router)
 app.include_router(engines.router)
 
 
@@ -1580,6 +1616,7 @@ def run() -> None:
         logging.getLogger(name).addFilter(HideToken())
     desktop_app.server = server
     desktop_app.adopt_existing_install()
+    updates.finish()
     os.environ["SLIPSTREAM_SERVING"] = "1"
     if sys.platform == "win32":
         _keep_accepting()

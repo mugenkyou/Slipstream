@@ -308,3 +308,110 @@ def test_saved_keys_are_encrypted_and_an_older_plain_file_still_loads(monkeypatc
     assert keystore._load_file() == {"TAVILY_API_KEY": "tvly-secret-123456"}
     (tmp_path / "keys.json").write_text(json.dumps({"TAVILY_API_KEY": "old-plain"}))
     assert keystore._load_file() == {"TAVILY_API_KEY": "old-plain"}
+
+
+# ---- the bar and the window -----------------------------------------------------------------------------------------------
+def test_the_bar_waits_for_setup_but_one_click_opens_it_before_that(client, monkeypatch):
+    from app import db
+    db.execute("DELETE FROM app_settings WHERE key = 'slipstream_visible'")
+    monkeypatch.setattr(slipstream, "available", lambda: True)
+    beat = lambda: client.post("/api/v1/slipstream/heartbeat").json()["visible"]                # noqa: E731  what the bar is told
+    assert beat() is False and client.get("/api/v1/slipstream").json()["visible"] is False     # the switch says the same
+    assert client.put("/api/v1/slipstream", json={"visible": True}).status_code == 200
+    assert beat() is True                                          # setup is still unfinished
+    db.execute("DELETE FROM app_settings WHERE key = 'slipstream_visible'")
+    client.put("/api/v1/desktop", json={"onboarded": True})
+    assert beat() is True                                          # finished: it comes with the app
+
+
+def test_asking_for_a_bar_that_is_not_running_says_so_and_is_logged(client, monkeypatch, caplog):
+    monkeypatch.setattr(slipstream, "available", lambda: True)
+    monkeypatch.setattr(slipstream, "_last_seen", None)
+    monkeypatch.setattr(slipstream, "_launch", None)
+    answer = client.put("/api/v1/slipstream", json={"visible": True})
+    assert answer.status_code == 503 and "tray" in answer.json()["detail"]
+    assert "not running" in caplog.text
+
+
+class FakeWindow:
+    """A pywebview window: events that take handlers, and a record of what was called."""
+    def __init__(self):
+        self.calls, self.title, self.slipstream_hwnd, self.native = [], "Slipstream", 0, types.SimpleNamespace(IsHandleCreated=False)
+        self.events = types.SimpleNamespace(closing=Handlers(), minimized=Handlers(), shown=Handlers())
+
+    def __getattr__(self, name):
+        return lambda *a, **k: self.calls.append(name)
+
+
+class Handlers(list):
+    def __iadd__(self, handler):
+        self.append(handler)
+        return self
+
+
+@pytest.fixture
+def app(monkeypatch, make):
+    monkeypatch.setitem(sys.modules, "webview", types.ModuleType("webview"))
+    import shell
+    made = shell.App(make().layout, False)
+    made.webview = types.SimpleNamespace(create_window=lambda *a, **k: FakeWindow(), screens=[], windows=[])
+    made.splash, made.watching = FakeWindow(), True
+    monkeypatch.setattr(made, "load_bar_module", lambda: None)
+    return made
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the desktop app is Windows")
+def test_minimise_is_left_to_windows_and_close_hides_to_the_tray(app, monkeypatch):
+    def broken(bar):
+        raise RuntimeError("no bar")
+    monkeypatch.setattr(app, "start_bar", broken)                  # and the app still opens without its bar
+    app.open_windows()
+    assert app.main.events.minimized == []                          # hiding here took the taskbar button away
+    assert [handler() for handler in app.main.events.closing] == [False] and app.main.calls == ["hide"]
+    app.show_main()
+    assert app.main.calls == ["hide", "show"]                       # the same window again
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the bar's window is Windows")
+def test_a_window_error_does_not_end_the_loop_that_shows_the_bar(app, monkeypatch, capsys):
+    import io
+    import the_slipstream as bar
+
+    class Stop(BaseException):
+        pass
+    tries = []
+
+    def sync(visible):
+        tries.append(visible)
+        raise RuntimeError("window is gone")
+
+    def sleep(seconds):
+        if len(tries) == 3:
+            raise Stop
+    api = types.SimpleNamespace(_sync_visibility=sync, apply_settings=lambda body: None, win=None, visible=False)
+    monkeypatch.setattr(bar.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(b'{"visible": true}'))
+    monkeypatch.setattr(bar.time, "sleep", sleep)
+    with pytest.raises(Stop):
+        bar._follow_visibility(api)
+    assert tries == [True] * 3 and capsys.readouterr().out.count("window is gone") == 1        # logged once, not every second
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the desktop app is Windows")
+@pytest.mark.parametrize("keep", [True, False])
+def test_closing_the_window_takes_the_island_along_only_when_asked_to(app, monkeypatch, keep):
+    monkeypatch.setattr(app, "start_bar", lambda bar: None)
+    app.open_windows()
+    app.keep_island = keep
+    app.main.events.closing[0]()
+    assert app.background is (not keep)                             # background: nothing of ours on the desktop
+    app.show_main()
+    assert app.background is False and app.quitting is False
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the bar's window is Windows")
+def test_the_island_setting_is_kept_and_reaches_the_app():
+    from app import slipstream
+    assert slipstream.desktop_settings()["keep_island"] is True     # nothing chosen: as it always was
+    slipstream.set_flag("keep_island", False)
+    assert slipstream.desktop_settings()["keep_island"] is False
+    slipstream.set_flag("keep_island", True)

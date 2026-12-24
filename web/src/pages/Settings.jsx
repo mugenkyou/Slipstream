@@ -3,15 +3,15 @@ import ApiKeys from "../ApiKeys.jsx";
 import { DesktopCard, useDesktop } from "../Desktop.jsx";
 import { NATIVE, signed } from "../api.js";
 import { useMicOpen } from "../mic.js";
-import { ApprovalPick, LANGUAGES, LanguagePick, Permissions, PhonePermissions, Pick, STYLES } from "../Personal.jsx";
+import { ApprovalPick, LANGUAGES, LanguagePick, Permissions, PhonePermissions, Pick, STYLES, ScreenReading } from "../Personal.jsx";
 import { Providers } from "../Providers.jsx";
 import { savePrefs, usePrefs } from "../theme.js";
 import { Card, Choice, REPO, Status, ago, useApi } from "../ui.jsx";
-import { MicTest, Recognition, SpeechTest } from "../VoiceSetup.jsx";
+import { MicTest, Recognition, SpeechTest, WakeWords } from "../VoiceSetup.jsx";
 import { speak, stopSpeaking } from "../voice.js";
 import { Access, Bar, Phone, ThisPhone } from "./Devices.jsx";
 import { PROFILE_ABOUT, ProfileBody } from "./Profile.jsx";
-import pkg from "../../package.json";
+import { Updates } from "../Updates.jsx";
 
 const THEMES = [["light", "Light"], ["dark", "Dark"], ["system", "System"]];
 const DENSITIES = [["comfortable", "Comfortable"], ["compact", "Compact"]];
@@ -46,31 +46,16 @@ function Approval() {
 function WakePhrase() {
   const [prefs, save, loaded] = usePrefs();
   const { data } = useApi("/api/v1/voice/wake", { every: 5000 });
-  const [draft, setDraft] = useState(null);        // null: not being edited, show the saved one
-  const [note, setNote] = useState({});
-  const name = draft ?? prefs.nickname ?? "";
-  const submit = (e) => {
-    e.preventDefault();
-    save({ nickname: name }).then(() => { setDraft(null); setNote({ ok: "Saved. It works from the next sentence." }); }, (x) => setNote({ error: x.message }));
-  };
+  const [error, setError] = useState("");
   return (
     <Card>
-      <form className="setting" onSubmit={submit}>
-        <label htmlFor="nickname">Assistant nickname</label>
-        <div className="memrow">
-          <input id="nickname" value={name} maxLength={40} disabled={!loaded} autoComplete="off" spellCheck={false}
-            aria-invalid={Boolean(note.error)} aria-describedby="nicknamehint" onChange={(e) => { setDraft(e.target.value); setNote({}); }} />
-          <button type="submit" className="chip" disabled={draft === null || draft === prefs.nickname}>Save</button>
-        </div>
-      </form>
-      <p>Say <strong>“Hey {name.trim() || "…"}”</strong>, then what you want. One or two English words, 3 to 20 letters.</p>
-      <label className="switch"><input type="checkbox" checked={prefs.wake_enabled !== false} disabled={!loaded} onChange={(e) => save({ wake_enabled: e.target.checked }).then(() => setNote({}), (x) => setNote({ error: x.message }))} />
-        <span>Listen for the wake phrase<small>Only while the microphone is on. When this is off, the microphone takes one request and then switches itself off. Ctrl+Space turns it on and off on the PC.</small></span></label>
-      <p className="muted" id="nicknamehint">{data && !data.installed
-        ? "Hands-free listening needs a speech engine on this computer, so for now the microphone works as tap-to-talk. Install one under Voice and audio."
+      <WakeWords />
+      <label className="switch"><input type="checkbox" checked={prefs.wake_enabled !== false} disabled={!loaded} onChange={(e) => save({ wake_enabled: e.target.checked }).then(() => setError(""), (x) => setError(x.message))} />
+        <span>Listen for the wake phrase<small>In the Windows app Slipstream listens all the time, also after a restart and while its windows are closed. Press the microphone on the bar to mute it; Ctrl+Space lets you speak without the phrase. When this is off, the microphone opens only when you press it, for one request.</small></span></label>
+      <p className={data && !data.installed ? "notice" : "muted"}>{data && !data.installed
+        ? <>Not listening: the wake phrase needs a speech engine on this computer. Until then the microphone works as tap-to-talk. <a className="link" href="#settings/voice/recognition">Install one</a></>
         : "While it waits for the phrase, speech is recognized on this computer only and then dropped. What you say with the phrase is handled as chosen under Speech recognition."}</p>
-      {note.error && <p className="err" role="alert">{note.error}</p>}
-      {note.ok && <small role="status">{note.ok}</small>}
+      {error && <p className="err" role="alert">{error}</p>}
     </Card>
   );
 }
@@ -90,7 +75,7 @@ function SpokenVoice() {
   const at = speed ?? prefs.tts_speed ?? 1, keep = () => { if (speed !== null) set({ tts_speed: speed }).then(() => setSpeed(null)); };
   return (
     <Card title="Speech service" aside={data && <Status tone={data.provider ? "on" : ""}>{data.provider ? `Connected (${data.provider})` : "Not connected"}</Status>}>
-      {data && !data.provider ? <p className="muted">Answers are shown but not read out. Connect a speech service under AI and models to hear them.</p> : <>
+      {data && !data.provider ? <p className="muted">Answers are shown but not read out. Add a Sarvam key (or another speech service) under AI and models to hear them.</p> : <>
         {data?.voices.length > 1 && <div className="setting"><label htmlFor="ttsvoice">Voice</label>
           <select id="ttsvoice" value={data.voices.includes(prefs.tts_voice) ? prefs.tts_voice : ""} disabled={!loaded} onChange={(e) => set({ tts_voice: e.target.value })}>
             <option value="">Default{data.default ? ` (${data.default})` : ""}</option>
@@ -166,9 +151,10 @@ function DesktopApp() {
 
 function About() {
   const { data } = useApi("/api/v1/build");
-  return (
+  const [desktop] = useDesktop();
+  return (<>
     <Card>
-      <p>Version {pkg.version}{data?.build ? ` · built ${new Date(data.build * 1000).toLocaleDateString()}` : ""}</p>
+      <p>Version {data?.version || "…"}{data?.build ? ` · built ${new Date(data.build * 1000).toLocaleDateString()}` : ""}</p>
       <div className="memrow">
         <a className="chip" href={REPO} target="_blank" rel="noreferrer">★ Star on GitHub</a>
         <a className="chip" href={`${REPO}/tree/main`} target="_blank" rel="noreferrer">View source</a>
@@ -177,7 +163,8 @@ function About() {
       </div>
       <div className="memrow"><button type="button" className="chip" onClick={() => window.dispatchEvent(new Event("slipstream:onboard"))}>Run setup again</button></div>
     </Card>
-  );
+    {desktop && !NATIVE && <Updates />}
+  </>);
 }
 
 // The technical parts, kept out of the everyday screens but never removed.
@@ -197,7 +184,7 @@ function Diagnostics({ go }) {
 
 // Every setting has one screen of its own. An entry has a View, or items: a short list of entries. `value` is what is chosen now.
 const APPROVAL = { id: "approval", name: "Message approval", about: "Whether Slipstream asks you before it sends a message.", value: (p) => (p.approve_messages ? "On" : "Off"), View: Approval };
-const WAKE = { id: "wake", name: "Wake phrase", about: "What you call Slipstream, and whether it listens for that.", value: (p) => (p.wake_enabled === false ? "Off" : `Hey ${p.nickname}`), View: WakePhrase };
+const WAKE = { id: "wake", name: "Wake phrase", about: "What you call Slipstream, and whether it listens for that.", value: (p) => (p.wake_enabled === false ? "Off" : p.nickname), View: WakePhrase };
 const SPEAKS = { id: "speaks", name: "Slipstream’s voice", about: "The voice that reads answers out, and how fast.", value: (p) => `Speed ${p.tts_speed ?? 1}×`, View: SpokenVoice };
 const SETTINGS = [
   { id: "profile", name: "Profile", about: PROFILE_ABOUT, short: "Your name, picture and what Slipstream should know about you.", View: ProfileBody },
@@ -208,14 +195,14 @@ const SETTINGS = [
   { id: "assistant", name: "Assistant", about: "Its name, how it answers and how it sounds.", items: [WAKE,
     { id: "answers", name: "Response style and language", about: "How long answers are, and the language to fall back on.", value: (p) => `${named(STYLES, p.reply_style)} · ${named(LANGUAGES, p.language)}`, View: Answers }, SPEAKS] },
   { ...APPROVAL },
-  { id: "ai", name: "AI and models", about: "The outside services Slipstream may use: AI, speech, search, mail and calendar.", View: () => <ApiKeys /> },
+  { id: "ai", name: "AI and models", about: "The outside services Slipstream may use: AI, speech, search, mail and calendar.", find: "api keys screen reading vision", View: () => <><Card><ScreenReading /></Card><ApiKeys /></> },
   { id: "voice", name: "Voice and audio", about: "How Slipstream hears you and speaks back.", items: [
     { id: "recognition", name: "Speech recognition", about: "What turns your speech into text.", value: (p) => named(ENGINES, p.stt_engine), View: () => <Recognition /> },
     { id: "microphone", name: "Microphone", about: NATIVE ? "Try what this phone hears." : "Which microphone to use, and a test of what it hears.", value: (p) => (NATIVE ? "" : p.mic_label || "Windows default"), View: Microphone }, WAKE, SPEAKS] },
   { id: "devices", name: "Desktop and devices", about: "This computer, your phone, and everything that has access.", items: [
     ...(NATIVE ? [{ id: "this", name: "This phone", about: "What this phone allows, and the floating bubble.", View: ThisPhone }] : [
       { id: "app", name: "Desktop app", about: "Starting with Windows, phone access, restart and quit.", View: DesktopApp },
-      { id: "bar", name: "Slipstream bar", about: "The bar on your screen, the pointer and the companion.", View: Bar },
+      { id: "bar", name: "Slipstream bar", about: "The bar on your screen, the pointer and the companion.", find: "island keep running", View: Bar },
       { id: "phone", name: "Phone", about: "Connect your Android phone and see whether it is in reach.", View: Phone }]),
     { id: "access", name: "Devices with access", about: "Everything that has signed in, and how to disconnect it.", View: Access }] },
   { id: "privacy", name: "Privacy and data", about: "What Slipstream can see and use, and where your information is kept.", items: [APPROVAL,
@@ -223,18 +210,27 @@ const SETTINGS = [
     { id: "decisions", name: "Recent sensitive actions", about: "The last things that waited for your Yes.", View: Decisions },
     { id: "services", name: "Connected services", about: "The outside services that can receive something you say or type.", View: Connected },
     { id: "data", name: "Your data", about: "Where it is kept, how to export it and how to remove it.", View: Data }] },
-  { id: "about", name: "About", about: "Version, help and setup.", View: About },
+  { id: "about", name: "About", about: "Version, updates, help and setup.", View: About },
   { id: "advanced", name: "Advanced", about: "For troubleshooting and technical users. Nothing here is needed for everyday use.", items: [
     { id: "engines", name: "Engines", about: "What runs each part of Slipstream.", View: Providers },
     { id: "diagnostics", name: "Diagnostics", about: "Developer pages and the data folder.", View: Diagnostics }] },
 ];
+
+// Every entry once, with its address as the id. An entry on two screens (the wake phrase) is found at the first.
+const ALL = SETTINGS.flatMap((s) => [s, ...(s.items || []).map((i) => ({ ...i, id: `${s.id}/${i.id}` }))])
+  .filter((s, i, all) => all.findIndex((x) => x.name === s.name) === i);
+const search = (text) => {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  return ALL.filter((s) => { const hay = `${s.name} ${s.about} ${s.short || ""} ${s.find || ""}`.toLowerCase(); return words.every((w) => hay.includes(w)); });
+};
 
 function List({ items, at, go }) {
   const [prefs, , loaded] = usePrefs();
   return (
     <div className="list">
       {items.map((s) => { const value = loaded && s.value?.(prefs); return (      // not loaded yet: claim nothing
-        <button type="button" className="setrow" key={s.id} data-id={s.id} onClick={() => go(`${at}/${s.id}`)}>
+        <button type="button" className="setrow" key={s.id} data-id={s.id}
+          onClick={() => s.id.split("/").forEach((_, i, all) => go(`${at}/${all.slice(0, i + 1).join("/")}`))}>
           <span><strong>{s.name}</strong><small>{s.short || s.about}</small></span>
           {value && <em>{value}</em>}<i aria-hidden="true">›</i>
         </button>); })}
@@ -249,6 +245,8 @@ export default function Settings({ sub, go }) {
   const here = item || group, path = ["settings", group?.id, item?.id].filter(Boolean).join("/");
   const back = item ? group.name : "Settings", up = item ? `settings/${group.id}` : "settings";
   const [prefs, , loaded] = usePrefs();
+  const [find, setFind] = useState("");
+  const found = !here && find.trim() ? search(find) : null;
   const page = useRef(null), before = useRef(path), leaving = useRef(false);
   useEffect(() => {
     const was = before.current;
@@ -274,7 +272,9 @@ export default function Settings({ sub, go }) {
         </div>
         {value && <Status tone={value === "Off" ? "" : "on"}>{value}</Status>}
       </header>
-      {View ? <View go={go} /> : <List items={here?.items || SETTINGS} at={path} go={go} />}
+      {!here && <input className="search" type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search settings" aria-label="Search settings" />}
+      {found?.length === 0 && <p className="muted" role="status">No setting matches “{find.trim()}”.</p>}
+      {View ? <View go={go} /> : found?.length !== 0 && <List items={found || here?.items || SETTINGS} at={path} go={go} />}
       {!here && <div className="memrow phoneonly"><button className="chip" onClick={() => go("devices")}>Devices</button><button className="chip" onClick={() => go("automations")}>Automations</button><button className="chip" onClick={() => go("insights")}>Insights</button></div>}
     </section>
   );

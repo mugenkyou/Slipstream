@@ -50,9 +50,11 @@ def test_relay_sends_pc_links_to_slipstream_on_a_server_without_a_desktop(monkey
 
 
 def test_without_slipstream_a_hosted_server_does_not_pretend(monkeypatch):
-    from app import slipstream
+    from app import default_browser, slipstream
     monkeypatch.setattr(slipstream, "available", lambda: False)
     monkeypatch.setattr(slipstream, "running", lambda: False)
-    opened = []
-    monkeypatch.setattr("webbrowser.open", lambda u: opened.append(u) or False)
+
+    def no_browser(url):
+        raise default_browser.BrowserError("No browser could be opened.")
+    monkeypatch.setattr(default_browser, "open_url", no_browser)
     assert slipstream.open_url("https://example.com") is False and slipstream.take_commands() == []

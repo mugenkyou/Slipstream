@@ -276,3 +276,228 @@ def test_an_open_microphone_acts_only_on_what_is_meant_for_it(server, microphone
     pg.close()
     assert "open" not in modes and bool(modes) is hands_free, modes                    # nothing is sent without the local check
     assert (tasks, len(stops)) == (asked, stopped)
+
+
+def test_scrollbars_wear_the_theme_and_still_scroll(page):
+    page.set_viewport_size({"width": 1280, "height": 420})
+    look = """() => { const e = document.querySelector('.navs'), c = getComputedStyle(e, '::-webkit-scrollbar-thumb');
+        e.scrollTop = 40; return [getComputedStyle(e).scrollbarWidth, c.backgroundColor, c.borderRadius, e.scrollTop > 0]; }"""
+    for theme, thumb in (("dark", "rgb(51, 61, 114)"), ("light", "rgb(185, 198, 234)")):
+        page.evaluate("t => document.documentElement.dataset.theme = t", theme)
+        assert page.evaluate(look) == ["auto", thumb, "9px", True]          # anything but auto brings the grey one back
+    rules = page.evaluate("""() => [...document.styleSheets].filter(s => !s.href || s.href.startsWith(location.origin)).flatMap(s => [...s.cssRules]).flatMap(r => r.cssRules ? [...r.cssRules] : [r])
+        .map(r => r.selectorText || '').filter(s => s.includes('scrollbar-thumb:'))""")
+    assert len(rules) == 2                                                   # hover and dragging
+
+
+def test_settings_search_finds_one_setting_and_opens_it(page):
+    page.evaluate("location.hash = 'settings'")
+    box = page.get_by_label("Search settings")
+    box.fill("api key")
+    assert page.locator(".setrow strong").all_inner_texts() == ["AI and models"]
+    box.fill("zzz")
+    page.get_by_text("No setting matches").wait_for()
+    box.fill("wake phrase")
+    page.locator(".setrow").first.click()
+    page.wait_for_function("document.querySelector('.settings h1').innerText === 'Wake phrase'")
+    page.get_by_role("button", name="Back to Assistant").click()              # and Back goes where it says
+    page.wait_for_function("document.querySelector('.settings h1').innerText === 'Assistant'")
+
+
+@pytest.mark.parametrize("broken,said", [
+    ("Object.defineProperty(navigator, 'mediaDevices', { value: undefined })", "secure page"),
+    ("navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('no', 'NotFoundError') }", "No microphone was found"),
+])
+def test_a_microphone_that_does_not_open_says_why_even_in_an_empty_chat(page, broken, said):
+    page.route("**/api/v1/session/turns", lambda route: route.fulfill(json={"turns": []}))
+    page.route("**/api/v1/slipstream", lambda route: route.fulfill(json={"available": True, "visible": False, "running": True}))
+    page.reload()
+    page.locator(".welcome").wait_for()
+    page.evaluate(f"() => {{ {broken}; }}")
+    page.get_by_role("button", name="Microphone").click()
+    page.get_by_role("status").filter(has_text=said).wait_for()
+
+
+def test_the_microphone_button_explains_itself_while_the_bar_has_the_microphone(page):
+    page.route("**/api/v1/slipstream", lambda route: route.fulfill(json={"available": True, "visible": True, "running": True}))
+    page.reload()
+    page.locator(".mode[aria-checked=true]").wait_for()
+    page.get_by_role("button", name="Microphone").click()
+    page.get_by_role("status").filter(has_text="bar has the microphone").wait_for()
+
+
+def test_the_bar_switch_turns_on_a_bar_whose_x_was_just_pressed(page):
+    state, asked = {"available": True, "visible": True, "running": True}, []
+
+    def answer(route):
+        if route.request.method == "PUT":
+            asked.append(route.request.post_data_json)
+            state.update(asked[-1])
+        route.fulfill(json=state)
+    page.route("**/api/v1/slipstream", answer)
+    page.reload()
+    page.locator(".mode[aria-checked=true]").wait_for()
+    state["visible"] = False                                        # the X on the bar; this window has not looked since
+    page.locator(".mode").click()
+    page.wait_for_timeout(300)
+    assert asked == [{"visible": True}]
+
+
+# ---- the bar inside the desktop app: listening for the wake phrase without being asked --------------------------------------
+@pytest.fixture
+def island(server, microphone):
+    """open(wake) opens the bar as the desktop app shows it (its window functions are there), nobody touching it."""
+    import bench
+    context = microphone.new_context(viewport={"width": 420, "height": 300})
+    context.add_init_script("""window.shown = 0; window.pywebview = { api: { come_forward: async () => { shown++; resumeSlipstream(); }, set_state() {}, set_island() {} } };
+        const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); window.captures = []; window.refuse = "";
+        navigator.mediaDevices.getUserMedia = async (c) => { if (refuse) throw new DOMException("no", refuse); const s = await real(c); captures.push(s); return s; };
+        window.live = () => captures.filter((s) => s.getTracks().some((t) => t.readyState === "live")).length;""")
+    state = {"auto": True, "hands_free": True, "installed": True, "phrase": "Hey Pilot", "nickname": "Pilot", "window_s": 8}
+    context.route("**/api/v1/voice/wake*", lambda r: r.fulfill(json=state))
+    context.route("**/api/v1/voice/speak*", lambda r: r.abort())
+    heard = [{"wake": "ignored", "text": ""}]
+    context.route("**/api/v1/voice/transcribe*", lambda r: r.fulfill(json=heard.pop(0) if len(heard) > 1 else heard[0]))
+    tasks = []
+
+    def ask(route):
+        if route.request.method != "POST":
+            return route.continue_()
+        tasks.append(route.request.post_data_json["instruction"])
+        route.fulfill(status=201, json={"id": "t1", "status": "COMPLETED", "session_id": "s", "result": {"spoken": "", "outcome": "done"}})
+    context.route("**/api/v1/tasks", ask)
+
+    def start(**wake):
+        state.update(wake)
+        pg = context.new_page()
+        pg.goto(f"http://127.0.0.1:{server.port}/overlay?device=desktop&token={bench.TOKEN}")
+        pg.wait_for_function("lookSeq >= 0")
+        return pg
+    start.state, start.heard, start.tasks, start.context = state, heard, tasks, context
+    yield start
+    context.close()
+
+
+LISTENING = "document.body.dataset.voice === 'listening' && live() === 1"
+
+
+def test_the_island_listens_by_itself_and_again_after_every_request(island):
+    island.heard[:] = [{"wake": "command", "text": "open Chrome"}, {"wake": "ignored", "text": ""}]
+    pg = island()
+    pg.wait_for_function(LISTENING)
+    assert "Hey Pilot" in pg.locator("#status").inner_text()
+    pg.wait_for_function("__trace.some((e) => e.state === 'processing')", timeout=15000)
+    pg.wait_for_function(LISTENING, timeout=15000)
+    assert island.tasks == ["open Chrome"]
+    states = pg.evaluate("__trace.filter((e) => e.stage === 'voice.state').map((e) => e.state)")
+    assert states[states.index("processing"):][:3] == ["processing", "returning", "listening"]
+    assert pg.evaluate("captures.length") == 1                               # one capture for all of it
+
+
+def test_a_changed_name_shows_on_the_bar_at_once(server, island):
+    pg = island(phrase="Pilot")
+    pg.wait_for_function("document.querySelector('#status').textContent === 'Say “Pilot”'")
+    island.state.update(phrase="Bro")
+    server.call("PUT", "/api/v1/ui", {"nickname": "Bro"})
+    pg.wait_for_function("document.querySelector('#status').textContent === 'Say “Bro”'", timeout=5000)
+    server.call("PUT", "/api/v1/ui", {"nickname": "Pilot"})
+    assert pg.evaluate("live()") == 1 and pg.evaluate("captures.length") == 1
+
+
+def test_the_island_stays_off_when_the_wake_phrase_is_off_and_follows_the_setting(server, island):
+    pg = island(auto=False, hands_free=False)
+    pg.wait_for_timeout(1200)
+    assert pg.evaluate("captures.length") == 0
+    pg.evaluate("toggleCall(true)")                                        # press to talk still works
+    pg.wait_for_function("live() === 1 && document.body.dataset.voice === 'activated'")
+    pg.evaluate("toggleCall(true)")
+    assert pg.evaluate("live()") == 0
+    island.state.update(auto=True, hands_free=True)
+    pg.evaluate("setMuted(false)")
+    server.call("PUT", "/api/v1/ui", {"wake_enabled": True})               # the server tells the bar; nobody presses anything
+    pg.wait_for_function(LISTENING)
+    island.state.update(auto=False, hands_free=False)
+    server.call("PUT", "/api/v1/ui", {"wake_enabled": True})
+    pg.wait_for_function("live() === 0", timeout=20000)
+
+
+def test_a_mute_by_hand_is_never_undone_until_the_app_starts_again(island):
+    pg = island()
+    pg.wait_for_function(LISTENING)
+    pg.evaluate("document.querySelector('#mic').click()")
+    for again in ("arm()", "resumeSlipstream()", "navigator.mediaDevices.dispatchEvent(new Event('devicechange'))"):
+        pg.evaluate(f"() => {{ {again}; }}")
+    pg.wait_for_timeout(600)
+    assert pg.evaluate("live()") == 0
+    pg.reload()                                                            # the service restarted: still the same choice
+    pg.wait_for_timeout(1200)
+    assert pg.evaluate("captures.length") == 0
+    fresh = island()                                                       # the app was started again
+    fresh.wait_for_function(LISTENING)
+
+
+def test_a_hidden_island_keeps_listening_and_comes_back_when_called(island):
+    pg = island()
+    pg.wait_for_function(LISTENING)
+    pg.evaluate("pauseSlipstream()")
+    assert pg.evaluate("[live(), paused]") == [1, True]
+    island.heard[:] = [{"wake": "command", "text": "open Chrome"}, {"wake": "ignored", "text": ""}]
+    pg.wait_for_function("shown === 1 && !paused", timeout=15000)
+    pg.wait_for_function(LISTENING, timeout=15000)
+    assert island.tasks == ["open Chrome"] and pg.evaluate("captures.length") == 1
+
+
+def test_an_unplugged_microphone_is_named_and_used_again_when_it_is_back(island):
+    pg = island()
+    pg.wait_for_function(LISTENING)
+    pg.evaluate("""() => { refuse = "NotFoundError"; const t = stream.getAudioTracks()[0]; t.stop(); t.onended(); }""")
+    assert pg.locator("#status").inner_text() == "No microphone is connected" and pg.evaluate("micOn") is False
+    pg.evaluate("""() => { refuse = ""; navigator.mediaDevices.dispatchEvent(new Event("devicechange")); navigator.mediaDevices.dispatchEvent(new Event("devicechange")); }""")
+    pg.wait_for_function(LISTENING)
+    assert pg.evaluate("captures.length") == 2
+
+
+@pytest.mark.parametrize("error,said", [("NotAllowedError", "The microphone is blocked"), ("NotReadableError", "Another app is using the mic")])
+def test_a_refused_microphone_is_explained_and_tried_again(island, error, said):
+    island.context.add_init_script(f"refuse = {error!r}")
+    pg = island()
+    pg.wait_for_function("(t) => document.querySelector('#status').textContent === t", arg=said)
+    assert pg.locator("#status").get_attribute("title")
+    pg.evaluate("refuse = ''")
+    pg.wait_for_function(LISTENING, timeout=8000)                          # the first try again is after 3 s
+
+
+def test_ctrl_space_means_talk_now_while_it_waits_for_the_phrase(island):
+    pg = island()
+    pg.wait_for_function(LISTENING)
+    pg.evaluate("talkKey()")
+    assert pg.evaluate("[isMeant({at: performance.now()}), live()]") == [True, 1]
+    pg.evaluate("talkKey()")
+    assert pg.evaluate("[isMeant({at: performance.now()}), live()]") == [False, 1]
+
+
+def test_the_window_takes_the_microphone_over_and_gives_it_back(server, island):
+    import bench
+    pg = island()
+    pg.wait_for_function(LISTENING)
+    server.call("PUT", "/api/v1/ui", {"onboarded": True})
+    server.call("PUT", "/api/v1/slipstream", {"visible": False})
+    talk = island.context.new_page()
+    talk.goto(f"http://127.0.0.1:{server.port}/app2/?token={bench.TOKEN}")
+    talk.get_by_label("Message").wait_for()
+    talk.get_by_role("button", name="Microphone", exact=True).click()
+    pg.wait_for_function("live() === 0")
+    talk.wait_for_function("live() === 1")
+    talk.close()                                                           # also when it never says goodbye
+    pg.wait_for_function(LISTENING)
+
+
+def test_a_browser_tab_never_opens_the_microphone_by_itself(server, microphone):
+    import bench
+    pg = microphone.new_page()
+    pg.route("**/api/v1/voice/wake*", lambda r: r.fulfill(json={"auto": True, "hands_free": True, "phrase": "Hey Pilot", "window_s": 8}))
+    pg.goto(f"http://127.0.0.1:{server.port}/overlay?device=desktop&token={bench.TOKEN}")
+    pg.wait_for_function("lookSeq >= 0")
+    pg.wait_for_timeout(800)
+    assert pg.evaluate("micOn") is False
+    pg.close()

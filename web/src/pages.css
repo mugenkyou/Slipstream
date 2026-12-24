@@ -341,4 +341,4 @@ code { overflow-wrap: anywhere; }
 .pairing > div { flex: 1 1 220px; }
 .chatspage .chatrow { width: 100%; }
 .onboard footer { position: sticky; bottom: -22px; margin-bottom: -22px; padding-bottom: 22px; background: var(--surface); }   /* the buttons stay in view on tall steps */
-#nickname { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: var(--surface); color: var(--ink); min-width: 0; }
+#nickname, #greeting { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: var(--surface); color: var(--ink); min-width: 0; }

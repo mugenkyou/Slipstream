@@ -67,7 +67,10 @@ def install_runtime() -> None:
     python, mark = engines.venv_python(), engines.unfinished()
     ours = not python.is_file() or engines.notes().get("runtime", {}).get("ours", False)
     stage("runtime", "Preparing its own space for the speech programs")
-    if not python.is_file() or subprocess.run([str(python), "-c", ""], **HIDDEN).returncode:
+    # our own folder may have been left half made (Slipstream closed meanwhile): python is there and pip is not
+    works = ["-m", "pip", "install", "--help"] if ours else ["-c", ""]
+    if not python.is_file() or subprocess.run([str(python), *works], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **HIDDEN).returncode:
+        engines.note("runtime", ours=ours)
         run([sys.executable, "-m", "venv", "--clear", str(python.parents[1])], "The environment could not be created.")
     mark.touch()
     lock = HERE / "requirements.lock"

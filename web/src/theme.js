@@ -4,8 +4,8 @@ import { api } from "./api.js";
 // Appearance and picture settings live on the server (the desktop WebView forgets localStorage); the local copy only
 // paints the first frame in the right colours (see index.html).
 const KEY = "slipstream.ui";
-const DEFAULTS = { theme: "system", density: "comfortable", motion: "auto", onboarded: false, avatar_seed: "", avatar_image: "", approve_messages: true, nickname: "Pilot", stt_engine: "moonshine", stt_fallback: true, wake_enabled: true,
-  gender: "", language: "auto", reply_style: "balanced", tts_voice: "", tts_speed: 1, mic_label: "" };
+const DEFAULTS = { theme: "system", density: "comfortable", motion: "auto", onboarded: false, avatar_seed: "", avatar_image: "", approve_messages: true, nickname: "Pilot", greeting: "Hey", wake_slipstream: true, wake_heard: "", stt_engine: "whisper", stt_fallback: true, wake_enabled: true,
+  gender: "", language: "auto", reply_style: "balanced", tts_voice: "", tts_speed: 1, mic_label: "", screen_reading: "" };
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const dark = matchMedia("(prefers-color-scheme: dark)");
 const listeners = new Set();

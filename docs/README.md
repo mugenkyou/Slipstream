@@ -14,6 +14,7 @@
 
 ## Test results and history
 These are dated records; the newest describes the current code.
+- [v1.0.1 release notes](releases/v1.0.1.md)
 - [v1.0.0 release notes](releases/v1.0.0.md)
 - [Release readiness](releases/OPEN_SOURCE_RELEASE_READINESS.md)
 - [Reliability report](audits/SLIPSTREAM_CORE_ASSISTANT_RELIABILITY.md)

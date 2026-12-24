@@ -73,7 +73,7 @@ def test_slipstream_visibility_is_shared_and_only_local(monkeypatch):
     monkeypatch.setattr(slipstream, "available", lambda: True)
     headers = {"X-Equal-Token": settings.app_token} if settings.app_token else {}
     local_url = "http://127.0.0.1:8080"
-    off = {"cursor_everywhere": False, "companion": False}
+    off = {"cursor_everywhere": False, "companion": False, "keep_island": True}
     with TestClient(app, base_url=local_url, client=("127.0.0.1", 50000)) as local:
         local.post("/api/v1/slipstream/heartbeat", headers=headers)
         hidden = local.put("/api/v1/slipstream", json={"visible": False}, headers={**headers, "Origin": local_url})

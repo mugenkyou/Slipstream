@@ -1,7 +1,8 @@
-"""The wake phrase: the nickname rules, what counts as "Hey <nickname>", and that an idle microphone stays on this computer."""
+"""The wake phrase: the nickname rules, what counts as being called, and that an idle microphone stays on this computer."""
 import asyncio
 import io
 import sys
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,25 +13,73 @@ from app import main, ui_prefs, voice, wake, wake_ear
 @pytest.mark.parametrize("heard,command", [
     ("Hey Pilot, open Chrome.", "open Chrome."), ("hey pilot open Chrome", "open Chrome"), ("Hey, Pilot! Open Chrome", "Open Chrome"),
     ("Um, hey Pilot, what's the time?", "what's the time?"), ("Hey Pylot, open Chrome", "open Chrome"), ("HeyPilot, stop", "stop"),
-    ("Hey pie lot open Chrome", "open Chrome"), ("Hay Pilot open Chrome", "open Chrome"), ("Hey Pilot.", ""), ("Hey Pilot", "")])
+    ("Pilot, open Chrome", "open Chrome"), ("Pilot open Chrome", "open Chrome"), ("Pilot.", ""), ("pilot. // //", ""), ("Okay Pilot, stop", "stop"),
+    ("Slipstream, open Maps", "open Maps"), ("Hey Slipstream, open Maps", "open Maps"), ("Slip stream open Maps", "open Maps"),
+    ("Pilot, is it raining?", "is it raining?"), ("Hey pie lot open Chrome", "open Chrome"), ("Hay Pilot open Chrome", "open Chrome"), ("Hey Pilot.", ""), ("Hey Pilot", "")])
 def test_the_phrase_at_the_start_is_heard(heard, command):
     assert wake.after_wake(heard) == command
 
 
 @pytest.mark.parametrize("heard", [
-    "Pilot is a good name", "I spoke to Pilot yesterday", "Pilot, open Chrome", "Hey, the pilot is here", "A pilot flew home",
+    "Pilot is a good name", "I spoke to Pilot yesterday", "Pilot was late", "Pilot's here", "The slipstream is fast", "Hey, the pilot is here", "A pilot flew home",
     "Hey. Pilot is a good name.", "Hey everyone, open Chrome", "They pilot the plane", "I said hey Pilot to him", "Hey Pivot, open Chrome",
     "Hey pal, open the door", "Hey Paul", "Hey plot twist", "Hey pilates class is at five", "open Chrome", "Hey", "",
-    "...", "Hey Slipstream, open Chrome"])
+    "..."])
 def test_everything_else_is_ordinary_talk(heard):
     assert wake.after_wake(heard) is None
 
 
 def test_a_configured_name_replaces_the_default():
     assert wake.after_wake("Hey Jarvis, open Chrome", "Jarvis") == "open Chrome"
-    assert wake.after_wake("Hey Pilot, open Chrome", "Jarvis") is None
+    assert wake.after_wake("Hey Pilot, open Chrome", "Jarvis") is None and wake.after_wake("Pilot, open Chrome", "Jarvis") is None
+    assert wake.after_wake("Slipstream, open Chrome", "Jarvis") == "open Chrome"
+    assert wake.after_wake("Slipstream, open Chrome", "Jarvis", slipstream=False) is None
     assert wake.after_wake("Hey slip stream open Chrome", "Slipstream") == "open Chrome"
     assert wake.after_wake("Hey Blue Bird, open Chrome", "Blue Bird") == "open Chrome"
+
+
+@pytest.mark.parametrize("heard,name", [("Hey Raw You, Open YouTube.", "Raju"), ("Hey Pilots! Open YouTube.", "Pilot"), ("Hey Slips Dream open YouTube", "Slipstream"),
+                                        ("Hi Bro, open YouTube", "bro"), ("Hello pilot open YouTube", "pilot")])
+def test_after_a_greeting_a_name_that_sounds_the_same_is_enough(heard, name):
+    """What Whisper and Moonshine really wrote for these names."""
+    assert wake.after_wake(heard, name).lower().startswith("open youtube")
+
+
+@pytest.mark.parametrize("heard,name", [("Hey, are you coming home?", "Raju"), ("Hey, pull it up", "Pilot"), ("Hey brother, what is up?", "bro"), ("Raw you, open", "Raju"),
+                                        ("Hey Rob, open YouTube", "bro"), ("Hey, how are you?", "Nova")])
+def test_and_other_words_after_a_greeting_are_not(heard, name):
+    assert wake.after_wake(heard, name) is None
+
+
+def test_a_spelling_the_user_taught_wakes_it_until_the_name_changes(monkeypatch, client):
+    client.put("/api/v1/ui", json={"nickname": "Nova"})
+    hears(monkeypatch, "Hey Canova.")
+    out = post(client, "name", "web")
+    assert (out["known"], out["spelling"]) == (False, "canova")
+    client.put("/api/v1/ui", json={"wake_heard": "canova|hebrew"})
+    assert post(client, "name", "web")["known"] is True
+    for said in ("Hey Canova, open Maps", "Canova, open Maps", "Hebrew, open Maps"):
+        assert wake.after_wake(said, **ui_prefs.called()) == "open Maps"
+    assert wake.after_wake("I met Canova", **ui_prefs.called()) is None
+    client.put("/api/v1/ui", json={"nickname": "Raju"})
+    assert ui_prefs.get()["wake_heard"] == ""
+    assert client.put("/api/v1/ui", json={"wake_heard": "stop"}).status_code == 422
+
+
+def test_the_greeting_can_be_changed():
+    assert wake.after_wake("Yo Pilot, open Chrome", greeting="Yo") == wake.after_wake("Pilot, open Chrome", greeting="Yo") == "open Chrome"
+    assert wake.after_wake("Hey Pilot, open Chrome", greeting="Yo") is None and wake.after_wake("Yo Pilot, open Chrome") is None
+    assert wake.after_wake("Okay Pilot open Chrome", greeting="Okay") == "open Chrome"
+    for bad in ("", "two words", "stop", "h3y", None):
+        with pytest.raises(ValueError):
+            wake.valid_greeting(bad)
+
+
+def test_a_typed_message_about_a_pilot_keeps_its_words():
+    from app import chain
+    from app.textutil import strip_address
+    assert strip_address("pilot training near me") == chain.strip_wake("pilot training near me") == "pilot training near me"
+    assert strip_address("Pilot, open YouTube") == "open YouTube"
 
 
 @pytest.mark.parametrize("bad", [None, 5, "", "   ", "Al", "x" * 21, "R2D2", "Pilot!", "one two three", "brrr", "aaa", "xkcdq",
@@ -43,12 +92,14 @@ def test_a_bad_nickname_is_refused(bad):
 def test_the_command_comes_from_the_better_transcript_when_it_can():
     assert wake.command_from("Hey Pilot, open Chrome", "hey pilot open crow", "Pilot") == "open Chrome"
     assert wake.command_from("हे पायलट, क्रोम खोलो", "hey pilot chrome kolo", "Pilot") == "क्रोम खोलो"
+    assert wake.command_from("पायलट, क्रोम खोलो", "Pilot chrome kolo", "Pilot") == "क्रोम खोलो"
     assert wake.command_from("Play it open Chrome", "Hey Pilot, open Chrome", "Pilot") == "open Chrome"
 
 
 @pytest.fixture
 def client(monkeypatch):
-    before = {k: ui_prefs.get()[k] for k in ("nickname", "stt_engine")}
+    before = {k: ui_prefs.get()[k] for k in ("nickname", "stt_engine", "greeting", "wake_slipstream", "language", "wake_heard")}
+    ui_prefs.save({"stt_engine": ui_prefs.DEFAULTS["stt_engine"]})               # not what another file left behind
     monkeypatch.setattr(main.settings, "app_token", "t", raising=False)
     c = TestClient(main.app, headers={"X-Equal-Token": "t"})
     yield c
@@ -132,15 +183,15 @@ def test_on_this_pc_the_words_come_from_the_local_engine(monkeypatch, client, cl
     for listening, said in (("idle", "Hey Pilot, open Maps"), ("open", "open Maps"), ("", "open Maps")):
         hears(monkeypatch, said)
         out = post(client, listening, surface)
-        assert (out["text"], out["raw_text"], out["model"]) == ("open Maps", said, "moonshine fake")
+        assert (out["text"], out["raw_text"], out["model"]) == ("open Maps", said, "whisper fake")
     assert len(cloud) == 1                                                     # nothing was sent
 
 
 def test_the_engine_is_the_one_chosen_in_settings(monkeypatch, client, cloud, add_on):
-    assert client.get("/api/v1/voice/wake").json()["engine"] == "moonshine"
+    assert client.get("/api/v1/voice/wake").json()["engine"] == "whisper"
     hears(monkeypatch, "open Maps")
-    client.put("/api/v1/ui", json={"stt_engine": "whisper"})
-    assert post(client, "", "web")["model"] == "whisper fake"
+    client.put("/api/v1/ui", json={"stt_engine": "moonshine"})
+    assert post(client, "", "web")["model"] == "moonshine fake"
     client.put("/api/v1/ui", json={"stt_engine": "cloud"})
     assert post(client, "", "web")["text"] == "Hey Pilot, open Chrome" and len(cloud) == 2
     assert client.put("/api/v1/ui", json={"stt_engine": "siri"}).status_code == 422
@@ -182,10 +233,49 @@ def test_the_typed_phrase_is_taken_off_too():
 
 def test_the_nickname_is_saved_checked_and_repaired(client):
     assert client.put("/api/v1/ui", json={"nickname": "  Jarvis "}).json()["nickname"] == "Jarvis"
-    assert client.get("/api/v1/voice/wake").json()["phrase"] == "Hey Jarvis"
+    assert client.get("/api/v1/voice/wake").json()["phrase"] == "Jarvis"
     r = client.put("/api/v1/ui", json={"nickname": "R2D2"})
     assert r.status_code == 422 and "letters" in r.json()["detail"]
     assert ui_prefs.get()["nickname"] == "Jarvis"
+    client.put("/api/v1/ui", json={"greeting": "Yo", "wake_slipstream": False})
+    w = client.get("/api/v1/voice/wake").json()
+    assert (w["greeting"], w["slipstream"]) == ("Yo", False)
+    assert client.put("/api/v1/ui", json={"greeting": "stop"}).status_code == 422
+
+
+def test_english_only_pins_speech_to_english_on_every_path(monkeypatch, client, add_on):
+    client.put("/api/v1/ui", json={"language": "en"})
+    monkeypatch.setattr(voice, "configured", lambda: True)
+    asked = []
+
+    async def sarvam(audio, filename, content_type, language, terms, timeout):
+        asked.append(language)
+        return {"transcript": said[0], "language_code": "en-IN"}
+    monkeypatch.setattr(voice, "_sarvam_stt", sarvam)
+    monkeypatch.setattr(voice.settings, "voice_provider", "sarvam")
+    said = ["open Chrome"]
+    assert post(client, "", "phone", language="te-IN")["text"] == "open Chrome"
+    said[0] = "క్రోమ్ తెరువు"                                                  # not English: dropped and explained, not translated
+    out = post(client, "", "phone")
+    assert out["text"] == "" and "English only" in out["message"] and asked == ["en-IN", "en-IN"]
+
+    async def create(**options):
+        assert options["language"] == "en"
+        return SimpleNamespace(text=said[0])
+    monkeypatch.setattr(voice.settings, "voice_provider", "openai")
+    monkeypatch.setattr(voice, "_openai", lambda t: SimpleNamespace(audio=SimpleNamespace(transcriptions=SimpleNamespace(create=create))))
+    out = post(client, "", "phone")
+    assert out["text"] == "" and "English only" in out["message"]
+    hears(monkeypatch, "open Maps")
+    assert post(client, "", "web", language="hi-IN")["model"] == "whisper fake"
+
+
+def test_english_only_answers_in_english(client):
+    from app import lang, persona
+    client.put("/api/v1/ui", json={"language": "en"})
+    assert lang.allowed() == ["en-IN"] and "Always reply in English" in lang.prompt("mujhe paanch sau rupaye batao")
+    client.put("/api/v1/ui", json={"language": "hi"})
+    assert "Always reply in English" not in lang.prompt("hello") and "Hindi" in persona.personal()
 
 
 def test_the_ear_talks_to_its_process_and_reports_a_crash(monkeypatch, tmp_path):

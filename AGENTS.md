@@ -11,7 +11,7 @@ Goal: Slipstream running on this Windows PC, with the **Slipstream** icon on the
 3. Run `powershell -ExecutionPolicy Bypass -File install.ps1` (about 3 minutes). It creates `backend/.venv` and `desktop/.venv`, installs the requirements, copies `.env.example` to `.env`, builds `web/dist` if Node exists, makes the Desktop shortcut and starts Slipstream.
 4. Verify: `curl http://localhost:8080/health` returns `{"ok":true,...}`; then, in the Slipstream window, type `open the calculator and search 30 plus 44` (the API needs the access token, so do not call it by hand): it answers with 74 and the Calculator shows 74.
 5. Keys: do NOT ask the user to paste keys to you. Send them to **Settings > AI and models** inside the Slipstream window (the setup screens include it; the window needs Node.js for the source install, or use the packaged installer in docs/WINDOWS.md): they pick the type from the drop-down, paste the key and press Save & test; Slipstream checks it and applies it with no restart. (Only if the user insists on files: `OPENAI_API_KEY`, `SARVAM_API_KEY`, `TAVILY_API_KEY` in `.env`, then restart.) Keys are optional; PC commands work without any.
-6. Tell the user: the bar is a small island at the top centre of the screen; say or type "Hey Pilot, open YouTube, GitHub and Maps". Common fixes: port 8080 busy (set `PORT` in `.env`), phone offline (turn on **Let my Android phone connect** in Settings > Desktop and devices; same Wi-Fi, no VPN, app open), code changes need a backend restart.
+6. Tell the user: the bar is a small island at the top centre of the screen; say or type "Pilot, open YouTube, GitHub and Maps". Common fixes: port 8080 busy (set `PORT` in `.env`), phone offline (turn on **Let my Android phone connect** in Settings > Desktop and devices; same Wi-Fi, no VPN, app open), code changes need a backend restart.
 
 ### Key files
 | File | What it is |
@@ -52,10 +52,10 @@ Every part can run on an API or on a server you host. What is built and what is 
 | Part | API (works today) | Self-hosted |
 |---|---|---|
 | Language model | OpenAI (or Bedrock) | **Works through any OpenAI-compatible server** (vLLM, llama.cpp, LM Studio, a Qwen model). See below. Not run here: the project's cloud account has no GPU. |
-| Speech to text | Sarvam, or OpenAI (Telugu, Hindi, English; always used by the phone) | **On the PC, English only**, installed with one click in Settings > Voice and audio (or `install.ps1 -Voice`): Moonshine by default, or Whisper. Chosen in Settings > Voice and audio (`desktop/voice/stt.py`). Compare them with `benchmarks/stt_bench.py`. |
+| Speech to text | Sarvam, or OpenAI (Telugu, Hindi, English; always used by the phone) | **On the PC, English only**, installed with one click in Settings > Voice and audio (or `install.ps1 -Voice`): Whisper by default (setup offers it), or Moonshine. Chosen in Settings > Voice and audio (`desktop/voice/stt.py`). Compare them with `benchmarks/stt_bench.py`. |
 | Text to speech | Sarvam, or OpenAI | **Planned, not built** on a GPU server. The Engines card lists it as "planned". |
 | Memory | local SQLite | **Always self-hosted** by design (your server; Postgres is available for many accounts). |
-| Browser use | your PC's Chromium, or AWS AgentCore | **Always runs on your own machine** by design. |
+| Browser use | your Windows default browser (Chromium elsewhere), or AWS AgentCore | **Always runs on your own machine** by design. |
 | Phone and PC control | Android accessibility service; PC browser | on your own devices only; always your choice to switch on |
 
 **Point the agent at your own model server** (example: Qwen on vLLM; the model must support tool calling):
@@ -105,7 +105,7 @@ copy ..\.env.example ..\.env
 cd ..\web && npm install && npm run build
 ```
 Optional demo data: `SEED_DEMO=1 python -m app.seed` (adds invented people and bills; it refuses to touch a real database otherwise).
-Optional browser agent: `playwright install chromium` (only the visible-browser tool needs it).
+Optional browser agent: on Windows it uses your default browser (Chrome, Edge, Brave or another Chromium one); elsewhere run `playwright install chromium`.
 
 ### How to run it: the clear breakdown
 Do these in order. Each step says what you should see.
@@ -233,7 +233,7 @@ Open the app signed in (`python -m app.authkey` in `backend/`). Journeys 1, 2, 5
 | `android/` | Kotlin app: WebView, native bridge, floating head, phone hands |
 | `deploy/` | AWS Docker stacks: `publish.py --host IP --domain NAME.sslip.io [--tester NAME] [--rotate-token]` |
 
-**Engines:** language model: OpenAI today, or Bedrock, or any OpenAI-compatible server; speech: Sarvam or OpenAI; memory: local SQLite (Postgres staging); browser: the PC's Chromium or AWS AgentCore.
+**Engines:** language model: OpenAI today, or Bedrock, or any OpenAI-compatible server; speech: Sarvam or OpenAI; memory: local SQLite (Postgres staging); browser: the Windows default browser (`backend/app/default_browser.py`), Chromium elsewhere, or AWS AgentCore.
 
 ## 7. Context for reviewing agents (read this to understand the product without guessing)
 
@@ -273,7 +273,7 @@ It reads and answers, sets reminders, finds things, and acts on the phone or PC,
 - **Time:** `add_reminder`, `schedule_task`, `list_schedules`, `cancel_schedule`, `reschedule`, `my_calendar`, `change_calendar_item`, `add_todo`
 - **The world:** `search_web`, `world_news`, `read_page`, `market_today`, `nearby`, and Groww: `groww_portfolio`, `groww_price`, `groww_orders`, `groww_place_order`, `groww_cancel_order`
 - **Mail and messages:** `read_inbox`, `summarize_inbox`, `message_someone` (asks first unless the user switched that off in Settings > Message approval)
-- **Screen and windows (Windows):** `look_at_screen` (needs `VISION_CLOUD=1`), `window` (close, minimize, maximize, left, right, split)
+- **Screen and windows (Windows):** `look_at_screen` (needs **Allow screen reading**, in setup or Settings > AI and models), `window` (close, minimize, maximize, left, right, split)
 - **Devices:** `open_site`, `open_on_laptop`, `open_on_phone`, `do_on_device`, `do_on_phone`, `read_phone_screen`, `send_link_to_laptop`, `send_link_to_phone`, `my_devices`, `play_video` (shows the top results and plays only the one you pick), `play_latest_video`, `youtube_link`
 - **Jobs and asking:** `run_task` (a team of role agents), `browse_in_background`, `do_pending_tasks`, `task_status`, `answer_approval`, `ask_user` (2 to 3 options or one short question)
 

@@ -1,6 +1,6 @@
 """Open windows and arrange them in an exact grid on Windows: "open 4 browsers" -> four windows in quarters.
 
-Plain code, no model and no mouse: the default browser is read from the registry, N new windows are started with
+Plain code, no model and no mouse: Windows says which browser is the default, N new windows are started with
 --new-window, the new top-level windows are found by process image, and each is placed with SetWindowPos on the
 monitor's work area (so the taskbar stays visible). Windows 11's invisible resize border is compensated, so the
 windows meet edge to edge."""
@@ -11,13 +11,14 @@ import math
 import os
 import shutil
 import subprocess
+import threading
 import time
 from ctypes import wintypes
 
-from . import redact
+from . import default_browser, redact
 from .pc import control
 
-BROWSERS = {   # ProgId prefix in UrlAssociations -> exe name and usual install paths
+BROWSERS = {   # a browser the user names -> exe name and usual install paths (the default one: default_browser.py)
     "ChromeHTML": ("chrome.exe", [r"%ProgramFiles%\Google\Chrome\Application\chrome.exe",
                                   r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe",
                                   r"%LocalAppData%\Google\Chrome\Application\chrome.exe"]),
@@ -53,21 +54,16 @@ def available() -> bool:
     return os.name == "nt"
 
 
-def _default_progid() -> str:
-    import winreg
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
-                            r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice") as k:
-            return winreg.QueryValueEx(k, "ProgId")[0]
-    except OSError:
-        return "MSEdgeHTM"
-
-
 def browser_exe(name: str = "") -> str | None:
-    """Full path of the named browser, or of the default browser when name is empty."""
-    progid = NAMES.get(name.strip().lower(), "") if name else _default_progid()
+    """Full path of the named browser, or of the default browser when name is empty (None when there is no usable one)."""
+    if not name:
+        try:
+            return default_browser.executable()
+        except default_browser.BrowserError:
+            return None
+    progid = NAMES.get(name.strip().lower(), "")
     for prefix, (exe, paths) in BROWSERS.items():
-        if progid.startswith(prefix):
+        if progid == prefix:
             for p in paths:
                 full = os.path.expandvars(p)
                 if os.path.isfile(full):
@@ -235,7 +231,12 @@ def open_tiled(count: int, urls: list[str] | None = None, browser: str = "", tim
     count = max(1, min(int(count), 9))
     exe_path = browser_exe(browser)
     if not exe_path:
-        return {"status": "failed", "error": f"Couldn't find {'the ' + browser if browser else 'the default browser'} on this PC."}
+        if not browser:
+            try:
+                default_browser.executable()
+            except default_browser.BrowserError as exc:
+                return {"status": "failed", "error": str(exc)}
+        return {"status": "failed", "error": f"Couldn't find the {browser} browser on this PC."}
     exe = os.path.basename(exe_path).lower()
     before = set(windows_of(exe))
     urls = list(urls or [])[:count]              # by position (left to right, top to bottom); "" = a new tab
@@ -244,7 +245,7 @@ def open_tiled(count: int, urls: list[str] | None = None, browser: str = "", tim
     order: list[int] = []                        # windows in the order they appeared
     reused: dict[int, int] = {}
     for i, u in enumerate(urls):
-        h = existing_window(u, exclude=tuple(reused.values())) if u and reuse else 0
+        h = existing_window(u, exclude=tuple(reused.values()), exe=exe) if u and reuse else 0
         if h:
             reused[i] = h
     for i in range(count):
@@ -399,7 +400,7 @@ def move_to(hwnd: int, region: str) -> bool:
 
 
 # ---- reuse: a site that is already open is brought to the front, never opened a second time ----
-_BROWSER_TITLES = (" - brave", " - google chrome", " - microsoft edge", " - mozilla firefox", " - opera", " - vivaldi", " - arc")
+_BROWSER_TITLES = (" - brave", " - google chrome", " - microsoft edge", " - mozilla firefox", " - opera", " - vivaldi", " - arc", " - comet")
 _SITE_NAME = {"youtube.com": "youtube", "youtu.be": "youtube", "github.com": "github", "maps.google.com": "google maps",
               "mail.google.com": "gmail", "web.whatsapp.com": "whatsapp", "chatgpt.com": "chatgpt", "x.com": " / x",
               "linkedin.com": "linkedin", "instagram.com": "instagram", "amazon.in": "amazon", "flipkart.com": "flipkart",
@@ -432,12 +433,44 @@ def _title_hints(url: str) -> list[str]:
     return [h for h in (query.strip().lower(), name) if h]
 
 
-def existing_window(url: str, exclude: tuple = ()) -> int:
-    """A browser window already showing this page (or this search), else 0."""
+def browser_windows(exe: str = "") -> list[tuple[int, str]]:
+    """The visible windows of one browser: the default one unless `exe` (an exe name) is given. A site that is open in another
+    browser is not "already open": bringing that window up would show the wrong browser."""
+    exe = exe or os.path.basename(browser_exe() or "").lower()
+    return [(hwnd, title) for hwnd, title in visible_windows() if exe and _exe_of(hwnd) == exe]
+
+
+def browser_titles() -> dict[int, str]:
+    return dict(browser_windows()) if available() else {}
+
+
+def show_browser(before: dict[int, str], exe: str = "", timeout: float = 6.0) -> None:
+    """A link was just handed to the browser: put the window that took it in front. Windows does not let a background service
+    do that by itself, so the page could open behind everything. `before` is browser_titles() from before."""
+    if available():
+        threading.Thread(target=_show_browser, args=(before, exe, timeout), name="show-browser", daemon=True).start()
+
+
+def _show_browser(before: dict[int, str], exe: str, timeout: float) -> None:
+    from . import win_input
+    end, now = time.monotonic() + timeout, []
+    while time.monotonic() < end:
+        now = browser_windows(exe)
+        taken = next((h for h, title in now if before.get(h) != title), 0)      # new, restored, or its tab changed
+        if taken:
+            win_input.focus(taken)
+            return
+        time.sleep(0.15)
+    if not exe and now:                                                         # the same page again: the front-most window
+        win_input.focus(now[0][0])
+
+
+def existing_window(url: str, exclude: tuple = (), exe: str = "") -> int:
+    """A window of the default browser (or of `exe`) already showing this page (or this search), else 0."""
     hints = _title_hints(url)
     if not hints:
         return 0
-    for hwnd, title in visible_windows():
+    for hwnd, title in browser_windows(exe):
         t = title.lower()
         if hwnd in exclude or not t.endswith(_BROWSER_TITLES) and " - brave" not in t:
             continue

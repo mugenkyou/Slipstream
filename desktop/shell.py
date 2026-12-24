@@ -4,7 +4,8 @@
                                           --background   what "start when I sign in" runs: the tray only
                                           --quit         close the running Slipstream (the installer uses it)
 
-Closing or minimising the window keeps Slipstream in the tray; "Quit Slipstream" there ends everything it started."""
+Minimising is the normal Windows one. Closing the window keeps Slipstream in the tray, and the bar on the screen unless the
+user chose otherwise (keep_island); "Quit Slipstream" there ends everything it started."""
 from __future__ import annotations
 
 import base64
@@ -12,6 +13,7 @@ import ctypes
 import faulthandler
 import os
 import pathlib
+import subprocess
 import sys
 import threading
 import time
@@ -80,6 +82,7 @@ class App:
         self.quitting = False
         self.watching = False
         self.mic_allowed = False
+        self.keep_island = True                      # the setting, from the server's heartbeat
 
     # ---- windows -----------------------------------------------------------------------------------------------------
     def app_url(self, where: str = "") -> str:
@@ -93,7 +96,10 @@ class App:
                 self.splash.show()
             return
         self.main.show()
-        self.main.restore()
+        from the_slipstream import _hwnd             # safe while the window is closing
+        hwnd = _hwnd(self.main)
+        if ctypes.windll.user32.IsIconic(hwnd):
+            ctypes.windll.user32.ShowWindow(hwnd, 9)     # SW_RESTORE: a maximised window comes back maximised
         if where:
             self.main.run_js(f"location.hash = {where.lstrip('#')!r}; location.reload()")
 
@@ -148,13 +154,11 @@ class App:
         def closing():
             if not self.quitting:
                 self.main.hide()                     # closing keeps Slipstream in the tray
+                if not self.keep_island:
+                    self.background = True           # the bar goes too (next heartbeat), and is back with the window
                 return False
 
-        def minimized():
-            self.main.hide()
-
         self.main.events.closing += closing
-        self.main.events.minimized += minimized
         try:
             self.start_bar(bar)
         except Exception as exc:                     # the app works without the bar
@@ -172,16 +176,33 @@ class App:
         app = self
 
         class Api(bar.SlipstreamApi):
+            asked = None                             # the last answer to "should the bar show?"
+
             def quiet(self) -> bool:
-                """Nothing on top of the desktop during first-run setup, or after a quiet start at sign-in."""
-                return app.background or not app.layout.prefs().get("onboarded")
+                """Nothing on top of the desktop after a quiet start at sign-in. (First-run setup: the server's visible().)"""
+                return app.background
 
             def _sync_visibility(self, visible: bool) -> None:
+                if self.asked is not None and visible != self.asked:
+                    app.background = False           # the choice changed since this start: somebody is asking
+                self.asked = visible
                 super()._sync_visibility(visible and not self.quiet())
+                self._apply_head()                   # the circle, once a quiet start is over
 
             def _apply_head(self) -> None:
                 if not self.quiet():
                     super()._apply_head()
+                elif self.head_shown:
+                    self.orb.show(False)
+                    self.head_shown = False
+
+            def apply_settings(self, body: dict) -> None:
+                app.keep_island = body.get("keep_island") is not False
+                super().apply_settings(body)
+
+            def come_forward(self) -> None:
+                app.background = False
+                super().come_forward()
 
             def open_link(self, url: str) -> bool:
                 if url.startswith(app.backend.url + "/app2"):
@@ -194,8 +215,13 @@ class App:
                     app.quit()
                 elif name == "restart":
                     app.restart()
+                elif name == "install_update":
+                    app.install_update()
+                elif name == "update_found":
+                    app.notify("A new version of Slipstream is available. See Settings > About.")
 
         api = self.api = Api()
+        bar._links_in_default_browser(api)
         api.visible = False                                      # the server's choice shows it, within a second
         try:
             screen = next((s for s in self.webview.screens if s.x == 0 and s.y == 0), self.webview.screens[0])
@@ -260,6 +286,33 @@ class App:
                 None,
                 ("Restart Slipstream services", False, self.restart),
                 ("Quit Slipstream", False, self.quit)]
+
+    def install_update(self) -> None:
+        """Hand over to the installer: it closes this app (--quit), replaces it and opens it again. This process starts it, not
+        the backend: what it opens afterwards inherits its environment, and the backend's holds the user's keys."""
+        try:
+            path = self.backend.request("/api/v1/desktop/update/installer", timeout=60)["path"]
+            env = {k: v for k, v in os.environ.items() if k not in ("SLIPSTREAM_URL", "APP_TOKEN")}        # set by load_bar_module()
+            installer = subprocess.Popen([path, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RELAUNCH=1",
+                                          f"/LOG={self.layout.data_dir / 'update.log'}"], env=env, cwd=os.path.dirname(path))
+        except OSError as exc:                       # refused by the service, or Windows would not start it
+            self.update_failed(exc)
+            return
+
+        def watch() -> None:                         # it closes this app early on: still being here means it gave up
+            code = installer.wait()
+            time.sleep(5)
+            if not self.quitting:
+                self.update_failed(f"the installer ended with code {code}")
+        threading.Thread(target=watch, daemon=True).start()
+
+    def update_failed(self, why) -> None:
+        print("update not installed:", why)
+        self.notify("The update was not installed. Slipstream was not changed.")
+        try:
+            self.backend.request("/api/v1/desktop/update/failed", "POST")
+        except OSError:
+            pass
 
     # ---- backend state -------------------------------------------------------------------------------------------------
     def notify(self, text: str) -> None:

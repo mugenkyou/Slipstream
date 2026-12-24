@@ -8,7 +8,7 @@ import os
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
-from . import risk
+from . import default_browser, risk
 from .config import settings
 from .redact import redact
 
@@ -45,8 +45,8 @@ async def _browser(headless: bool) -> Browser:
     if headless not in _browsers:
         from browser_use import Browser
 
-        executable_path = None
-        if os.getenv("PLAYWRIGHT_BROWSERS_PATH"):
+        executable_path = default_browser.chromium() if os.name == "nt" else None
+        if not executable_path and os.getenv("PLAYWRIGHT_BROWSERS_PATH"):
             from playwright.async_api import async_playwright
 
             async with async_playwright() as playwright:
@@ -86,6 +86,8 @@ async def run(task: str, max_steps: int = 15, headless: bool = False) -> str:
         if result.is_done() and result.success is not False and result.final_result():
             return redact(result.final_result())
         return f"{FAILURE}: {result.error or result.final_result() or result.status}."
+    except default_browser.BrowserError as e:
+        return f"{FAILURE}: {e}"
     except Exception:
         log.exception("browser-use failed")
         return f"{FAILURE}. See the backend logs for details."

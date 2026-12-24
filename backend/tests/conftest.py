@@ -41,6 +41,17 @@ def _fresh_device_state():
 
 
 @pytest.fixture(autouse=True)
+def _no_real_browser(monkeypatch):
+    """A test that forgets to replace the browser must fail, not open a page on this PC."""
+    def refuse(url):
+        raise AssertionError(f"a test tried to open a real browser: {url}")
+    if (mod := sys.modules.get("app.default_browser")) is not None:
+        monkeypatch.setattr(mod, "_start", refuse)
+    if (mod := sys.modules.get("app.windows_layout")) is not None:
+        monkeypatch.setattr(mod, "show_browser", lambda *a, **k: None)
+
+
+@pytest.fixture(autouse=True)
 def _no_real_screen_reading(monkeypatch):
     """The check after a PC click reads the window in front; tests must never read the real one. Each read differs, so
     fake clicks count as having changed something."""

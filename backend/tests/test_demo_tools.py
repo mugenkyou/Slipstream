@@ -25,7 +25,7 @@ def test_play_latest_video_opens_desktop_link(monkeypatch):
         return {"channel": "MrBeast", "videos": [{"title": "T", "url": "https://www.youtube.com/watch?v=abcdefghijk", "published": "2026-11-20"}]}
     opened = []
     monkeypatch.setattr(youtube, "latest", fake_latest)
-    monkeypatch.setattr("webbrowser.open", lambda u: opened.append(u) or True)
+    monkeypatch.setattr("app.default_browser.open_url", opened.append)
     monkeypatch.setattr("app.slipstream.relay_ready", lambda: False)   # an earlier test may leave the bar "connected"
     out = json.loads(asyncio.run(tools_ext.play_latest_video("MrBeast", device="desktop")))
     assert out["status"] == "playing" and opened == ["https://www.youtube.com/watch?v=abcdefghijk"]
@@ -49,7 +49,7 @@ def test_yes_no_only_when_the_whole_reply():
 
 def test_open_site_opens_a_domain(monkeypatch):
     opened = []
-    monkeypatch.setattr("webbrowser.open", lambda u: opened.append(u) or True)
+    monkeypatch.setattr("app.default_browser.open_url", opened.append)
     monkeypatch.setattr("app.slipstream.relay_ready", lambda: False)   # an earlier test may leave the bar "connected"
     out = json.loads(asyncio.run(tools_ext.open_site("bbc.com", device="desktop")))
     assert out["status"] == "opened" and opened == ["https://bbc.com"]

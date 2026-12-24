@@ -65,14 +65,19 @@ def _browser() -> dict:
     """Found on disk, not launched: enough to say it is missing, not proof that it starts."""
     if settings.browser_mode != "local":
         return _item("browser", "ready")
+    if os.name == "nt":
+        from . import default_browser
+        try:
+            default_browser.chromium()
+            return _item("browser", "ready")
+        except default_browser.BrowserError as exc:
+            return _item("browser", "unavailable", str(exc), "The browser agent cannot run.", default_browser.SETTINGS_HINT)
     local = os.environ.get("LOCALAPPDATA", "")
     roots = [os.environ.get("PLAYWRIGHT_BROWSERS_PATH", ""), local and os.path.join(local, "ms-playwright"),
              os.path.expanduser("~/.cache/ms-playwright"), os.path.expanduser("~/Library/Caches/ms-playwright")]
-    edge = [os.path.join(os.environ.get(v, ""), "Microsoft", "Edge", "Application", "msedge.exe")
-            for v in ("PROGRAMFILES(X86)", "PROGRAMFILES") if os.environ.get(v)]
-    if any(r and glob.glob(os.path.join(r, "chromium*")) for r in roots) or any(map(os.path.isfile, edge)):
+    if any(r and glob.glob(os.path.join(r, "chromium*")) for r in roots):
         return _item("browser", "ready")
-    return _item("browser", "unavailable", "No Chromium or Edge was found.", "The browser agent cannot run.",
+    return _item("browser", "unavailable", "No Chromium was found.", "The browser agent cannot run.",
                  "Run: playwright install chromium")
 
 

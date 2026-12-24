@@ -19,8 +19,9 @@ from enum import Enum
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from . import speech_engines, ui_prefs, wake_ear
+from . import db, speech_engines, ui_prefs, wake_ear
 from .desktop_app import guard
+from .events import bus
 
 log = logging.getLogger("slipstream.engines")
 SCRIPT = speech_engines.CODE / "install.py"
@@ -57,6 +58,7 @@ class Job:
         self.engine, self.action, self.running, self.cancelled = engine, action.value, True, False
         self.stage, self.error = {"stage": "check", "text": "Starting"}, ""
         self.log.clear()
+        _remember(engine if action is Action.install else "")
         if action is not Action.verify:
             wake_ear.ear.close()                           # Windows will not replace or delete files that are in use
         self._task = asyncio.create_task(self._run("install" if action is Action.update else action.value, engine))
@@ -94,11 +96,17 @@ class Job:
             self.error = f"The installer could not start: {e}"
         finally:
             self.running, self._proc = False, None
+            if not self.cancelled:
+                _remember("")
+            bus.publish("voice.changed", {}, actor="desktop")        # the bar can start (or must stop) listening for the wake phrase
             wake_ear.ear.close()                           # the next sentence loads what is there now
             (log.warning if self.error else log.info)("speech engine %s %s: %s", engine, action,
                                                       self.error or ("cancelled" if self.cancelled else "done"))
 
-    async def cancel(self) -> None:
+    async def cancel(self, resume: bool = False) -> None:
+        """resume: Slipstream is closing, so the download goes on at the next start."""
+        if not resume:
+            _remember("")
         if self.running:
             self.cancelled = True
             await self._kill()
@@ -121,6 +129,21 @@ class Job:
 
 
 job = Job()
+
+
+def _remember(engine: str) -> None:
+    """The engine being installed, for resume()."""
+    db.execute("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('engine_installing', ?)", [engine])
+
+
+async def resume() -> None:
+    """Go on with an installation that a restart interrupted (setup restarts the service when phone access changes)."""
+    row = db.get("app_settings", "key", "engine_installing")
+    if row and row["value"] in speech_engines.registry():
+        if speech_engines.state(row["value"])["state"] == "installed":
+            _remember("")
+        else:
+            await job.start(Action.install, row["value"])
 
 
 def effective() -> str:

@@ -102,7 +102,7 @@ def test_hint_list_is_short_and_an_echo_of_it_is_thrown_away():
     assert voice.echoes_hints(echo, terms)                                           # the hint list read back: discard
     assert not voice.echoes_hints("Hey Friday, message Raj that I will be late", terms)   # real speech with a name: keep
     assert not voice.echoes_hints("open YouTube", terms)
-    assert voice.keyterms() == ["Hey Pilot", *voice.ASSISTANT_TERMS][:30]                       # no contact names: they were echoed back as messages
+    assert voice.keyterms() == ["Pilot", *voice.ASSISTANT_TERMS][:30]                       # no contact names: they were echoed back as messages
 
 
 def test_silence_is_never_sent_to_the_recognizer_and_invented_text_is_dropped(monkeypatch):

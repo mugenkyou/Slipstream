@@ -22,7 +22,15 @@ NAMES = {"te-IN": "Telugu", "hi-IN": "Hindi", "en-IN": "English", "ta-IN": "Tami
 MIN_CONFIDENCE = 0.55          # below this, a detection that is not clearly one of the user's languages is re-read
 
 
+def only_english() -> bool:
+    """The user chose English: speech is written down as English, and answers are in English, whatever language is used."""
+    from . import ui_prefs
+    return ui_prefs.get()["language"] == "en"
+
+
 def allowed() -> list[str]:
+    if only_english():
+        return ["en-IN"]
     langs = [x for x in (settings.voice_languages or []) if x]
     return langs or ["en-IN"]
 
@@ -92,6 +100,9 @@ def detect(text: str, reported: str | None = None) -> str:
 def prompt(current: str | None = None) -> str:
     """One instruction for model prompts. With the user's current message it names the reply language outright, because
     'the language they used last' let one earlier Hindi turn pull English questions into Hindi."""
+    if only_english():
+        return ("The user chose English only. Always reply in English, whatever language their message is in, not even one word in "
+                "another language. Do not translate their message or comment on its language. Digits in it are exact: never change a number.")
     names = ", ".join(NAMES.get(c, c) for c in allowed())
     if current is not None and current.strip():
         code = detect(current)

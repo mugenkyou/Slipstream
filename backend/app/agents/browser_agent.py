@@ -17,7 +17,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from .. import browser_runtime, perception, redact, risk
+from .. import browser_runtime, default_browser, perception, redact, risk
 from ..config import settings
 from ..llm import llm
 from .base import WorkerContext, WorkerError
@@ -96,6 +96,13 @@ async def _snapshot(page) -> dict:
 
 
 async def run(ctx: WorkerContext) -> dict:
+    try:
+        return await _run(ctx)
+    except default_browser.BrowserError as exc:           # nothing to retry: the user has to change something
+        raise WorkerError(str(exc)) from exc
+
+
+async def _run(ctx: WorkerContext) -> dict:
     goal = ctx.instruction
     context = ctx.dep_digest(2500)
     notes: list[str] = []

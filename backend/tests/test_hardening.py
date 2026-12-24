@@ -192,9 +192,8 @@ def test_a_step_names_the_site_it_was_given(monkeypatch):
 
 @pytest.mark.parametrize("target", [r"C:\Windows\System32\calc.exe", "file:///C:/x.bat", "--gpu-launcher=cmd", "calc", "ms-settings:"])
 def test_only_web_links_are_opened_on_the_pc(monkeypatch, target):
-    import webbrowser
     opened = []
-    monkeypatch.setattr(webbrowser, "open", lambda u, *a, **k: opened.append(u))
+    monkeypatch.setattr("app.default_browser.open_url", opened.append)
     monkeypatch.setattr(slipstream, "relay_ready", lambda: False)
     assert slipstream.open_url(target) is False and opened == []
 

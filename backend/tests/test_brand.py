@@ -44,11 +44,11 @@ def test_every_state_has_its_artwork():
             assert (brand.ASSETS / "avatar" / f"avatar-{state}-{size}.png").is_file()
 
 
-def test_desktop_settings_are_off_until_switched_on():
+def test_desktop_settings_start_as_they_always_were():
     from app import slipstream
-    assert slipstream.desktop_settings() == {"cursor_everywhere": False, "companion": False}
+    assert slipstream.desktop_settings() == {"cursor_everywhere": False, "companion": False, "keep_island": True}
     slipstream.set_flag("companion", True)
-    assert slipstream.desktop_settings() == {"cursor_everywhere": False, "companion": True}
+    assert slipstream.desktop_settings() == {"cursor_everywhere": False, "companion": True, "keep_island": True}
     slipstream.set_flag("companion", False)
 
 

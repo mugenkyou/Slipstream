@@ -32,9 +32,10 @@ class Router:
         return [p for p in self.providers if p.configured() and breaker.allow(p.name)]
 
     def for_screen(self) -> list:
-        """Who may see a screenshot: a local vision model first; cloud models only when VISION_CLOUD=1."""
+        """Who may see a screenshot: a local vision model first; cloud models only when the user allowed it."""
+        from .. import ui_prefs
         local = [p for p in self.usable() if p.name == "ollama" and settings.ollama_vision_model]
-        cloud = [p for p in self.usable() if p.name != "ollama"] if settings.vision_cloud else []
+        cloud = [p for p in self.usable() if p.name != "ollama"] if ui_prefs.screen_reading() else []
         return local + cloud
 
     def health(self) -> list[dict]:

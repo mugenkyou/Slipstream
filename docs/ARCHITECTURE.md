@@ -71,9 +71,9 @@ folder does recovery and reminders (`instance_lock.py`).
 - Messages only go to a known contact or a number the user typed (`policy.py`).
 - Groww: order value cap, validation, a master switch that is **off by default** (`GROWW_ORDERS_ENABLED`).
 - Phone sync: SMS and call log are **off by default** (`CONTEXT_SYNC_SMS`, `CONTEXT_SYNC_CALLS`).
-- The microphone never stays open on its own: speech must start with the wake phrase ("Hey Pilot"; the nickname is `nickname` in `ui_prefs.py`, the rules are in
-  `wake.py`), recognized on the PC by the voice add-on (`wake_ear.py`, `desktop/voice/ear.py`, engines in `desktop/voice/stt.py`: Moonshine, or
-  Whisper when chosen or when Moonshine cannot load) before anything is sent; the same engine writes the command unless the hosted service is chosen
+- The microphone never stays open on its own: speech must start with the wake phrase ("Pilot" or "Slipstream", with or without a greeting such as "Hey"; `nickname`, `wake_slipstream` and `greeting` in `ui_prefs.py`, the rules are in
+  `wake.py`), recognized on the PC by the voice add-on (`wake_ear.py`, `desktop/voice/ear.py`, engines in `desktop/voice/stt.py`: Whisper, or
+  Moonshine when chosen or when Whisper cannot load) before anything is sent; the same engine writes the command unless the hosted service is chosen
   (`stt_engine` in `ui_prefs.py`); the mic
   switches itself off when quiet or in the background, and silence is never sent for transcription.
 - Speech engines are installed by `desktop/voice/install.py`, started by `engines.py` (this PC only, one at a time). What may be downloaded is fixed in

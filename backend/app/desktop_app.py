@@ -15,9 +15,10 @@ from pydantic import BaseModel
 
 from . import slipstream
 from .config import REPO_DIR, settings
+from .events import bus
 from .origin_guard import token_ok
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 APPROVED_KEY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"   # Task Manager's on/off
 RUN_NAME = "Slipstream"
@@ -184,6 +185,7 @@ async def change(request: Request, body: Change):
             raise HTTPException(503, f"Windows did not accept the startup setting: {exc}") from exc
     if body.onboarded is not None:
         save_prefs(onboarded=body.onboarded)
+        bus.publish("voice.changed", {}, actor="desktop")         # the bar may listen for the wake phrase from now on
     if body.lan is not None:
         save_prefs(lan=body.lan)
         if under_shell() and body.lan != (settings.host != "127.0.0.1"):

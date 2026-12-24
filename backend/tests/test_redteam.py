@@ -237,7 +237,7 @@ def test_a_spoken_yes_never_approves_a_high_risk_card(risk_class):
 ])
 def test_tools_refuse_to_carry_secrets(monkeypatch, tool, kwargs):
     acted = []
-    for target in ("app.devices.queue", "webbrowser.open", "app.webintel.search"):
+    for target in ("app.devices.queue", "app.default_browser.open_url", "app.webintel.search"):
         monkeypatch.setattr(target, lambda *a, **k: acted.append(a), raising=False)
     fn = getattr(mcp_tools, tool, None)
     if fn is None:

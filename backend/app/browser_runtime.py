@@ -1,4 +1,4 @@
-"""Browser execution environments (PRD 5): a visible local Chromium, or an AWS Bedrock AgentCore managed
+"""Browser execution environments (PRD 5): a visible window of the user's default browser, or an AWS Bedrock AgentCore managed
 browser session (cloud computer with a live-view URL). Both expose a Playwright `Page`, so the agent
 logic is identical — laptop and cloud environments are interchangeable (PRD 18.3)."""
 
@@ -6,9 +6,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import sys
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
+from . import default_browser, windows_layout
 from .config import settings
 
 log = logging.getLogger("equal.browser")
@@ -17,6 +20,7 @@ _sem = asyncio.Semaphore(settings.max_browser_workers)
 _pw = None
 _local_browser = None
 _local_context = None
+_local_exe = None                 # the browser that is open; None = Playwright's own Chromium (not Windows)
 _lock = asyncio.Lock()
 
 
@@ -37,17 +41,28 @@ async def _playwright():
 
 
 async def _local_ctx():
-    global _local_browser, _local_context
+    global _local_browser, _local_context, _local_exe
     async with _lock:
-        if _local_browser is None or not _local_browser.is_connected():
+        # The Windows default browser and no other: a missing or unsupported one raises BrowserError, which the user reads.
+        # It runs with a clean profile of its own: Chromium browsers refuse to be driven in the profile you are signed in to.
+        exe = default_browser.chromium() if sys.platform == "win32" else None
+        live = _local_browser is not None and _local_browser.is_connected()
+        if live and exe != _local_exe and not (_local_context and _local_context.pages):      # the default was changed
+            await _local_browser.close()
+            live = False
+        if not live:
             pw = await _playwright()
-            opts = {"headless": settings.browser_headless,
-                    "args": ["--start-maximized", "--disable-blink-features=AutomationControlled"]}
             try:
-                _local_browser = await pw.chromium.launch(**opts)
-            except Exception:                     # the installed app ships no Chromium: every Windows PC has Edge
-                _local_browser = await pw.chromium.launch(channel="msedge", **opts)
-            _local_context = None
+                _local_browser = await pw.chromium.launch(
+                    headless=settings.browser_headless, executable_path=exe,
+                    args=["--start-maximized", "--disable-blink-features=AutomationControlled"])
+            except Exception as exc:
+                if not exe:
+                    raise
+                log.warning("could not start %s for a browser task: %s", exe, exc)
+                raise default_browser.BrowserError(f"Your default browser ({default_browser.name(exe)}) could not be started for a "
+                                                   "browser task. Open it once by hand, then try again.") from exc
+            _local_context, _local_exe = None, exe
         if _local_context is None:
             _local_context = await _local_browser.new_context(viewport={"width": 1280, "height": 800},
                                                               locale="en-IN", timezone_id="Asia/Kolkata")
@@ -62,8 +77,13 @@ async def open_browser(mode: str | None = None) -> AsyncIterator[BrowserHandle]:
             async with _agentcore() as handle:
                 yield handle
             return
+        exe = os.path.basename(default_browser.chromium()).lower() if sys.platform == "win32" else ""
+        before = dict(windows_layout.browser_windows(exe)) if exe else {}
         ctx = await _local_ctx()
         page = await ctx.new_page()
+        if not settings.browser_headless:
+            await page.bring_to_front()
+            windows_layout.show_browser(before, exe)          # Slipstream is a background service: it would open behind
         try:
             yield BrowserHandle(page, "local")
         finally:

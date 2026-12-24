@@ -4,6 +4,7 @@ import { inputs, openMic } from "./mic.js";
 import { savePrefs, usePrefs } from "./theme.js";
 import { Card, Status, useApi } from "./ui.jsx";
 import { startRecording, transcribe } from "./voice.js";
+import { wake } from "./wake.js";
 
 const URL = "/api/v1/speech/engines";
 const STATE = { installed: ["on", "Installed"], update: ["on", "Update available"], broken: ["bad", "Requires attention"], not_installed: ["", "Not installed"] };
@@ -82,6 +83,72 @@ function Engine({ engine, data, act, choose }) {
       {mine && (running || job.error) && <Log />}
     </article>
   );
+}
+
+const usable = (e) => e.state === "installed" || e.state === "update";
+
+// The last press of setup's voice step: download Whisper unless an engine is here, or on its way, already.
+export async function installVoice() {
+  const data = await api(URL).catch(() => null);           // not this computer's own window: nothing to install from here
+  if (!data || data.job.running || data.engines.some(usable)) return;
+  const whisper = data.engines.find((e) => e.id === "whisper"), need = whisper.size_mb + (whisper.runtime ? 0 : data.runtime_mb);
+  if (data.free_mb < need) throw new Error(`the voice model needs ${need} MB and this drive has ${data.free_mb} MB free. Untick it to go on without voice.`);
+  if (data.selected !== "cloud") await savePrefs({ stt_engine: "whisper" });        // with the speech service chosen, Whisper only listens for the name
+  await api(`${URL}/whisper/install`, { method: "POST", body: "{}" });
+}
+
+export function VoiceOffer({ value, onPick }) {
+  const { data } = useEngines();
+  if (!data) return null;
+  const here = data.engines.find(usable), whisper = data.engines.find((e) => e.id === "whisper"), { job } = data;
+  if (here) return <p className="okline" role="status">✓ {here.name} is installed, so Slipstream can hear you call it.</p>;
+  if (job.running) return <p className="okline" role="status">{job.text || "Downloading"}… You can go on with setup.</p>;
+  return (
+    <label className="switch"><input type="checkbox" checked={value} onChange={(e) => onPick(e.target.checked)} />
+      <span>Download the voice model (recommended)<small>Slipstream needs it to hear you call it by name. Whisper: a {whisper.size_mb} MB download, plus about {data.runtime_mb} MB on disk for the programs that run it. It starts when you press Continue and goes on in the background. Your voice then stays on this PC.</small></span></label>
+  );
+}
+
+// How this computer writes the name down when this person says it. When that is something else, it can be taught.
+function NameTest({ name }) {
+  const [prefs, save] = usePrefs();
+  const [heard, setHeard] = useState(null);
+  const [error, setError] = useState("");
+  const taught = prefs.wake_heard ? prefs.wake_heard.split("|") : [];
+  const put = (list) => save({ wake_heard: list.join("|") }).then(() => { setHeard(heard && { ...heard, known: list.length > 0 }); setError(""); }, (x) => setError(x.message));
+  return (<>
+    <SpeechTest listening="name" name="Test my name" hint={`Press, say only “${name}”, press again.`} onResult={(r) => { setHeard(r); setError(""); }} />
+    {heard && (heard.known ? <p className="okline" role="status">✓ Slipstream answers to that.</p>
+      : <p className="notice" role="status">That isn’t how the name is written. If you did say it, teach Slipstream how it sounds from you. <button type="button" className="chip primary" onClick={() => put([...taught, heard.spelling])}>Answer to “{heard.spelling}” too</button></p>)}
+    {taught.length > 0 && <p className="muted">Taught by you: {taught.map((t) => `“${t}”`).join(", ")}. <button type="button" className="link" onClick={() => put([])}>Forget</button></p>}
+    {error && <p className="err" role="alert">{error}</p>}
+  </>);
+}
+
+// What wakes Slipstream: its name, "Slipstream" too unless switched off, and the word that may come before them.
+// onDraft: setup saves what was typed with Continue.
+export function WakeWords({ onDraft }) {
+  const [prefs, save, loaded] = usePrefs();
+  const [draft, setDraft] = useState({});          // only what is being edited
+  const [note, setNote] = useState({});
+  useEffect(() => onDraft?.(draft), [draft]); // eslint-disable-line
+  const at = (key) => draft[key] ?? prefs[key] ?? "", name = at("nickname").trim() || "…", hello = at("greeting").trim() || "…";
+  const edit = (key) => ({ value: at(key), disabled: !loaded, autoComplete: "off", spellCheck: false, "aria-describedby": "wakehint",
+    onChange: (e) => { setDraft({ ...draft, [key]: e.target.value }); setNote({}); } });
+  const put = (values) => save(values).then(() => { if (values.nickname) wake.phrase = values.nickname.trim(); setDraft({}); setNote({ ok: "Saved. It works from the next sentence." }); }, (x) => setNote({ error: x.message }));
+  return (<>
+    <form onSubmit={(e) => { e.preventDefault(); put(draft); }}>
+      <div className="setting"><label htmlFor="nickname">Assistant nickname</label><input id="nickname" maxLength={40} {...edit("nickname")} /></div>
+      <div className="setting"><label htmlFor="greeting">Greeting (optional to say)</label><input id="greeting" maxLength={12} {...edit("greeting")} /></div>
+      {Object.keys(draft).length > 0 && <button type="submit" className="chip primary">Save</button>}
+    </form>
+    <p id="wakehint">Say <strong>“{name}”</strong> or <strong>“{hello} {name}”</strong>{prefs.wake_slipstream !== false && <>, or <strong>“Slipstream”</strong></>}, then what you want.</p>
+    <label className="switch"><input type="checkbox" checked={prefs.wake_slipstream !== false} disabled={!loaded} onChange={(e) => put({ ...draft, wake_slipstream: e.target.checked })} />
+      <span>Also answer to “Slipstream”</span></label>
+    {note.error && <p className="err" role="alert">{note.error}</p>}
+    {note.ok && <small role="status">{note.ok}</small>}
+    {!onDraft && !Object.keys(draft).length && <NameTest key={prefs.nickname} name={name} />}
+  </>);
 }
 
 // Moonshine and Whisper on this PC, and the hosted service. Installing and choosing are separate; nothing changes silently.
@@ -177,7 +244,7 @@ export function MicTest() {
 }
 
 // A real sentence through the real path: the same recording, engine and rules as the Talk screen, but nothing is done with it.
-export function SpeechTest({ onHeard, hint = "Press, say “open the calculator”, press again. Nothing is opened." }) {
+export function SpeechTest({ onHeard, onResult, listening, name = "Test speech recognition", hint = "Press, say “open the calculator”, press again. Nothing is opened." }) {
   const [stop, setStop] = useState(null);
   const [out, setOut] = useState({});
   const live = useRef(null);
@@ -190,16 +257,17 @@ export function SpeechTest({ onHeard, hint = "Press, say “open the calculator�
     }
     setStop(null); live.current = null; setOut({ note: "Working it out…" });
     try {
-      const got = await stop(), r = got instanceof Blob ? await transcribe(got) : got;
+      const got = await stop(), r = got instanceof Blob ? await transcribe(got, listening) : got;
       if (r.error) throw new Error(r.error);
       if (!r.text) { setOut({ error: r.message || "No words were heard. Speak a little louder or closer." }); return; }
       setOut({ text: r.text, model: r.model });
       onHeard?.(r.text);
+      onResult?.(r);
     } catch (e) { setOut({ error: e.message }); }
   };
   return (
     <div className="mictest">
-      <button type="button" className="chip" onClick={press} aria-pressed={Boolean(stop)}>{stop ? "Done speaking" : "Test speech recognition"}</button>
+      <button type="button" className="chip" onClick={press} aria-pressed={Boolean(stop)}>{stop ? "Done speaking" : name}</button>
       <small className="muted">{hint}</small>
       <div role="status">{out.note && <small>{out.note}</small>}{out.text && <p>I heard: <strong>“{out.text}”</strong>{out.model && <small className="muted"> · {out.model}</small>}</p>}</div>
       {out.error && <p className="err" role="alert">{out.error}</p>}

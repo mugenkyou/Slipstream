@@ -122,6 +122,30 @@ def test_screenshots_go_to_the_cloud_only_when_allowed(monkeypatch):
     assert llm.for_screen() == [local]
     monkeypatch.setattr(screen_click.llm.for_screen.__globals__["settings"], "vision_cloud", True)
     assert llm.for_screen() == [local, cloud]
+    from app import ui_prefs
+    try:
+        ui_prefs.save({"screen_reading": "off"})                               # the switch wins over .env, both ways
+        assert llm.for_screen() == [local]
+        ui_prefs.save({"screen_reading": "on"})
+        monkeypatch.setattr(ui_prefs.settings, "vision_cloud", False)
+        assert llm.for_screen() == [local, cloud]
+    finally:
+        ui_prefs.save({"screen_reading": ""})
+
+
+def test_a_look_that_cannot_happen_says_which_part_is_missing(monkeypatch):
+    from app import desktop_cmd, ui_prefs
+    monkeypatch.setattr(desktop_cmd.llm, "usable", lambda: [])
+    monkeypatch.setattr(desktop_cmd.llm, "active", lambda: [])
+    try:
+        ui_prefs.save({"screen_reading": "off"})
+        assert "Allow screen reading" in asyncio.run(desktop_cmd.look("what is this"))
+        ui_prefs.save({"screen_reading": "on"})
+        assert "no AI service is connected" in asyncio.run(desktop_cmd.look("what is this"))
+        monkeypatch.setattr(desktop_cmd.llm, "active", lambda: ["compat"])
+        assert "failed several times" in asyncio.run(desktop_cmd.look("what is this"))
+    finally:
+        ui_prefs.save({"screen_reading": ""})
 
 
 @pytest.mark.parametrize("window_class,sizes", [("Notepad", [1] * 40), ("Chrome_WidgetWin_1", [16, 16, 8])])

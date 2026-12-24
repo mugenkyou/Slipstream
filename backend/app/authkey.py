@@ -66,9 +66,8 @@ def ensure(data_dir: Path) -> str:
 
 
 if __name__ == "__main__":                 # open the web app on this PC, signed in: python -m app.authkey
-    import webbrowser
-
+    from app import default_browser
     from app.config import settings
 
     token = settings.app_token or ensure(settings.data_dir)
-    webbrowser.open(f"http://localhost:{settings.port}/app2/?token={token}")
+    default_browser.open_url(f"http://localhost:{settings.port}/app2/?token={token}")

@@ -12,7 +12,6 @@ import inspect
 import json
 import re
 import time
-import webbrowser
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
@@ -373,7 +372,8 @@ def send_link_to_laptop(url: str) -> str:
         out = json.loads(do_on_device(device="desktop", instruction=f"Open {url}"))
         return out.get("note") or "Queued for your laptop."
     from . import slipstream
-    return "Opened on the laptop." if slipstream.open_url(url) else "Couldn't open the link on your laptop."
+    problem = slipstream.open_problem(url)
+    return f"Couldn't open the link on your laptop. {problem}" if problem else "Opened on the laptop."
 
 
 # ---- phone -----------------------------------------------------------------------------------------

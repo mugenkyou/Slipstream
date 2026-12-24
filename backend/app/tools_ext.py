@@ -62,8 +62,8 @@ async def play_latest_video(channel: str, device: str = "") -> str:
             return _j({**info, "status": "failed", "error": f"Couldn't open it on the phone: {e}"})
         return _j({**info, "status": "playing"})
     from . import slipstream
-    ok = slipstream.open_url(video["url"])
-    return _j({**info, "status": "playing" if ok else "failed"})
+    problem = slipstream.open_problem(video["url"])
+    return _j({**info, "status": "failed", "error": problem} if problem else {**info, "status": "playing"})
 
 
 async def _choose(title: str, target: str, lines: list[str], options: list[dict], *, free_text: bool = False,
@@ -249,14 +249,16 @@ async def open_site(site: str, device: str = "") -> str:
         hwnd = await asyncio.to_thread(_same_site_window, url) if home else 0
         if not hwnd and "youtube.com/@" in url:
             handle = u.path.strip("/@").lower()
-            hwnd = next((h for h, t in windows_layout.visible_windows() if "youtube" in t.lower()
+            hwnd = next((h for h, t in windows_layout.browser_windows() if "youtube" in t.lower()
                          and handle and handle.replace(" ", "") in t.lower().replace(" ", "")), 0)
         if hwnd:
             await asyncio.to_thread(windows_layout.bring_front, hwnd)
             return _j({"status": "already_open", "url": url, "device": "desktop",
                        "note": "It was already open, so I brought that window to the front and opened nothing new."})
     from . import slipstream
-    return _j({"status": "opened" if slipstream.open_url(url) else "failed", "url": url, "device": "desktop"})
+    problem = await asyncio.to_thread(slipstream.open_problem, url)
+    return _j({"status": "failed", "url": url, "device": "desktop", "error": problem} if problem else
+              {"status": "opened", "url": url, "device": "desktop"})
 
 
 @tool

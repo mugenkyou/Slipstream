@@ -39,7 +39,7 @@ def notifications() -> str:
 
 
 def report() -> list[dict]:
-    from . import mcp_hub, perception, phone
+    from . import mcp_hub, perception, phone, ui_prefs
     pc = mcp_hub.status().get(mcp_hub.PC_SERVER, {}).get("status", "off")
     lan, online = settings.host not in ("127.0.0.1", "localhost"), bool(phone.status().get("online"))
     return [
@@ -47,10 +47,10 @@ def report() -> list[dict]:
          "why": "To hear you. It listens only while the microphone button is on."},
         {"id": "notifications", "name": "Notifications", "state": notifications(), "asked_by": "Windows", "can_open": sys.platform == "win32",
          "why": "To tell you about reminders and when Slipstream needs you."},
-        {"id": "screen", "name": "Looking at the screen", "state": "on" if settings.vision_cloud else "off", "asked_by": "Slipstream",
+        {"id": "screen", "name": "Looking at the screen", "state": "on" if ui_prefs.screen_reading() else "off", "asked_by": "Slipstream",
          "can_open": False, "now": perception.active(),
          "why": "When on, a picture of your screen goes to your AI service if a request needs it, and a blue light shows while it looks. "
-                "Windows has no permission for this. It is set with VISION_CLOUD in the settings file."},
+                "It is off until you allow it."},
         {"id": "control", "name": "Controlling apps", "state": "on" if pc == "ready" else "starting" if pc == "starting" else "off",
          "asked_by": "Slipstream", "can_open": False,
          "why": "To read a window's buttons, click and type for you. Windows has no permission for this either; Stop all ends it at once."},

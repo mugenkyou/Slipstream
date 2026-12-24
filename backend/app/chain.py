@@ -53,7 +53,7 @@ def is_move(text: str) -> bool:
 
 def strip_wake(text: str) -> str:
     from . import ui_prefs, wake
-    said = wake.after_wake(text, ui_prefs.get()["nickname"])
+    said = wake.after_wake(text, **ui_prefs.called(), typed=True)
     if said is not None:
         return said
     return WAKE.sub("", text or "", count=1).strip()
@@ -234,17 +234,17 @@ def _step(tool: str, args: dict):
 
 
 def _same_site_window(url: str) -> int:
-    """A browser window already showing this site (title '... - YouTube - Brave'): a new search there goes in that
-    window, not a new one."""
+    """A window of the default browser already showing this site (title '... - YouTube - Brave'): a new search there goes in
+    that window, not a new one."""
     from . import windows_layout
-    from .instant import _BROWSERS, _tool_window
+    from .instant import _tool_window
     hints = windows_layout._title_hints(url)
     site = hints[-1] if hints else ""
     if site not in {v.strip(" /") for v in windows_layout._SITE_NAME.values()}:
         return 0
-    for hwnd, title in windows_layout.visible_windows():
+    for hwnd, title in windows_layout.browser_windows():
         t = title.lower()
-        if t.endswith(_BROWSERS) and site in t and not _tool_window(hwnd):
+        if t.endswith(windows_layout._BROWSER_TITLES) and site in t and not _tool_window(hwnd):
             return hwnd
     return 0
 

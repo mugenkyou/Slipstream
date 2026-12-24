@@ -82,14 +82,19 @@ def port_free(port: int, host: str) -> bool:
             return False
 
 
-def saved_token(root: pathlib.Path, data_dir: pathlib.Path) -> str:
-    """Read with the backend's own (standard library only) module, loaded by path: this Python has no backend packages."""
-    spec = importlib.util.spec_from_file_location("slipstream_authkey", root / "backend" / "app" / "authkey.py")
+def backend_module(root: pathlib.Path, name: str):
+    """One of the backend's standard-library-only modules, loaded by path: this Python has no backend packages."""
+    spec = importlib.util.spec_from_file_location(f"slipstream_{name}", root / "backend" / "app" / f"{name}.py")
     if not spec or not pathlib.Path(spec.origin).is_file():
-        return ""
+        return None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.read(data_dir)
+    return module
+
+
+def saved_token(root: pathlib.Path, data_dir: pathlib.Path) -> str:
+    module = backend_module(root, "authkey")
+    return module.read(data_dir) if module else ""
 
 
 class Backend:

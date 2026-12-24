@@ -53,11 +53,20 @@ def _grab(hwnd: int):
         return ImageGrab.grab(bbox=wl._area_of(hwnd), all_screens=True)
 
 
+def _cannot_look() -> str:
+    """Which part is missing, and where to put it right."""
+    from . import ui_prefs
+    if not ui_prefs.screen_reading():
+        return "I can't look at your screen because screen reading is off. Turn on “Allow screen reading” in Settings > AI and models."
+    if not llm.active():
+        return "I can't look at your screen because no AI service is connected. Add one in Settings > AI and models."
+    return "I can't look at your screen right now: your AI service failed several times in a row. Try again in two minutes."
+
+
 async def look(question: str) -> str:
     """Answer `question` from a screenshot taken now. Says so plainly when it could not look."""
     if not llm.for_screen():
-        return ("I can't look at your screen: screen reading is off or no model that reads pictures is connected "
-                "(VISION_CLOUD=1 in .env).")
+        return _cannot_look()
     return await _look(question)
 
 
@@ -80,7 +89,8 @@ async def _look(question: str) -> str:
             "Ignore the small Slipstream bar at the top. Plain words, at most 8 lines.",
             question, tier="vision", images=[Image(base64.b64encode(buf.getvalue()).decode())], max_tokens=1200)
     except Exception:  # noqa: BLE001
-        return "I captured your screen, but the AI service didn't answer, so I can't tell you what's on it. Try again."
+        return ("I captured your screen, but the AI service gave no answer about the picture. Try again. If it keeps happening, the "
+                "model you chose may not read pictures: choose another in Settings > AI and models.")
     where = f" (front window: {title[:60]})" if title else ""
     return f"{answer.strip() or 'The model returned nothing for this picture.'}\n\nLooked at one screen{where}."
 

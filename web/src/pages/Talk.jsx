@@ -7,6 +7,7 @@ import { activityBegin, activityEnd, useActivity } from "../activity.js";
 import { api, NATIVE } from "../api.js";
 import Chats from "../Chats.jsx";
 import Target from "../Target.jsx";
+import { micProblem } from "../mic.js";
 import { openWake, wake } from "../wake.js";
 import { trace } from "../trace.js";
 import { isSpeaking, speak, startConversation, startRecording, stopSpeaking, transcribe } from "../voice.js";
@@ -46,7 +47,8 @@ function ModeSwitch({ onMode }) {
     setS((p) => ({ ...p, busy: true }));
     setError("");
     try {
-      const r = await api("/api/v1/slipstream", { method: "PUT", body: JSON.stringify({ visible: !s.visible }) });
+      const { visible } = await api("/api/v1/slipstream");      // the bar's own X may have been pressed since the last look
+      const r = await api("/api/v1/slipstream", { method: "PUT", body: JSON.stringify({ visible: !visible }) });
       setS({ ...r, busy: false });
       onMode(r.visible);
     } catch (err) {
@@ -214,7 +216,7 @@ export default function Talk({ visible, go }) {
     return () => window.removeEventListener("slipstream:ask", ask);
   }, []);
 
-  // An open mic only waits for "Hey <nickname>" (checked on the computer that runs Slipstream). For a few seconds after the
+  // An open mic only waits for its name (checked on the computer that runs Slipstream). For a few seconds after the
   // phrase alone, or after you press the mic, the next sentence is the request; then the phrase is needed again.
   const openWindow = () => { awakeUntil.current = performance.now() + wake.window_s * 1000; };
   const waiting = () => {
@@ -274,7 +276,7 @@ export default function Talk({ visible, go }) {
 
   const toggleRef = useRef(null);
   const toggleMic = async () => {
-    if (slipstreamOwnsMic.current) { setStatus("Switch to Web app to use this microphone"); return; }
+    if (slipstreamOwnsMic.current) { setStatus("The Slipstream bar has the microphone. Choose Web app at the top to talk here."); return; }
     if (micOpening.current) return;              // the mic works while a request runs; speaking replaces it
     if (rec?.conversation && isSpeaking()) { stopSpeaking(); return; }     // tap while it talks: just stop talking, keep listening
     stopSpeaking();                              // pressing the mic while it talks interrupts it
@@ -308,8 +310,9 @@ export default function Talk({ visible, go }) {
           setMood("listening");
           setStatus("Listening…");
           return;
-        } catch {
-          if (!NATIVE) { setStatus("Microphone blocked"); return; }
+        } catch (e) {
+          trace("mic.error", { name: e.name, message: e.message });
+          if (!NATIVE) { setStatus(micProblem(e)); return; }
           // the phone app: if the web mic is unavailable, fall back to the app's own tap-to-talk microphone below
         }
       }
@@ -339,8 +342,8 @@ export default function Talk({ visible, go }) {
         setRec(() => stop);
         setMood("listening");
         setStatus("Listening…");
-      } catch {
-        setStatus("Microphone blocked");
+      } catch (e) {
+        setStatus(micProblem(e));
       }
     } finally {
       micOpening.current = false;
@@ -407,7 +410,7 @@ export default function Talk({ visible, go }) {
        </div>
       </div>
       <div className="dock">
-      {!rec && shown.length > 0 && (
+      {!rec && (shown.length > 0 || status !== "Ready") && (
         <div className="assist" role="status">
           <Mascot state={MASCOT[mood]} size={28} /><span>{status}</span>
           {working && <button type="button" onClick={() => { stopSpeaking(); api("/api/v1/stop", { method: "POST" }).catch((e) => setStatus("Couldn't stop: " + e.message)); }}>■ Stop</button>}
@@ -426,7 +429,7 @@ export default function Talk({ visible, go }) {
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask Slipstream anything…" aria-label="Message" />
         <button type="submit" className="go" aria-label="Send" disabled={!text.trim()}>→</button>
         <button type="button" className="mic" onClick={toggleMic} aria-label="Microphone"
-          aria-pressed={Boolean(rec)} disabled={slipstreamMode}>
+          aria-pressed={Boolean(rec)}>
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <rect x="9" y="3" width="6" height="12" rx="3" />

@@ -1,5 +1,6 @@
 """Visibility and launch state for the local Windows floating bar."""
 
+import logging
 import os
 import subprocess
 import time
@@ -8,6 +9,7 @@ from urllib.parse import urlsplit
 from . import db
 from .config import REPO_DIR
 
+log = logging.getLogger("slipstream.desktop")
 DESKTOP = REPO_DIR / "desktop"
 SCRIPT = DESKTOP / "the_slipstream.py"
 PYTHON = DESKTOP / ".venv" / "Scripts" / "python.exe"
@@ -25,7 +27,10 @@ def available() -> bool:
 
 def visible() -> bool:
     setting = db.get("app_settings", "key", "slipstream_visible")
-    return setting is None or setting["value"] == "1"
+    if setting is None:                       # never chosen: it comes with the app, but not on top of first-run setup
+        from . import desktop_app
+        return not _shell() or desktop_app.onboarded()
+    return setting["value"] == "1"
 
 
 def style() -> str:
@@ -41,10 +46,13 @@ def set_style(value: str) -> str:
     return value
 
 
+FLAGS = {"cursor_everywhere": False, "companion": False,        # on/off desktop settings, until the user chooses
+         "keep_island": True}                                   # the bar stays when the main window is closed
+
+
 def flag(name: str) -> bool:
-    """An on/off desktop setting, off until the user switches it on: cursor_everywhere, companion."""
     setting = db.get("app_settings", "key", f"slipstream_{name}")
-    return bool(setting) and setting["value"] == "1"
+    return setting["value"] == "1" if setting else FLAGS[name]
 
 
 def set_flag(name: str, value: bool) -> None:
@@ -52,7 +60,7 @@ def set_flag(name: str, value: bool) -> None:
 
 
 def desktop_settings() -> dict:
-    return {"cursor_everywhere": flag("cursor_everywhere"), "companion": flag("companion")}
+    return {name: flag(name) for name in FLAGS}
 
 
 def queue_command(command: dict) -> None:
@@ -80,26 +88,38 @@ def relay_ready() -> bool:
 
 
 def open_url(url: str) -> bool:
-    """Open a link on the user's PC. On this PC's own backend that is the local browser; on a hosted server the link goes to
-    Slipstream bar, which picks it up on its next heartbeat (within a second) and opens it on the PC."""
+    return not open_problem(url)
+
+
+def open_problem(url: str) -> str:
+    """Open a link on the user's PC: "" when it was opened, else why not, in plain words. On this PC's own backend that is the
+    default browser; on a hosted server the link goes to Slipstream bar, which picks it up on its next heartbeat (within a
+    second) and opens it on the PC."""
     import sys
     link = urlsplit(url)                          # the model supplies these: Windows would run a file path as a program
     if link.scheme not in ("http", "https") or not link.hostname:
-        return False
+        return "That is not a web address."
     if sys.platform == "win32":                   # already open on this PC: bring that window up instead of opening it again
         try:
             from . import windows_layout
             h = windows_layout.existing_window(url)
             if h:
                 windows_layout.bring_front(h)
-                return True
+                return ""
         except Exception:
             pass
     if relay_ready():
         queue_command({"cmd": "open_url", "url": url})
-        return True
-    import webbrowser
-    return webbrowser.open(url)
+        return ""
+    from . import default_browser, windows_layout
+    before = windows_layout.browser_titles()
+    try:
+        default_browser.open_url(url)
+    except default_browser.BrowserError as exc:
+        log.warning("could not open a link: %s", exc)
+        return str(exc)
+    windows_layout.show_browser(before)
+    return ""
 
 
 def take_commands() -> list[dict]:

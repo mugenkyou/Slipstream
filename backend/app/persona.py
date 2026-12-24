@@ -27,7 +27,7 @@ ASK_POLICY = (
 
 REPLY_STYLE = {"short": "Keep replies as short as possible: the answer or outcome only, unless they ask for more.",
                "detailed": "Give fuller replies: the answer first, then the reasons and useful details."}
-LANGUAGE = {"en": "English", "hi": "Hindi", "te": "Telugu"}
+LANGUAGE = {"hi": "Hindi", "te": "Telugu"}
 
 
 def personal() -> str:
@@ -38,7 +38,7 @@ def personal() -> str:
         out.append(f"The user calls you {prefs['nickname']}: that is your name.")
     if prefs["reply_style"] in REPLY_STYLE:
         out.append(REPLY_STYLE[prefs["reply_style"]])
-    if prefs["language"] in LANGUAGE:
+    if prefs["language"] in ("hi", "te"):           # English is a rule, not a preference: lang.prompt()
         out.append(f"The user's preferred language is {LANGUAGE[prefs['language']]}: use it only when their message does not show which language to use.")
     return "\n" + " ".join(out) if out else ""
 

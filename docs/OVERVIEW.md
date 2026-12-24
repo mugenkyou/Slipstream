@@ -47,7 +47,7 @@ your devices and your server. Anything risky waits for your tap.
 
 | | |
 |---|---|
-| **Voice, in your language** | Sarvam speech-to-text and text-to-speech. A language lock keeps Telugu from drifting into another language. Say "Hey Pilot" (you can change the name) so it only acts on speech meant for it. |
+| **Voice, in your language** | Sarvam speech-to-text and text-to-speech. A language lock keeps Telugu from drifting into another language. Say "Pilot" or "Slipstream" (you can change the name) so it only acts on speech meant for it. |
 | **Notification bar** | On the PC, "Slipstream bar" is a small always-on-top bar. On the phone, a floating head stays over every app: **hold it 3 seconds** and it buzzes, glows purple, says hello and listens; **tap** to mute or unmute. |
 | **Live steps** | Every step the agent takes shows up with the site's own logo, so you can see what it is doing. |
 | **Memory** | Facts you tell it, your calendar and conversation summaries. It updates by itself after you stop talking, on demand, or every night. Ask it in the You page or by voice. |

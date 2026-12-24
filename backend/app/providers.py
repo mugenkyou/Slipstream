@@ -76,7 +76,7 @@ def capabilities() -> list[dict]:
          "note": "Browser use runs on your own PC (or your own cloud browser): pages are opened where you are already signed in.",
          "current": settings.browser_mode,
          "options": [
-             _opt("local", "Browser on your PC (Chromium)", "self-hosted", settings.browser_mode == "local", "in use and tested", "BROWSER_MODE=local"),
+             _opt("local", "Browser on your PC (your default browser)", "self-hosted", settings.browser_mode == "local", "in use and tested", "BROWSER_MODE=local"),
              _opt("agentcore", "Managed cloud browser (AWS AgentCore)", "api", settings.browser_mode == "agentcore", "available if configured", "BROWSER_MODE=agentcore"),
          ]},
         {"id": "access_phone", "name": "Phone control (accessibility)", "where": "mobile", "current": "Android accessibility service",

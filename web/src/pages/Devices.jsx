@@ -22,7 +22,8 @@ export function Bar() {
       {!s?.available ? <p className="muted">{s ? "The bar is only available on the Windows computer that runs Slipstream, with the desktop app installed." : "Checking…"}</p> : <>
         <div className="health"><i className={s.running ? "up" : ""} /><span>Slipstream bar</span><small>{s.running ? "running" : "not running"}</small></div>
         <Choice name="Desktop look" value={s.style || "bar"} onPick={(style) => save({ style })} options={[["bar", "Bar"], ["round", "Round"]]} />
-        {[["cursor_everywhere", "Slipstream pointer while Slipstream is working", "At rest you keep your own Windows pointer."],
+        {[["keep_island", "Keep Slipstream Island running", "Keep the Slipstream Island available when the main Slipstream window is closed."],
+          ["cursor_everywhere", "Slipstream pointer while Slipstream is working", "At rest you keep your own Windows pointer."],
           ["companion", "Floating companion", "The mascot follows your mouse."]].map(([key, name, hint]) => (
           <label className="switch" key={key}><input type="checkbox" checked={Boolean(s[key])} onChange={(e) => save({ [key]: e.target.checked })} /><span>{name}<small>{hint}</small></span></label>
         ))}

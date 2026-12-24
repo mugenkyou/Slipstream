@@ -272,7 +272,8 @@ function showUsed(rows) {                                // the services behind 
   box.hidden = !seen.size;
 }
 function rest() {                                        // the resting message says what the microphone is really waiting for
-  if (!micOn) return status("Mic muted", "idle");
+  returning = false;
+  if (!micOn) return status(micLost || "Mic muted", "idle");
   status(handsFree && !HEAD && performance.now() > awakeUntil ? `Say “${wake.phrase}”` : "Listening", "listening");
 }
 function status(text, mood) {
@@ -293,6 +294,7 @@ function status(text, mood) {
   }
   headReport();
   brandReport();
+  voiceReport();
 }
 // The one place the bar's moods become the brand's seven states; the desktop app moves tray, avatar and cursor together.
 function brandState() {
@@ -327,7 +329,20 @@ function headReport() {                                  // tell the floating he
   const s = !micOn && !playback && !busy ? "muted" : playback ? "speaking" : busy ? "thinking" : "listening";
   if (s !== headReport.last) { headReport.last = s; try { SlipstreamBubble.state(s); } catch { /* old app */ } }
 }
-setInterval(() => { headReport(); brandReport(); }, 400);
+setInterval(() => { headReport(); brandReport(); voiceReport(); }, 400);
+// disabled -> listening (waits for the phrase) -> activated (the next sentence is the request) -> processing -> returning -> listening
+let returning = false;
+function voiceReport() {
+  let state;
+  try {
+    state = !micOn || !stream ? "disabled" : busy || playback ? "processing" : performance.now() <= awakeUntil ? "activated"
+      : returning ? "returning" : handsFree ? "listening" : "activated";
+  } catch { return; }                                      // still loading
+  if (state === voiceReport.last) return;
+  voiceReport.last = document.body.dataset.voice = state;
+  returning = state === "processing" || state === "returning";
+  tr("voice.state", { state });
+}
 
 
 let down = null, dragPending = false, dragX = 0, dragY = 0;
@@ -673,7 +688,7 @@ const FRAME_MS = 30;
 let lastVoice = Date.now();
 setInterval(() => {                                      // an open mic never stays open on its own: off after a quiet minute and a half
   if (micOn && !busy && !playback && !capture && !asking && $("#status").textContent === "Listening") rest();      // the window just closed
-  if (micOn && !handsFree && !HEAD && !hold && !busy && !playback && !capture && performance.now() > awakeUntil) {
+  if (micOn && stream && !opening && !handsFree && !HEAD && !hold && !busy && !playback && !capture && performance.now() > awakeUntil) {
     muteSlipstream(); status("Tap the mic to talk", "idle"); return;       // nothing here can listen for the wake phrase
   }
   if (micOn && !(handsFree && ISLAND) && !busy && !playback && !capture && Date.now() - lastVoice > (HEAD ? 45000 : 90000)) {
@@ -712,7 +727,7 @@ function micButton() {
   const label = micOn ? "Mute microphone" : "Unmute microphone";
   $("#mic").setAttribute("aria-pressed", String(micOn));
   $("#mic").setAttribute("aria-label", label);
-  $("#mic").title = label + " (Ctrl+Space)";
+  $("#mic").title = micOn && handsFree ? label : label + " (Ctrl+Space)";
   $("#muteSlash").style.display = micOn ? "none" : "";
 }
 function muteSlipstream() {
@@ -727,6 +742,7 @@ function muteSlipstream() {
   onset = 0;
   noiseFloor = 0.003;
   stream?.getTracks().forEach((track) => track.stop());
+  letGo?.();
   input?.disconnect();
   sampler?.disconnect();
   if (sampler) sampler.port.onmessage = null;
@@ -739,13 +755,75 @@ async function toggleCall(byHand) {
   if (paused) return;
   lastVoice = Date.now();
   if (micOn && interrupt()) return;                      // Ctrl+Space while it talks: stop talking, keep listening
+  setMuted(micOn);
   if (micOn) { muteSlipstream(); return; }
+  return openMic(byHand === true);
+}
+// Ctrl+Space. While the microphone waits for the wake phrase it means "I am talking to you now", not "mute".
+window.talkKey = () => {
+  if (!(ISLAND && micOn && handsFree)) return toggleCall(true);
+  if (interrupt()) return;
+  if (performance.now() <= awakeUntil) awakeUntil = 0; else openWindow();
+  if (!busy) rest();
+};
+
+// ---- hands-free: arm() is the only thing that opens the microphone by itself. In the desktop app, while the wake phrase is on
+// in Settings and the user has not muted it here. It runs when something changed (start, a setting, a device, an error that may
+// have passed), and always asks what is wanted now, so it can never undo a mute.
+let userMuted = sessionStorage.getItem("slipstream.muted") === "1";      // survives the reload after a service restart, not a restart of the app
+let micLost = "", micWanted = "", retries = 0, armTimer = null, arming = false, armAgain = false, opening = false, letGo = null;
+function setMuted(on) { userMuted = on; try { sessionStorage.setItem("slipstream.muted", on ? "1" : ""); } catch { /* private window */ } }
+async function arm() {
+  clearTimeout(armTimer);
+  if (!ISLAND || !native()?.come_forward) return;        // a browser tab or the phone: the microphone is only ever opened by hand
+  if (arming) { armAgain = true; return; }
+  arming = true;
+  try {
+    await loadWake(!!micLost);
+    tr("mic.arm", { auto: !!wake.auto, muted: userMuted, on: micOn });
+    if (wake.auto && !userMuted && !micOn) await openMic(false);
+    else if (/^Say “/.test($("#status").textContent)) rest();      // the name may have changed: show the new one
+  } finally { arming = false; }
+  if (armAgain) { armAgain = false; void arm(); }
+}
+function micFailed(error) {                              // say why, and try again by itself: the device or the permission may come back
+  const [short, long] = {
+    NotAllowedError: ["The microphone is blocked", "Allow it in Windows Settings > Privacy & security > Microphone, including “Let desktop apps access your microphone”."],
+    NotFoundError: ["No microphone is connected", "Connect one: Slipstream starts listening by itself."],
+    NotReadableError: ["Another app is using the mic", "Close the app that uses it: Slipstream tries again by itself."],
+    Unavailable: [error.message, "See Settings > Voice and audio."] }[error.name] || ["Microphone unavailable", error.message];
+  micLost = short;
+  status(short, "idle");
+  $("#status").title = long;
+  if (wake.auto && !userMuted) armTimer = setTimeout(arm, Math.min(60000, 3000 * 2 ** retries++));
+}
+navigator.mediaDevices?.addEventListener("devicechange", async () => {
+  if (!micOn) { if (micLost) { retries = 0; void arm(); } return; }
+  const now = stream?.getAudioTracks()[0]?.label;        // the chosen microphone is back: use it again
+  if (!wake.auto || !micWanted || !now || now === micWanted || busy || capture) return;
+  if ((await navigator.mediaDevices.enumerateDevices()).some((d) => d.kind === "audioinput" && d.label === micWanted)) { muteSlipstream(); void arm(); }
+});
+// One page of this app records at a time. The Slipstream window takes the microphone over while it uses it (web/src/mic.js),
+// and this waits for its turn; a page that closes gives it up by itself.
+function holdMic(byHand) {
+  return new Promise((resolve) => {
+    if (!navigator.locks || !ISLAND) return resolve(true);
+    navigator.locks.request("slipstream-mic", byHand ? { ifAvailable: true } : {}, (lock) => {
+      if (!lock) return resolve(false);
+      return new Promise((done) => { letGo = () => { letGo = null; done(); }; resolve(true); });
+    }).catch(() => { letGo = null; if (micOn) muteSlipstream(); void arm(); });      // taken over
+  });
+}
+
+async function openMic(byHand) {
   const epoch = ++micEpoch;
-  micOn = true;
-  tr("mic.on", { epoch });
+  micOn = opening = true;
+  tr("mic.on", { epoch, by: byHand ? "user" : "app" });
   micButton();
   if (!busy) status("Opening microphone…", "listening");
   try {
+    if (!(await holdMic(byHand))) throw Object.assign(new Error("in use by the Slipstream window"), { name: "NotReadableError" });
+    if (!micOn || epoch !== micEpoch) { if (!micOn) letGo?.(); return; }
     const ctx = audio();
     await ctx.resume();
     workletReady ||= loadSampler(ctx).catch((error) => { workletReady = null; throw error; });
@@ -754,22 +832,30 @@ async function toggleCall(byHand) {
     const granted = await chosenMic({ echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 });
     if (!micOn || epoch !== micEpoch) { granted.getTracks().forEach((track) => track.stop()); return; }
     stream = granted;
+    const [mic] = stream.getAudioTracks();
+    mic.onended = () => { if (stream !== granted) return; tr("mic.lost", { label: mic.label }); muteSlipstream(); micFailed({ name: "NotFoundError" }); };
+    mic.onmute = () => { if (stream === granted) status("Your mic is muted in Windows", "idle"); };
+    mic.onunmute = () => { if (stream === granted && !busy) rest(); };
     input = ctx.createMediaStreamSource(stream);
     sampler = new AudioWorkletNode(ctx, "slipstream-sampler");
     sampler.port.onmessage = ({ data }) => listen(data);
     // The worklet leaves its output silent. Connecting it keeps the audio graph running.
     input.connect(sampler).connect(ctx.destination);
     tr("mic.ready", { sampleRate: ctx.sampleRate });
+    micLost = ""; retries = 0; $("#status").title = "";
+    if (byHand || IN_BUBBLE) openWindow();                   // you pressed the mic: the first sentence needs no wake phrase
     await loadWake();
     if (!micOn || epoch !== micEpoch) return;
-    if (byHand === true || IN_BUBBLE) openWindow();          // you pressed the mic: the first sentence needs no wake phrase
-    if (!busy) rest();
+    if (byHand || IN_BUBBLE) openWindow();
+    micButton();
+    if (mic.muted) mic.onmute(); else if (!busy) rest();
+    void loadWake(true);                                     // the engine starts in the background: the first sentence waits less
   } catch (error) {
     tr("mic.error", { name: error.name, message: error.message });
     if (epoch !== micEpoch) return;
     muteSlipstream();
-    status(error.name === "NotAllowedError" ? "Microphone permission is needed" : "Microphone unavailable", "idle");
-  }
+    micFailed(error);
+  } finally { if (epoch === micEpoch) opening = false; }
 }
 window.toggleCall = toggleCall;
 window.headTap = () => { if (micOn) { playback?.stop(); muteSlipstream(); } else toggleCall(true); };   // tap the floating head: mute / unmute
@@ -913,7 +999,7 @@ $("#keyboardForm").onsubmit = (event) => {
   runTurn(text, false);
 };
 
-// ---- the wake phrase. IDLE: an open mic only waits for "Hey <nickname>", which is recognized on this computer
+// ---- the wake phrase. IDLE: an open mic only waits for its name, which is recognized on this computer
 // (backend/app/wake.py, wake_ear.py). ACTIVE: for a few seconds after the phrase alone, or after you press the mic, the next
 // sentence is the request. Then it is IDLE again: a sentence nobody addressed to Slipstream is dropped and never saved.
 // The microphone picked in Settings > Voice and audio, by name; the Windows default when it is not plugged in.
@@ -921,6 +1007,7 @@ async function chosenMic(audio) {
   const granted = await navigator.mediaDevices.getUserMedia({ audio });
   try {
     const { mic_label: wanted } = await (await api("/api/v1/ui", {}, 4000)).json();
+    micWanted = wanted;
     if (!wanted || granted.getAudioTracks()[0].label === wanted) return granted;
     const device = (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === "audioinput" && d.label === wanted);
     if (!device) return granted;
@@ -930,11 +1017,11 @@ async function chosenMic(audio) {
   } catch { return granted; }
 }
 
-let wake = { phrase: "Hey Pilot", window_s: 8 }, handsFree = false, awakeUntil = 0, saidYes = false;
+let wake = { phrase: "Pilot", window_s: 8 }, handsFree = false, awakeUntil = 0, saidYes = false;
 let mediaPlaying = false, mediaSince = 0;                // Slipstream just started a video or song
-async function loadWake() {
-  try { wake = await (await api("/api/v1/voice/wake?warm=true", {}, 8000)).json(); handsFree = !!wake.hands_free; }
-  catch { handsFree = false; }
+async function loadWake(warm) {                          // warm: start the engine too, which can take a minute the first time
+  try { wake = await (await api("/api/v1/voice/wake" + (warm ? "?warm=true" : ""), {}, warm ? 180000 : 8000)).json(); handsFree = !!wake.hands_free; }
+  catch { /* no answer says nothing about the engine: keep what we knew */ }
 }
 function openWindow() { awakeUntil = performance.now() + wake.window_s * 1000; }
 const isMeant = (clip) => HEAD || !!clip.held || clip.at <= awakeUntil;      // judged by when you started talking
@@ -944,15 +1031,16 @@ async function heardClip(blob, meant) {
   let heard;
   try { heard = await sendClip(blob, "idle", 40000); }
   catch (error) { tr("wake.error", { name: error.name, message: error.message }); status("Couldn't check for “" + wake.phrase + "”", "idle"); return; }
-  if (heard.wake === "unavailable") { handsFree = false; muteSlipstream(); status("Tap the mic to talk · " + heard.message, "idle"); return; }
+  if (heard.wake === "unavailable") { handsFree = false; muteSlipstream(); micFailed({ name: "Unavailable", message: "Tap the mic to talk · " + heard.message }); return; }
   if (heard.wake === "ignored") { tr("wake.ignored", {}); return; }          // room talk: nothing on screen changes
   if (heard.wake === "stop") return stopByVoice(heard);
+  if (paused) { paused = false; await native()?.come_forward?.(); }          // called while hidden: come back to answer
   if (heard.wake === "unsure") return sayAgain(heard);
   tr("wake.accepted", { kind: heard.wake });
   if (heard.wake === "listen") return sayYes();
   return runTurn(heard, true);
 }
-async function stopByVoice(heard) {                      // "Hey Pilot, stop", or a bare "stop" while there is something to stop
+async function stopByVoice(heard) {                      // "Pilot, stop", or a bare "stop" while there is something to stop
   if (!heard.addressed && !busy && !playback && !asking) return;              // room talk
   tr("wake.stop", {});
   awakeUntil = 0; saidYes = false;
@@ -1043,7 +1131,7 @@ async function runTurn(input, spoken) {
       if (heard.wake === "stop" && !mediaPlaying) { await stopByVoice(heard); return; }
       if (saidYes && /^\W*yes\W*$/i.test(text || "")) { status("Listening", "listening"); return; }      // our own "Yes?" came back through the microphone
       saidYes = false;
-      if (!text) { tr("stt.empty", {}); status("Didn't catch that", "idle"); return; }
+      if (!text) { tr("stt.empty", {}); status(heard.message ? "English only, please" : "Didn't catch that", "idle"); return; }
       // While a video it started plays, the video's own speech reaches the mic: in the open window only actions count then.
       if (mediaPlaying && Date.now() - mediaSince > 600000) mediaPlaying = false;    // a video paused by hand: stop guarding after 10 min
       if (mediaPlaying && input instanceof Blob && !HEAD && !looksLikeAction(text)) { status("Listening", "listening"); return; }
@@ -1240,11 +1328,11 @@ window.pauseSlipstream = () => {
   paused = true;
   showAnswer("");
   setOpen(false);
-  muteSlipstream();
+  if (!(micOn && handsFree && wake.auto)) muteSlipstream();      // hidden is not muted: it still answers to the wake phrase
   playback?.stop();
   setKeyboard(false);
 };
-window.resumeSlipstream = () => { paused = false; sizeBar(); void loadPending(); };
+window.resumeSlipstream = () => { paused = false; sizeBar(); void loadPending(); void arm(); };
 $("#stopAll").onclick = async (event) => {
   event.stopPropagation();
   interrupt();                                              // silence the voice first, then stop the work
@@ -1285,6 +1373,7 @@ function connect() {
   ws.onmessage = (message) => {
     const event = JSON.parse(message.data);
     if (event.type === "perception.changed") { setLooking(event.data); return; }
+    if (event.type === "voice.changed") void arm();                      // a voice setting, a new engine, or setup was finished
     if (event.type === "slipstream.visibility" && !event.data?.visible) window.pauseSlipstream();
     if (paused) return;
     if (event.type === "mcp.call" && !feed.on && !feed.tail) {          // work started from the phone or the web app: show its steps here too
@@ -1313,6 +1402,8 @@ function connect() {
   ws.onclose = () => { setLooking(null); connect.lost = true; setTimeout(connect, 2500); };
 }
 connect();
+addEventListener("pywebviewready", () => void arm());
+void arm();
 </script>
 </body>
 </html>

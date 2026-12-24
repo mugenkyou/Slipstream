@@ -41,6 +41,7 @@ class Backend:
         self.http = httpx.Client(base_url=os.getenv("SLIPSTREAM_URL", "http://127.0.0.1:8080"), timeout=150,
                                  headers={"X-Equal-Token": token} if token else {})
         self.nickname, self.engine, self.fallback, self._warned = core.wake.DEFAULT, stt.MOONSHINE, True, False
+        self.called: dict = {}                               # greeting, and whether "Slipstream" works too
         self.listens = True                                  # the wake phrase can be switched off in Settings
         self._refresh()
         threading.Thread(target=self._follow_nickname, daemon=True).start()
@@ -51,6 +52,7 @@ class Backend:
             r.raise_for_status()
             name = core.wake.valid_nickname(r.json().get("nickname"))
             engine = r.json().get("engine")
+            self.called = {k: r.json()[k] for k in ("greeting", "slipstream", "also") if k in r.json()}
             self.fallback, self.listens = r.json().get("fallback", True), r.json().get("hands_free", True)
         except Exception as e:  # noqa: BLE001 - Slipstream may still be starting: keep the last good name and say so
             if not self._warned:
@@ -113,15 +115,15 @@ class Conversation:
         addressed: the user pressed a key to say this, so it needs no wake phrase.
         unsure: why the words cannot be trusted; then nothing runs and you are asked to say it again."""
         started = time.monotonic() if started is None else started
-        name = getattr(self.backend, "nickname", core.wake.DEFAULT)
+        name, called = getattr(self.backend, "nickname", core.wake.DEFAULT), getattr(self.backend, "called", {})
         follow_up = addressed or self._listening_at(started)
         ours = self.speaker.busy() or started < getattr(self.speaker, "ended", 0.0) + 0.3      # our own voice may be in it
         if follow_up and not addressed and ours and core.is_echo(text, self.speaker.saying):
             return "ignore"                              # the end of our own "Yes?": keep waiting for the command
         if follow_up or not ours:
-            what, command = core.decide(text, follow_up, name)
+            what, command = core.decide(text, follow_up, name, **called)
         else:
-            what, command = core.while_speaking(text, self.speaker.saying, name)
+            what, command = core.while_speaking(text, self.speaker.saying, name, **called)
         if what == "ignore":
             return what
         self._state = State.WAKE_DETECTED

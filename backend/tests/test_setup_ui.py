@@ -52,6 +52,14 @@ def setup(server, browser):
             state.update(route.request.post_data_json)
         route.fulfill(json=state)
     pg.route("**/api/v1/desktop", desktop)
+    pg.voice, pg.installs = {"v": engines(engine("Moonshine"), engine("Whisper"))}, []
+
+    def install(route):                                                    # a test never downloads a model
+        pg.installs.append(route.request.url.split("/engines/")[1])
+        pg.voice["v"] = engines(engine("Moonshine"), engine("Whisper"), job={"engine": "whisper", "action": "install", "running": True, "text": "Downloading"})
+        route.fulfill(status=202, json=pg.voice["v"])
+    pg.route("**/api/v1/speech/engines", lambda route: route.fulfill(json=pg.voice["v"]))
+    pg.route("**/api/v1/speech/engines/**", install)
     pg.state = state
     pg.goto(url(server))
     pg.get_by_role("heading", name="Welcome to Slipstream").wait_for()
@@ -76,12 +84,27 @@ def test_setup_from_start_to_finish_saves_the_profile_and_is_not_shown_again(ser
     assert pg.get_by_label("Keep approval on").is_checked()
     shot(pg, "2b-approval")
     forward(pg, "Talk to Slipstream")
-    pg.get_by_role("article", name="Moonshine").wait_for()
+    assert pg.get_by_label("Download the voice model").is_checked() and pg.get_by_text("add a Sarvam key").count()
+    pg.get_by_text("Say “Pilot” or “Hey Pilot”, or “Slipstream”").wait_for()
     shot(pg, "3-voice")
+    assert pg.installs == []                                               # asked first
+    pg.get_by_label("Assistant nickname").fill("Jarvis")                   # typed, and Save not pressed
+    pg.get_by_label("Also answer to").uncheck()                            # and this must not throw it away
+    pg.get_by_text("Saved. It works").wait_for()
+    pg.get_by_label("Greeting").fill("Hello")
     forward(pg, "Connect the thinking part")
+    assert got(server, "/api/v1/ui")["nickname"] == "Jarvis" and got(server, "/api/v1/ui")["greeting"] == "Hello"
+    server.call("PUT", "/api/v1/ui", {"nickname": "Pilot", "greeting": "Hey", "wake_slipstream": True})
+    assert pg.installs == ["whisper/install"] and got(server, "/api/v1/ui")["stt_engine"] == "whisper"
     shot(pg, "4-ai")
     forward(pg, "Permissions")
     pg.get_by_text("Controlling apps").wait_for()
+    look = pg.get_by_label("Allow screen reading")
+    assert not look.is_checked()                                           # pictures leave only after a yes
+    look.check()
+    pg.wait_for_timeout(300)
+    assert got(server, "/api/v1/ui")["screen_reading"] == "on"
+    server.call("PUT", "/api/v1/ui", {"screen_reading": ""})
     shot(pg, "5-permissions")
     forward(pg, "Slipstream is ready")
     pg.get_by_text("Slipstream calls you Ada.").wait_for()
@@ -97,6 +120,24 @@ def test_setup_from_start_to_finish_saves_the_profile_and_is_not_shown_again(ser
     pg.get_by_label("Message").wait_for()
     pg.wait_for_timeout(800)
     assert not pg.get_by_role("dialog").count()
+
+
+def test_setup_keeps_the_speech_service_when_that_was_chosen(server, setup):
+    server.call("PUT", "/api/v1/ui", {"stt_engine": "cloud"})
+    setup.voice["v"]["selected"] = "cloud"
+    for heading in ("Nice to meet you", "Should Slipstream ask before it sends?", "Talk to Slipstream", "Connect the thinking part"):
+        forward(setup, heading)
+    chosen = got(server, "/api/v1/ui")["stt_engine"]
+    server.call("PUT", "/api/v1/ui", {"stt_engine": "whisper"})
+    assert setup.installs == ["whisper/install"] and chosen == "cloud"
+
+
+def test_setup_downloads_nothing_when_the_voice_model_is_unticked(setup):
+    for heading in ("Nice to meet you", "Should Slipstream ask before it sends?", "Talk to Slipstream"):
+        forward(setup, heading)
+    setup.get_by_label("Download the voice model").uncheck()
+    forward(setup, "Connect the thinking part")
+    assert setup.installs == []
 
 
 @pytest.fixture
@@ -232,11 +273,27 @@ def test_settings_picked_here_are_still_there_after_a_reload(server, page):
     page.get_by_label("Listen for the wake phrase").uncheck()
     page.wait_for_timeout(400)
     page.reload()
-    page.wait_for_function("document.querySelector('.settings input[type=checkbox]')?.checked === false")
+    page.wait_for_function("[...document.querySelectorAll('.settings label')].find(l => l.innerText.startsWith('Listen for'))?.querySelector('input').checked === false")
     page.get_by_role("button", name="Back to Assistant").click()
     page.get_by_role("button", name=re.compile("Response style.*Short")).wait_for()
     assert got(server, "/api/v1/voice/wake")["hands_free"] is False
     server.call("PUT", "/api/v1/ui", {"reply_style": "balanced", "wake_enabled": True})
+
+
+def test_a_name_that_is_heard_differently_can_be_taught(server, page):
+    page.add_init_script("navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), d = c.createMediaStreamDestination(); return d.stream; }")
+    page.route("**/api/v1/voice/transcribe", lambda r: r.fulfill(json={"text": "Hey Hebrew.", "known": False, "spelling": "hebrew"}))
+    page.evaluate("location.hash = 'settings/assistant/wake'")
+    page.reload()
+    page.get_by_role("button", name="Test my name").click()
+    page.get_by_role("button", name="Done speaking").click()
+    page.get_by_role("button", name="Answer to “hebrew” too").click()
+    page.get_by_text("Slipstream answers to that").wait_for()
+    shot(page, "wake-taught")
+    assert got(server, "/api/v1/ui")["wake_heard"] == "hebrew"
+    page.get_by_role("button", name="Forget").click()
+    page.get_by_text("Taught by you").wait_for(state="detached")
+    assert got(server, "/api/v1/ui")["wake_heard"] == ""
 
 
 def test_privacy_shows_what_was_decided_and_a_blocked_microphone(server, page):
@@ -376,7 +433,7 @@ def head(page):
 def test_every_setting_opens_alone_and_leads_back(server, page):
     page.get_by_role("button", name="Settings", exact=True).first.click()
     page.locator(".settings .setrow").first.wait_for()
-    assert not page.locator(".settings").locator("input, select, [role=radio]").count()        # a list, no controls
+    assert not page.locator(".settings").locator("input:not([type=search]), select, [role=radio]").count()        # a list, no controls
     shot(page, "settings-list")
     seen = 0
     for name in page.locator(".setrow strong").all_inner_texts():

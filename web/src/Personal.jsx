@@ -3,7 +3,7 @@ import { NATIVE, api } from "./api.js";
 import { savePrefs, usePrefs } from "./theme.js";
 import { Status, useApi } from "./ui.jsx";
 
-export const LANGUAGES = [["auto", "Follow my message"], ["en", "English"], ["hi", "Hindi"], ["te", "Telugu"]];
+export const LANGUAGES = [["auto", "Follow my message"], ["en", "English only"], ["hi", "Hindi"], ["te", "Telugu"]];
 const GENDERS = [["", "Not set"], ["female", "Female"], ["male", "Male"], ["nonbinary", "Non-binary"], ["undisclosed", "Prefer not to say"]];
 export const STYLES = [["short", "Short"], ["balanced", "Balanced"], ["detailed", "Detailed"]];
 
@@ -23,7 +23,7 @@ export function Pick({ id, name, options, hint, disabled }) {
   );
 }
 
-export const LanguagePick = () => <Pick id="language" name="Preferred language" options={LANGUAGES} hint="Slipstream answers in the language you write or speak. This is used when a message does not show one." />;
+export const LanguagePick = () => <Pick id="language" name="Preferred language" options={LANGUAGES} hint="English only: what you say is always taken as English and never translated, and answers are in English. Otherwise Slipstream answers in the language you use, and your choice is for when a message does not show one." />;
 export const GenderPick = () => <Pick id="gender" name="Gender (optional)" options={GENDERS} hint="Only kept in your profile. Slipstream never uses it to guess anything about you." />;
 
 const APPROVAL = [[true, "Keep approval on (recommended)", "Slipstream shows you each email and chat message and waits for your Yes. No answer means it is not sent."],
@@ -45,13 +45,29 @@ const TONE = { allowed: ["on", "Allowed"], blocked: ["bad", "Blocked in Windows"
   starting: ["", "Starting"], waiting: ["", "Waiting for a phone"] };
 
 // What Windows and Slipstream really allow, read again every few seconds so a change made in Windows shows up here.
+// Pictures of the screen leave this computer only while this is on. Shown on the computer itself.
+export function ScreenReading() {
+  const { data } = useApi("/api/v1/desktop/permissions");
+  const [prefs, save, loaded] = usePrefs();
+  const [error, setError] = useState("");
+  const now = data?.permissions.find((p) => p.id === "screen");
+  if (!now) return null;
+  return (<>
+    <label className="switch"><input type="checkbox" checked={prefs.screen_reading ? prefs.screen_reading === "on" : now.state === "on"} disabled={!loaded}
+      onChange={(e) => save({ screen_reading: e.target.checked ? "on" : "off" }).then(() => setError(""), (x) => setError(x.message))} />
+      <span>Allow screen reading<small>When a request needs it, Slipstream sends a picture of your screen to the AI service you connected, with everything visible on it. A blue light shows while it looks. It needs an AI service whose model reads pictures, such as Google Gemini.</small></span></label>
+    {error && <p className="err" role="alert">Couldn’t save: {error}</p>}
+  </>);
+}
+
 export function Permissions({ extra = {} }) {
   const { data, error } = useApi("/api/v1/desktop/permissions", { every: 3000 });
   const [problem, setProblem] = useState("");
   if (!data) return <p className="muted">{error ? "These are shown on the computer that runs Slipstream." : "Checking…"}</p>;
   return (
     <div className="permlist">
-      {data.permissions.map((p) => (
+      <ScreenReading />
+      {data.permissions.filter((p) => p.id !== "screen").map((p) => (
         <div className="perm" key={p.id}>
           <div><strong>{p.name}</strong><small>{p.why}</small>{extra[p.id]}</div>
           <div className="engpills"><Status tone={TONE[p.state][0]}>{TONE[p.state][1]}</Status>

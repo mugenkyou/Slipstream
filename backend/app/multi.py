@@ -149,7 +149,7 @@ def _open_window_for(url: str, label: str) -> int:
     from .chain import _same_site_window
     if "/channel/" in url:
         name = label.split("'s YouTube channel")[0].lower()
-        for hwnd, title in windows_layout.visible_windows():
+        for hwnd, title in windows_layout.browser_windows():
             t = title.lower()
             if "youtube" in t and name and name in t:
                 return hwnd

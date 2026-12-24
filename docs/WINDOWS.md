@@ -9,11 +9,14 @@ Node or administrator rights. A microphone is needed only for voice.
 |---|---|
 | Open | Start menu or Desktop **Slipstream**, or click the tray icon |
 | First run | a setup window: your profile, message approval (on unless you turn it off), voice engine and microphone test, AI provider key (optional), permissions, start-on-sign-in, phone access |
-| Close or minimise | stays in the system tray |
+| Minimise | goes to the taskbar and keeps running |
+| Close | stays in the system tray |
 | Quit completely | tray icon (right-click) > **Quit Slipstream**, or Settings > Desktop and devices |
 | Start when you sign in | setup, Settings > Desktop and devices, or the tray menu. It starts in the tray with no window. Switching it off in Task Manager is respected |
 | Connect a phone | tick **Let my Android phone connect**, then scan the QR in Settings > Desktop and devices |
-| Upgrade or repair | run the newest installer; keys, memory and settings are kept |
+| Keep or hide the bar | Settings > Desktop and devices > Slipstream bar: **Keep Slipstream Island running** (on at first). Its X hides only the bar |
+| Update | Settings > About > **Check for updates**. It asks before it downloads and again before it installs |
+| Upgrade or repair by hand | run the newest installer; keys, memory and settings are kept |
 | Uninstall | Windows Settings > Apps > Slipstream. It asks whether to delete your data; the default is to keep it |
 
 `Slipstream-Portable-<version>.zip` is the same program without installing: unzip it to a short path and open `Slipstream.exe`. It adds
@@ -23,11 +26,11 @@ The program is in `%LOCALAPPDATA%\Programs\Slipstream`. Your data is in `%LOCALA
 logs; an optional `.env` there overrides settings). Saved API keys are encrypted for your Windows user (DPAPI).
 The installer is not code-signed, so SmartScreen may show "Windows protected your PC": **More info > Run anyway**.
 
-Speech engines (Moonshine, Whisper) are installed from inside the app: Settings > Voice and audio > Speech recognition, or during setup.
+Speech engines are installed from inside the app: setup offers to download Whisper, and Moonshine is under Settings > Voice and audio > Speech recognition.
 They go to `%LOCALAPPDATA%\Slipstream\data\voice` and need about 700 MB in all.
 
 Not in the installer: the always-listening program (`desktop/voice/daemon.py`, below, from a source checkout), the LiveKit live-call server
-and a bundled Chromium (the browser tool uses Edge). PC control downloads Windows-MCP the first time it starts.
+and a bundled Chromium (browser tasks use your Windows default browser). PC control downloads Windows-MCP the first time it starts.
 
 ### Build the installer
 
@@ -47,7 +50,7 @@ install at all, blocks writes beside the program and virtualises the startup reg
 uninstalling and the portable copy. It refuses to run on a PC that already has Slipstream or its data.
 
 `.github/workflows/windows-release.yml` does the same on clean machines: push a branch named `release/...` to try it. To publish, set the
-version in `backend/app/desktop_app.py` and `web/package.json`, write `docs/releases/v<version>.md`, and push the tag `v<version>`. The
+version in `backend/app/desktop_app.py` and `web/package.json` (and its lock file), write `docs/releases/v<version>.md`, and push the tag `v<version>`. The
 release is published only if every test and check passes.
 
 ### Check it on a real PC
@@ -59,7 +62,9 @@ release is published only if every test and check passes.
 5. Tray > Quit: no `python` or `pythonw` from the Slipstream folder remains (other Python programs are untouched).
 6. Sign out and in: only the tray icon appears. Disable it in Task Manager, open the app: it stays disabled.
 7. Tick phone access, allow the firewall prompt, scan the QR with the phone.
-8. Run the installer again (memory and keys remain), then uninstall and choose **No** (data folder remains).
+8. Settings > About > Check for updates finds a newer release, downloads it, and after **Install and restart** the app is back by itself with
+   the new version, your keys and memory.
+9. Run the installer again (memory and keys remain), then uninstall and choose **No** (data folder remains).
 
 ## Source install (developers)
 
@@ -77,13 +82,26 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          :: keeps .env, m
 keys, memory and voiceprint, after you type `DELETE`. To back up, copy `.env` and `backend\data`. API keys saved in the app
 are encrypted for this Windows user, so on another PC or account enter them again.
 
+### Updates
+
+The installed app looks at this repository's GitHub releases once a day and tells you about a newer stable version. You download and
+install it from Settings > About. The file must come from this repository's release, match the size and SHA-256 the release states, be a
+Slipstream installer of that version and, once the app is signed, carry the same publisher's signature. Until then a checksum only proves
+that the file is the one on GitHub, not who made it. The installer closes Slipstream, moves the old program aside, and opens the new one;
+if it fails, the old one is put back. The log is `update.log` in the data folder. The portable copy and a source checkout only link to the
+download. Nothing can be found while the repository is private.
+
 ## Voice
 
-Run `desktop\voice\.venv\Scripts\python desktop\voice\daemon.py` while Slipstream is running.
+In the app, calling "Pilot" or "Slipstream" (with or without "Hey") needs a speech engine on the PC: Settings > Voice and audio > Speech recognition. From then on the microphone
+opens by itself, also while the bar is hidden or minimised, and sound is only checked on this PC until the name is heard. To switch it
+off: Settings > Voice and audio > the wake name switch. The microphone button on the bar mutes it until Slipstream is restarted.
+
+From a source checkout there is also a separate program: run `desktop\voice\.venv\Scripts\python desktop\voice\daemon.py` while Slipstream is running.
 
 | Want | Do |
 |---|---|
-| Speak a request | "Hey Pilot, ..." (change the nickname in Settings > Voice and audio) |
+| Speak a request | "Pilot, ..." or "Slipstream, ..." (change the names in Settings > Voice and audio) |
 | Interrupt a reply | start with the name, or say "stop" |
 | Microphone off until you ask | `--push-to-talk` |
 | Answer only your voice | `--enroll` once; `--forget-voice` removes it |
@@ -100,10 +118,10 @@ speech, lower `VOICE_THRESHOLD` (default 0.012); if noise triggers it, raise it.
 
 Slipstream can work inside apps. One part of it owns the mouse and keyboard at a time.
 
-- **Stop:** the Stop button (web app, bar, phone notification), "Hey Pilot, stop", pressing Esc twice, or moving
+- **Stop:** the Stop button (web app, bar, phone notification), "Pilot, stop", pressing Esc twice, or moving
   the mouse while it is about to click.
 - Sending, buying and deleting wait for your tap. Silence means no.
-- Screenshots stay on this PC unless you set `VISION_CLOUD=1`.
+- Screenshots stay on this PC unless you turn on **Allow screen reading** (during setup, or in Settings > AI and models).
 - It does not yet notice a message sent by pressing Send inside every chat app. Watch it in those.
 
 ## Local models (optional)

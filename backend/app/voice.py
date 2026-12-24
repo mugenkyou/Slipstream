@@ -120,10 +120,20 @@ def echoes_hints(text: str, terms: list[str]) -> bool:
     return hit / len(words) >= 0.6 and len(named) >= 3
 
 
+ENGLISH_ONLY = "Slipstream is set to English only. Say it in English, or change the language under Settings > Assistant."
+
+
+def _not_english(raw: str) -> bool:
+    """English was chosen and this is something else: it is dropped, never translated."""
+    return bool(raw) and lang.only_english() and transcript_language(raw) != "en-IN"
+
+
 async def transcribe(audio: bytes, filename: str, content_type: str, language: str | None = None,
                      use_keyterms: bool = True, correct: bool | None = None, timeout: float = 45) -> dict:
     """Optionally use contact names as hints and correct recognized names locally."""
     correct = use_keyterms if correct is None else correct
+    if lang.only_english():
+        language = "en-IN"
     if not configured():
         raise VoiceUnavailable(f"Voice provider {settings.voice_provider} is not configured")
     if settings.voice_provider == "openai":
@@ -138,6 +148,8 @@ async def transcribe(audio: bytes, filename: str, content_type: str, language: s
         except OpenAIError as exc:
             raise VoiceUnavailable(_openai_failure(exc)) from exc
         raw = transcript.text.strip()
+        if _not_english(raw):
+            return {**_transcript("", "en-IN", None, len(terms), settings.openai_stt_model, correct), "message": ENGLISH_ONLY}
         detected = language if language and language.lower() not in {"auto", "unknown"} else transcript_language(raw)
         return _transcript(raw, detected, None, len(terms), settings.openai_stt_model, correct)
 
@@ -158,6 +170,9 @@ async def transcribe(audio: bytes, filename: str, content_type: str, language: s
     if raw and terms and echoes_hints(raw, terms):               # the recognizer read our hint list back: not something you said
         log.warning("speech recognizer echoed its hint list; transcript discarded")
         raw = ""
+    if _not_english(raw):
+        return {**_transcript("", "en-IN", None, len(terms), settings.sarvam_stt_model, correct),
+                "message": ENGLISH_ONLY}
     heard = transcript_language(raw, body.get("language_code"))
     corrected = False
     if pinned:
