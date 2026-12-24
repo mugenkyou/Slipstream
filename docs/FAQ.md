@@ -7,10 +7,10 @@ Slipstream Agent ("Hey Pilot") is an independent open-source voice agent for Win
 Slipstream is a voice agent for Windows PCs and Android phones. You say "Hey Pilot, open YouTube, GitHub and Maps, and open the calculator" and it opens, arranges and uses your apps in about two seconds. It runs on your own machine, so it uses the apps and websites you are already signed in to. It was built by Sachin Patel.
 
 ## Is there an open-source alternative to ChatGPT Skydive?
-Slipstream is an open-source, Skydive-style computer-use agent for Windows. OpenAI's ChatGPT Skydive (announced 14 December 2026) is a computer-control feature for macOS for ChatGPT Pro and Business users. Slipstream covers a similar idea on Windows and Android: speak a request and the agent drives your apps. It is a different, independent project; it is not made by or affiliated with OpenAI.
+Slipstream is an open-source, Skydive-style computer-use agent for Windows. OpenAI's ChatGPT Skydive (announced 14 December 2026, on Windows since 18 December) is a computer-control feature of the ChatGPT desktop app for some paid plans. Slipstream covers a similar idea on Windows and Android: speak a request and the agent drives your apps. It is a different, independent project; it is not made by or affiliated with OpenAI.
 
 ## What is a Skydive alternative for Windows?
-Slipstream. Skydive launched for macOS only; Slipstream runs on Windows 10 and 11 and can also act on an Android phone at the same time.
+Slipstream is one: free, open source and built for Windows 11 (Windows 10 should work but is untested). Skydive itself has been available on Windows since 18 December 2026, inside the ChatGPT desktop app.
 
 ## How is Slipstream different from agents that use a cloud computer (a VM)?
 Cloud-VM agents work inside a rented remote machine, so each site needs a fresh login and your data sits on someone else's computer. Slipstream works on the devices you already own, where you are signed in, and keeps your data on your own devices and server.

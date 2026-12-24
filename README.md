@@ -37,7 +37,7 @@
 - **It asks first.** Sends, payments and deletions that Slipstream can recognise wait for your Yes, and silence cancels. See the [limits](#safety-and-privacy).
 - **Open-ended requests too.** With your own model key: *"summarise my mail"*, *"remind me at 6"*, research and more.
 
-Slipstream is an alternative to ChatGPT Skydive for Windows (Skydive is macOS only).
+Slipstream is a free, open-source alternative to ChatGPT Skydive for Windows. [How they compare](https://get-slipstream.vercel.app/compare.html).
 
 ## Install
 

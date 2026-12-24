@@ -12,7 +12,7 @@ from pathlib import Path
 
 DOCS = Path(__file__).parent
 ROOT = DOCS.parent
-SITE = "https://mugenkyou.github.io/Slipstream/"
+SITE = "https://get-slipstream.vercel.app/"
 REPO = "https://github.com/mugenkyou/Slipstream"
 
 
@@ -26,15 +26,15 @@ def write(path, text):
 
 # page: (title, description, homepage section id)
 SECTIONS = {
-    "features": ("Features", "What Slipstream does on your Windows PC and Android phone.", "benefits"),
+    "features": ("Features: control your Windows PC by voice or text", "Open apps, arrange windows, search and set reminders by typing or talking. See what Slipstream does on your Windows PC, and what needs an AI key.", "benefits"),
     "how-it-works": ("How it works", "From one sentence to done, in four steps.", "how"),
     "companion": ("The companion", "Dart shows you what Slipstream is doing.", "companion"),
     "use-cases": ("Use cases", "What you can ask Slipstream to do.", "use-cases"),
     "safety": ("Control and privacy", "How Slipstream asks first, stops, and handles your data.", "safety"),
-    "compare": ("Compare", "Slipstream compared with OpenAI Skydive.", "compare"),
+    "compare": ("Skydive for Windows: how to get it, and a free alternative", "OpenAI Skydive is on Windows, inside the ChatGPT app. See who can use it, and how Slipstream, a free and open-source alternative, compares.", "compare"),
     "faq": ("FAQ", "Questions about Slipstream, answered.", "faq"),
     "android": ("Android companion", "The optional Android companion to Slipstream for Windows.", "android"),
-    "install": ("Install", "Download Slipstream for Windows, or install it on Ubuntu.", "install"),
+    "install": ("Download for Windows", "Download Slipstream free for Windows 11, 64-bit: installer, portable ZIP and checksums. No account or API key needed to start. Early Ubuntu version too.", "install"),
 }
 # page: (title, description, Markdown source relative to the repository root)
 MARKDOWN = {
@@ -55,7 +55,7 @@ def between(start, end):
 
 header = between('<header class="nav">', "</header>")
 footer = between('<footer class="foot">', "</footer>")
-script = between("<script>", "</script>")
+script = between("<script>\nconst still", "</script>")  # not the analytics one in the head
 assert "addEventListener" in script, "subpages would ship without the site script"
 
 
@@ -99,6 +99,25 @@ def section(name, section_id):
     return re.sub(r'href="#([\w-]+)"', retarget, found)
 
 
+# Only on compare.html: answers "skydive for windows" before the comparison.
+SKYDIVE = """<article class="sec doc">
+<h1>Skydive for Windows, and a free alternative</h1>
+<p><b>Yes, OpenAI Skydive works on Windows.</b> It has been part of the ChatGPT desktop app for Windows <a href="https://openai.com/index/meet-skydive/">since 18 December 2026</a>. Slipstream is a different app: a free, open-source agent for Windows, not made by or affiliated with OpenAI.</p>
+<h2>How to get OpenAI Skydive on Windows</h2>
+<ol>
+<li>Install or update the ChatGPT desktop app. If it came from the Microsoft Store, check for updates there.</li>
+<li>Open ChatGPT and choose <b>Skydive</b> at the bottom of the sidebar.</li>
+</ol>
+<p>You need a plan that includes it. According to <a href="https://help.openai.com/articles/20001745">OpenAI’s help page</a>, Pro plans do, except in the European Economic Area, the UK and Switzerland, and so do Premium seats in ChatGPT Business. Plus (outside those regions) and Business Standard can try it for up to 60 minutes a week until 2 January 2027.</p>
+<h2>Which one should you pick?</h2>
+<ul>
+<li><b>Pick Skydive</b> if you already pay for a plan that includes it, or you mostly need clicking and typing inside apps. That part of Slipstream is early.</li>
+<li><b>Pick Slipstream</b> if you want something free and open source, with your choice of AI model, or you mainly want to open and arrange apps by typing or talking. Those commands need no account or key. <a href="install.html">Download Slipstream for Windows</a>.</li>
+</ul>
+</article>
+"""
+
+
 def link(url, source):
     """A link written in a repository file, as it should appear on the site."""
     if re.match(r"[a-z]+:|#", url):
@@ -133,7 +152,10 @@ def doc(body):
 
 
 for name, (title, description, section_id) in SECTIONS.items():
-    page(name, title, description, section(name, section_id))
+    body = section(name, section_id)
+    if name == "compare":  # its own h1 comes first
+        body = SKYDIVE + body.replace("<h1", "<h2").replace("</h1>", "</h2>")
+    page(name, title, description, body)
 
 agents = read(ROOT / "AGENTS.md")
 notes = agents[agents.index("## 8. Working notes"):].split("\n", 1)[1]
